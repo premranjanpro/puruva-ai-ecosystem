@@ -123,6 +123,7 @@ class KidsSocialService {
     required int starsDelta,
     String world = 'dashboard',
     String nextRecommendation = '',
+    String? idempotencyKey,
   }) async {
     if (_currentUserId.isEmpty || starsDelta <= 0) return false;
     try {
@@ -132,6 +133,8 @@ class KidsSocialService {
         'starsDelta': starsDelta,
         'favoriteWorld': world,
         'nextRecommendation': nextRecommendation,
+        if (idempotencyKey != null && idempotencyKey.isNotEmpty)
+          'idempotencyKey': idempotencyKey,
       });
       return res['success'] == true;
     } catch (_) {

@@ -13,6 +13,7 @@ import '../widgets/call_summary_sheet.dart';
 import '../widgets/kids_quiz_bottom_sheet.dart';
 import '../widgets/dynamic_interactive_bottom_sheet.dart';
 import '../widgets/animated_lip_sync_character.dart';
+import '../widgets/mystery_box_sheet.dart';
 import '../widgets/star_jar_celebration_overlay.dart';
 
 class AiCallingScreen extends StatefulWidget {
@@ -245,13 +246,45 @@ class _AiCallingScreenState extends State<AiCallingScreen> with SingleTickerProv
               setState(() {
                 _characterEmotion = emo;
               });
+            } else if (type == 'open_mystery_box') {
+              final cid = data['correlation_id']?.toString() ?? '';
+              if (mounted) {
+                MysteryBoxSheet.show(
+                  context,
+                  onRewardEarned: (stars) {
+                    _celebrationController.triggerReward(starsEarned: stars, newTotal: stars);
+                  },
+                );
+              }
+              _room?.localParticipant?.publishData(
+                utf8.encode(jsonEncode({'type': 'action_ack', 'correlation_id': cid, 'action': 'open_mystery_box', 'status': 'ok'})),
+                reliable: true,
+              );
             } else if (type == 'godot_command' || type == 'enter_world' || type == 'puruva_action' || type == 'highlight_object') {
               final cmd = Map<String, dynamic>.from(data);
+              final cid = cmd['correlation_id']?.toString() ?? '';
               if (type == 'enter_world') {
-                final worldId = cmd['world']?.toString() ?? 'zoo';
-                GodotBridgeService.instance.launchAdventure(worldId);
+                final rawWorld = cmd['world']?.toString() ?? 'zoo';
+                final resolvedId = GodotBridgeService.instance.resolveAdventureId(rawWorld);
+                if (resolvedId == null) {
+                  _room?.localParticipant?.publishData(
+                    utf8.encode(jsonEncode({'type': 'action_ack', 'correlation_id': cid, 'action': type, 'world': rawWorld, 'status': 'error', 'reason': 'unsupported_world'})),
+                    reliable: true,
+                  );
+                } else {
+                  GodotBridgeService.instance.launchAdventure(resolvedId).then((launched) {
+                    _room?.localParticipant?.publishData(
+                      utf8.encode(jsonEncode({'type': 'action_ack', 'correlation_id': cid, 'action': type, 'world': rawWorld, 'adventure_id': resolvedId, 'status': launched ? 'ok' : 'error'})),
+                      reliable: true,
+                    );
+                  });
+                }
               } else {
                 GodotBridgeService.instance.sendAction(cmd);
+                _room?.localParticipant?.publishData(
+                  utf8.encode(jsonEncode({'type': 'action_ack', 'correlation_id': cid, 'action': type, 'status': 'ok'})),
+                  reliable: true,
+                );
               }
             } else if (type == 'call_ended') {
               // Real disconnect commanded by user to AI agent

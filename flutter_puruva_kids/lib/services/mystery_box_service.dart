@@ -82,6 +82,7 @@ class MysteryBoxService {
   ];
 
   final _rng = Random();
+  final Set<String> _awardedChallengeIds = <String>{};
 
   MysteryChallenge nextChallenge({String? excludeId}) {
     final pool = excludeId == null
@@ -96,11 +97,18 @@ class MysteryBoxService {
     return challenge.acceptedAnswers.any((ans) => ans.toLowerCase() == normalized);
   }
 
-  Future<void> awardStars(MysteryChallenge challenge) async {
-    await KidsSocialService.instance.recordStarsReward(
+  Future<bool> awardStars(MysteryChallenge challenge) async {
+    final today = DateTime.now().toIso8601String().split('T').first;
+    final key = 'mb_${challenge.id}_$today';
+    if (_awardedChallengeIds.contains(key)) {
+      return false;
+    }
+    _awardedChallengeIds.add(key);
+    return KidsSocialService.instance.recordStarsReward(
       starsDelta: challenge.rewardStars,
       world: challenge.worldTag,
       nextRecommendation: '${challenge.worldTag}_adventure',
+      idempotencyKey: key,
     );
   }
 }

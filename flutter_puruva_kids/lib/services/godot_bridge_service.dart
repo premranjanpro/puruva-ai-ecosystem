@@ -118,11 +118,45 @@ class GodotBridgeService {
     }
   }
 
+  static const Map<String, String> _worldToAdventureId = {
+    'zoo': 'zoo_explorer_01',
+    'zoo_explorer_01': 'zoo_explorer_01',
+    'zoo_adventure': 'zoo_explorer_01',
+    'jungle': 'jungle_mystery_01',
+    'jungle_mystery_01': 'jungle_mystery_01',
+    'jungle_adventure': 'jungle_mystery_01',
+    'space': 'solar_system_01',
+    'solar_system_01': 'solar_system_01',
+    'space_adventure': 'solar_system_01',
+    'science': 'science_museum_01',
+    'science_museum_01': 'science_museum_01',
+    'museum': 'museum_adventure',
+    'museum_adventure': 'museum_adventure',
+    'water_park': 'water_park',
+    'india': 'india_adventure',
+    'india_adventure': 'india_adventure',
+    'school': 'puruva_school',
+    'puruva_school': 'puruva_school',
+    'park': 'park_adventure',
+    'park_adventure': 'park_adventure',
+    'city': 'city_adventure',
+    'city_adventure': 'city_adventure',
+    'hill_station': 'hill_station_adventure',
+    'hill_station_adventure': 'hill_station_adventure',
+  };
+
+  /// Resolve a canonical Godot adventureId from AI world tags or return null if disallowed.
+  String? resolveAdventureId(String worldOrId) {
+    final key = worldOrId.trim().toLowerCase();
+    return _worldToAdventureId[key];
+  }
+
   Future<bool> launchAdventure(String adventureId) async {
+    final resolved = resolveAdventureId(adventureId) ?? adventureId;
     try {
       final result = await _methodChannel.invokeMethod<bool>(
         'launch_adventure',
-        {'adventure_id': adventureId},
+        {'adventure_id': resolved},
       );
       return result ?? false;
     } on PlatformException catch (e) {
