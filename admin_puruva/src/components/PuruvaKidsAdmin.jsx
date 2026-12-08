@@ -1,11 +1,59 @@
-import React, { useState } from 'react';
-import { Sparkles, Shield, BookOpen, Globe, Star, Search } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Sparkles, Shield, BookOpen, Globe, Star, Search, MessageSquare, RefreshCw, Mic, MessageCircle } from 'lucide-react';
 
 export default function PuruvaKidsAdmin() {
   const [userIdInput, setUserIdInput] = useState('');
   const [progress, setProgress] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  // Session-wise Kids Conversations (Kid Said <-> AI Replied)
+  const [sessions, setSessions] = useState([]);
+  const [sessionsLoading, setSessionsLoading] = useState(false);
+  const [selectedSession, setSelectedSession] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [messagesLoading, setMessagesLoading] = useState(false);
+
+  const loadSessions = async () => {
+    setSessionsLoading(true);
+    try {
+      const res = await fetch('/api/admin/kids/sessions');
+      if (res.ok) {
+        const data = await res.json();
+        const list = data.sessions || [];
+        setSessions(list);
+        if (list.length > 0 && !selectedSession) {
+          selectSession(list[0]);
+        }
+      }
+    } catch {
+      // ignore transient network errors
+    } finally {
+      setSessionsLoading(false);
+    }
+  };
+
+  const selectSession = async (session) => {
+    setSelectedSession(session);
+    setMessagesLoading(true);
+    try {
+      const res = await fetch(`/api/admin/kids/sessions/${encodeURIComponent(session.session_key)}/messages`);
+      if (res.ok) {
+        const data = await res.json();
+        setMessages(data.messages || []);
+      } else {
+        setMessages([]);
+      }
+    } catch {
+      setMessages([]);
+    } finally {
+      setMessagesLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadSessions();
+  }, []);
 
   const fetchChildProgress = async (e) => {
     e.preventDefault();
@@ -27,14 +75,16 @@ export default function PuruvaKidsAdmin() {
   };
 
   const worlds = [
-    { id: 'zoo_explorer_01', name: 'Puruva Zoo (3D)', scene: 'ZooAdventure.tscn', status: 'Active (Vertical Slice)' },
-    { id: 'puruva_school', name: 'Puruva School (3D)', scene: 'SchoolAdventure.tscn', status: 'Active (ABC / Hindi / Math)' },
-    { id: 'jungle_mystery_01', name: 'Jungle Mystery (3D)', scene: 'JungleMystery.tscn', status: 'Bundled' },
-    { id: 'solar_system_01', name: 'Space Explorer (3D)', scene: 'SpaceAdventure.tscn', status: 'Bundled' },
+    { id: 'zoo_explorer_01', name: 'Puruva Zoo (3D)', scene: 'ZooAdventure.tscn', status: 'Active' },
+    { id: 'puruva_school', name: 'Puruva School (3D)', scene: 'SchoolAdventure.tscn', status: 'Active' },
+    { id: 'park_adventure', name: '3D Park', scene: 'ParkAdventure.tscn', status: 'Active' },
+    { id: 'city_adventure', name: '3D City', scene: 'CityAdventure.tscn', status: 'Active' },
+    { id: 'hill_station_adventure', name: '3D Hill Station', scene: 'HillStationAdventure.tscn', status: 'Active' },
+    { id: 'jungle_mystery_01', name: 'Jungle Mystery (3D)', scene: 'JungleMystery.tscn', status: 'Active' },
   ];
 
   return (
-    <div style={{ padding: '24px', maxWidth: '1200px', margin: '0 auto', color: '#e2e8f0' }}>
+    <div style={{ padding: '24px', maxWidth: '1280px', margin: '0 auto', color: '#e2e8f0' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px', flexWrap: 'wrap', gap: '12px' }}>
         <div>
           <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '10px', fontSize: '22px' }}>
@@ -42,33 +92,101 @@ export default function PuruvaKidsAdmin() {
             Puruva Kids Admin Workspace
           </h2>
           <p style={{ margin: '6px 0 0', color: '#94a3b8', fontSize: '13px' }}>
-            Isolated Kids Operations • Unified Persona: <code>persona_role_kids_learning</code> • Strict <code>app_type = puruva_kids</code>
+            Session-Wise Kids Conversations • Unified Persona: <code>persona_role_kids_learning</code> • Strict <code>app_type = puruva_kids</code>
           </p>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.35)', padding: '8px 14px', borderRadius: '10px', fontSize: '12px', color: '#34d399' }}>
           <Shield size={15} />
-          Adult Personas, Wallet & Host Calling Blocked
+          Adult Personas, Wallet &amp; Host Calling Blocked
         </div>
       </div>
 
-      {/* Summary Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '16px', marginBottom: '24px' }}>
-        <div className="card" style={{ padding: '18px', background: '#111827', borderRadius: '12px', border: '1px solid #1f2937' }}>
-          <div style={{ color: '#94a3b8', fontSize: '12px', marginBottom: '6px' }}>Unified Kids AI Character</div>
-          <div style={{ fontSize: '18px', fontWeight: 700, color: '#fbbf24' }}>Puruva (Single Brain)</div>
-          <div style={{ fontSize: '12px', color: '#cbd5e1', marginTop: '4px' }}>Talk • Teacher • Game • 3D Explorer</div>
+      {/* Session-Wise Kids AI Conversation Viewer (Kid Said <-> AI Replied) */}
+      <div style={{ background: '#111827', borderRadius: '12px', border: '1px solid #1f2937', padding: '20px', marginBottom: '24px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
+          <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px', fontSize: '16px' }}>
+            <MessageSquare size={18} color="#a78bfa" />
+            Session-Wise Kids Conversations (Kid Said ↔ AI Replied)
+          </h3>
+          <button onClick={loadSessions} className="btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 12px', borderRadius: '8px', fontSize: '12px' }}>
+            <RefreshCw size={13} />
+            {sessionsLoading ? 'Refreshing...' : 'Refresh Sessions'}
+          </button>
         </div>
 
-        <div className="card" style={{ padding: '18px', background: '#111827', borderRadius: '12px', border: '1px solid #1f2937' }}>
-          <div style={{ color: '#94a3b8', fontSize: '12px', marginBottom: '6px' }}>Curriculum Age Bands</div>
-          <div style={{ fontSize: '18px', fontWeight: 700, color: '#38bdf8' }}>3–5 • 6–8 • 9–12</div>
-          <div style={{ fontSize: '12px', color: '#cbd5e1', marginTop: '4px' }}>English Phonics, Hindi Varnamala, Math, GK</div>
-        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '320px 1fr', gap: '16px', minHeight: '320px' }}>
+          {/* Left: Sessions List */}
+          <div style={{ background: '#0f172a', borderRadius: '10px', border: '1px solid #1e293b', overflowY: 'auto', maxHeight: '400px', padding: '8px' }}>
+            {sessions.length === 0 && (
+              <div style={{ padding: '20px', color: '#64748b', fontSize: '13px', textAlign: 'center' }}>
+                No kids AI sessions recorded yet.
+              </div>
+            )}
+            {sessions.map((s) => {
+              const active = selectedSession?.session_key === s.session_key;
+              return (
+                <div
+                  key={s.session_key}
+                  onClick={() => selectSession(s)}
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: '8px',
+                    marginBottom: '6px',
+                    cursor: 'pointer',
+                    background: active ? 'rgba(99, 102, 241, 0.22)' : 'transparent',
+                    border: active ? '1px solid rgba(99, 102, 241, 0.5)' : '1px solid transparent',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <strong style={{ fontSize: '13px', color: '#f8fafc' }}>{s.child_name || 'Child'}</strong>
+                    <span style={{ fontSize: '11px', color: s.session_type === 'voice' ? '#34d399' : '#38bdf8', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                      {s.session_type === 'voice' ? <Mic size={11} /> : <MessageCircle size={11} />}
+                      {s.session_type}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '4px' }}>
+                    Messages: {s.message_count} • {s.last_activity ? new Date(s.last_activity).toLocaleString() : ''}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
 
-        <div className="card" style={{ padding: '18px', background: '#111827', borderRadius: '12px', border: '1px solid #1f2937' }}>
-          <div style={{ color: '#94a3b8', fontSize: '12px', marginBottom: '6px' }}>Godot 4.3 Engine</div>
-          <div style={{ fontSize: '18px', fontWeight: 700, color: '#a78bfa' }}>LiveKit DataChannel</div>
-          <div style={{ fontSize: '12px', color: '#cbd5e1', marginTop: '4px' }}>Real-time 3D ↔ Python AI Sync</div>
+          {/* Right: Turn-by-Turn Transcript */}
+          <div style={{ background: '#0f172a', borderRadius: '10px', border: '1px solid #1e293b', padding: '14px', overflowY: 'auto', maxHeight: '400px' }}>
+            {!selectedSession && (
+              <div style={{ color: '#64748b', fontSize: '13px' }}>Select a session on the left to inspect what the child said and how Puruva AI replied.</div>
+            )}
+            {selectedSession && messagesLoading && (
+              <div style={{ color: '#94a3b8', fontSize: '13px' }}>Loading conversation transcript...</div>
+            )}
+            {selectedSession && !messagesLoading && messages.length === 0 && (
+              <div style={{ color: '#64748b', fontSize: '13px' }}>No messages saved for this session yet.</div>
+            )}
+            {!messagesLoading && messages.map((m, idx) => {
+              const isKid = m.role === 'user';
+              return (
+                <div
+                  key={m.id || idx}
+                  style={{
+                    marginBottom: '10px',
+                    padding: '10px 12px',
+                    borderRadius: '10px',
+                    background: isKid ? 'rgba(56, 189, 248, 0.12)' : 'rgba(167, 139, 250, 0.12)',
+                    border: `1px solid ${isKid ? 'rgba(56, 189, 248, 0.3)' : 'rgba(167, 139, 250, 0.3)'}`,
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', marginBottom: '4px', color: isKid ? '#7dd3fc' : '#c4b5fd', fontWeight: 700 }}>
+                    <span>{isKid ? '👧 Kid Said' : '🤖 Puruva AI Replied'}</span>
+                    <span style={{ color: '#64748b', fontWeight: 400 }}>
+                      {m.created_at ? new Date(m.created_at).toLocaleTimeString() : ''}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: '13.5px', color: '#f1f5f9', lineHeight: 1.45 }}>{m.content}</div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -78,7 +196,7 @@ export default function PuruvaKidsAdmin() {
           <Globe size={18} color="#38bdf8" />
           Godot 4.3 3D Worlds Registry
         </h3>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '12px' }}>
           {worlds.map((w) => (
             <div key={w.id} style={{ padding: '14px', borderRadius: '10px', background: '#0f172a', border: '1px solid #1e293b' }}>
               <div style={{ fontWeight: 600, fontSize: '14px', color: '#f8fafc' }}>{w.name}</div>

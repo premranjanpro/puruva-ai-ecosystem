@@ -149,6 +149,90 @@ public static class KidsSocialEndpoints
                 game_id = dto.GameId ?? "memory_match"
             });
         });
+
+        // 5. Admin: Session-Wise Kids AI Conversations (Voice Sessions + Text Chat Sessions)
+        app.MapGet("/api/admin/kids/sessions", async (IDbConnection db) =>
+        {
+            await EnsureSocialTablesAsync(db);
+
+            // Voice call sessions for kids persona
+            var voiceSessions = (await db.QueryAsync<dynamic>(@"
+                SELECT
+                    cs.id::text AS session_key,
+                    'voice' AS session_type,
+                    cs.id AS call_session_id,
+                    cs.caller_user_id AS user_id,
+                    COALESCE(u.username, u.phone, 'Child') AS child_name,
+                    u.phone AS child_phone,
+                    cs.status,
+                    cs.started_at AS last_activity,
+                    COALESCE(ROUND(EXTRACT(EPOCH FROM (cs.ended_at - cs.started_at))), 0) AS duration_seconds,
+                    (SELECT COUNT(*) FROM ai_call_message m WHERE m.call_session_id = cs.id) AS message_count
+                FROM call_session cs
+                LEFT JOIN app_user u ON u.id = cs.caller_user_id
+                WHERE cs.room_name LIKE '%kids%'
+                ORDER BY cs.started_at DESC
+                LIMIT 60")).ToList();
+
+            // Text chat sessions (where call_session_id IS NULL for kids persona)
+            var textSessions = (await db.QueryAsync<dynamic>(@"
+                SELECT
+                    'text_' || m.user_id::text AS session_key,
+                    'text' AS session_type,
+                    NULL::uuid AS call_session_id,
+                    m.user_id,
+                    COALESCE(u.username, u.phone, 'Child') AS child_name,
+                    u.phone AS child_phone,
+                    'text_chat' AS status,
+                    MAX(m.created_at) AS last_activity,
+                    0 AS duration_seconds,
+                    COUNT(*) AS message_count
+                FROM ai_call_message m
+                LEFT JOIN app_user u ON u.id = m.user_id
+                WHERE m.call_session_id IS NULL
+                  AND (m.persona_id LIKE '%kids%' OR m.persona_id = 'persona_role_kids_learning')
+                GROUP BY m.user_id, u.username, u.phone
+                ORDER BY MAX(m.created_at) DESC
+                LIMIT 40")).ToList();
+
+            var combined = voiceSessions.Concat(textSessions)
+                .OrderByDescending(s => (DateTime)s.last_activity)
+                .Take(80)
+                .ToList();
+
+            return Results.Ok(new { success = true, sessions = combined });
+        });
+
+        // 6. Admin: Get full turn-by-turn messages (Kid Said <-> AI Replied) for a session
+        app.MapGet("/api/admin/kids/sessions/{sessionKey}/messages", async (string sessionKey, IDbConnection db) =>
+        {
+            if (sessionKey.StartsWith("text_", StringComparison.OrdinalIgnoreCase) &&
+                Guid.TryParse(sessionKey.Substring("text_".Length), out var textUserId))
+            {
+                var msgs = await db.QueryAsync<dynamic>(@"
+                    SELECT id, role, content, persona_id, created_at
+                    FROM ai_call_message
+                    WHERE call_session_id IS NULL
+                      AND user_id = @textUserId
+                      AND (persona_id LIKE '%kids%' OR persona_id = 'persona_role_kids_learning')
+                    ORDER BY created_at ASC",
+                    new { textUserId });
+                return Results.Ok(new { success = true, session_key = sessionKey, messages = msgs });
+            }
+
+            if (Guid.TryParse(sessionKey, out var callSessionId))
+            {
+                var msgs = await db.QueryAsync<dynamic>(@"
+                    SELECT id, role, content, persona_id, created_at
+                    FROM ai_call_message
+                    WHERE call_session_id = @callSessionId
+                    ORDER BY created_at ASC",
+                    new { callSessionId });
+                return Results.Ok(new { success = true, session_key = sessionKey, messages = msgs });
+            }
+
+            return Results.BadRequest(new { success = false, error = "Invalid sessionKey" });
+        });
     }
 }
 

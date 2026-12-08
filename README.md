@@ -21,7 +21,7 @@
 
 | App | Target Audience | Core Experience |
 | :--- | :--- | :--- |
-| **[`flutter_puruva_kids/`](./flutter_puruva_kids/README.md)** | **Kids (Ages 3–12)** | **One Unified Puruva AI Companion** (`persona_role_kids_learning`) — Talk, Teacher (ABC, Hindi Varnamala, Maths, Science), Games, Stories, & **Real Godot 4.3 3D Worlds** (Zoo, School, Jungle, Space). |
+| **[`flutter_puruva_kids/`](./flutter_puruva_kids/README.md)** | **Kids (Ages 3–12)** | **One Unified Puruva AI Companion** (`persona_role_kids_learning`) — Talk, Teacher (ABC, Hindi Varnamala, Maths, Science), Daily Mystery Box, Safe Kids Audio/Video Social Play, & **Godot 4.3 3D Worlds** (Zoo, School, Park, City, Hill Station, Jungle, Space). |
 | **[`flutter_calling_app/`](./flutter_calling_app/README.md)** | **Young & Adults (18+)** | **Real-Time Host/Peer Voice Calling** + **Lovable AI Companion** (Voice + Text Chat with memory, mood awareness, shayari/songs) + Social/Couple Games (`LoveChemistry`, `RomanticQuiz`, `SecretCrush`, `HeartbeatSync`). |
 
 ---

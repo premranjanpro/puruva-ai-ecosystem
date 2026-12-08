@@ -18,6 +18,7 @@ class _KidsBuddyCallScreenState extends State<KidsBuddyCallScreen> {
   Room? _room;
   EventsListener<RoomEvent>? _listener;
   bool _isConnecting = true;
+  bool _hasError = false;
   bool _isMuted = false;
   bool _isVideoOn = false;
   bool _isSpeakerOn = true;
@@ -49,7 +50,9 @@ class _KidsBuddyCallScreenState extends State<KidsBuddyCallScreen> {
         if (mounted) setState(() {});
       });
 
-      await room.connect(widget.session.liveKitUrl, widget.session.token);
+      await room.connect(widget.session.liveKitUrl, widget.session.token).timeout(
+        const Duration(seconds: 12),
+      );
       await Hardware.instance.setSpeakerphoneOn(_isSpeakerOn);
       await room.localParticipant?.setMicrophoneEnabled(true);
       if (_isVideoOn) {
@@ -60,6 +63,7 @@ class _KidsBuddyCallScreenState extends State<KidsBuddyCallScreen> {
         setState(() {
           _room = room;
           _isConnecting = false;
+          _hasError = false;
           _status = 'Connected with ${widget.session.peerName}';
         });
       }
@@ -67,7 +71,8 @@ class _KidsBuddyCallScreenState extends State<KidsBuddyCallScreen> {
       if (mounted) {
         setState(() {
           _isConnecting = false;
-          _status = 'Connection error: $e';
+          _hasError = true;
+          _status = 'Could not connect right now. Please try again or play solo!';
         });
       }
     }
@@ -132,12 +137,30 @@ class _KidsBuddyCallScreenState extends State<KidsBuddyCallScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.all(12),
-            child: Text(
-              _status,
-              style: TextStyle(
-                color: _isConnecting ? Colors.amber : const Color(0xff34d399),
-                fontWeight: FontWeight.w600,
-              ),
+            child: Column(
+              children: [
+                Text(
+                  _status,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: _hasError ? Colors.orangeAccent : (_isConnecting ? Colors.amber : const Color(0xff34d399)),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (_hasError)
+                  TextButton.icon(
+                    onPressed: () {
+                      setState(() {
+                        _isConnecting = true;
+                        _hasError = false;
+                        _status = 'Reconnecting...';
+                      });
+                      _connect();
+                    },
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: const Text('Retry Connection'),
+                  ),
+              ],
             ),
           ),
           Expanded(
