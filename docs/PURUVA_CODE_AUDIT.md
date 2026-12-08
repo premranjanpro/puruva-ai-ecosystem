@@ -34,3 +34,12 @@
 | **P1** | `ai_talk_screen.dart` had adult wallet balance gate (`LOW_BALANCE`, `Recharge Wallet`, `"connect with hosts"`) | Leftover adult calling template code in kids screen | Removed wallet/host/recharge checks and UI; `persona_role_kids_learning` launches directly |
 | **P1** | `companion_workflow.py` imported MCP tool functions directly and silently defaulted unknown worlds to `zoo` | Direct Python import (`from mcp_server.puruva_mcp import ...`) and fallback `"zoo"` in `enrich_with_rag_and_mcp` | Added `ToolExecutor` interface + `McpStdioToolClient` / `InProcessMcpToolClient` (`tool_client.py`), schema allowlist validation, `correlation_id`, Redis short-term context, and explicit clarification prompt when world is ambiguous |
 | **P1** | Fresh Docker PostgreSQL startup failed in `api_puruva` | Missing bootstrap `CREATE TABLE IF NOT EXISTS` columns (`telephony_provider_credential.tenant_id`, `ai_campaign`, `task_campaign`, `user_presence.schedule_online_at`) + hardcoded `UseUrls(":5063")` | Added auto-create DDL and honored `ASPNETCORE_URLS` in `api_puruva/Program.cs` and `docker-compose.yml` |
+| **P1** | Star rewards lacked server-side idempotency & kids endpoints lacked adult-route block | `MysteryBoxService` had no `idempotencyKey`; `api_puruva` allowed kids header on adult routes | Added `kids_reward_idempotency` table + `IdempotencyKey` dedup on `/api/kids/progress/upsert` and `403` middleware in `Program.cs` |
+| **P1** | Godot execution acknowledgements were faked by Flutter before Godot responded | `ai_calling_screen.dart` emitted `status: ok` immediately without checking `isGodotRunning()` or waiting for `AIBridge.gd` | Added `resolveAdventureId` allowlist, `isGodotRunning()` check, real `action_ack` emission in `ai_bridge.gd`, and `action_ack` handling in `agent.py` |
+| **P2** | No mastery-based recommendation API or multilingual RAG eval suite | `curriculum_loader` only served static `/curriculum` | Added `POST /curriculum/recommend` (`text_chat_server.py`), `GET /api/kids/recommend/{userId}` (`AiCallEndpoints.cs`), and `test_curriculum_retrieval.py` |
+
+---
+
+## 3. Verified Baseline Checks
+- **Python AI Brain (`pytest`)**: `27 passed` (`test_curriculum_retrieval.py`, `test_mcp_and_workflow.py`, `test_kids_e2e_memory_and_worlds.py`, `test_phase2_ai_stack.py`, `test_godot_event_integration.py`, `test_modular_architecture.py`, `test_phase4_school_curriculum.py`).
+- **Flutter Contract Tests (`flutter test test/kids_roadmap_contracts_test.dart`)**: `3 passed, 0 failed`.

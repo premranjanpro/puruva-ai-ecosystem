@@ -2516,6 +2516,56 @@ public static class AiCallEndpoints
             return Results.Ok(new { success = true, progress = row });
         });
 
+        app.MapGet("/api/kids/recommend/{userId:guid}", async (Guid userId, IDbConnection db, IHttpClientFactory httpFactory) =>
+        {
+            await EnsureTablesAsync(db);
+            var row = await db.QueryFirstOrDefaultAsync<dynamic>(@"
+                SELECT age_group, topic_mastery::text AS topic_mastery_json
+                FROM kids_learning_progress
+                WHERE user_id = @userId",
+                new { userId });
+
+            string ageBand = row?.age_group?.ToString() ?? "6-8";
+            string masteryRaw = row?.topic_mastery_json?.ToString() ?? "{}";
+            Dictionary<string, double> masteryDict;
+            try
+            {
+                masteryDict = JsonSerializer.Deserialize<Dictionary<string, double>>(masteryRaw) ?? new();
+            }
+            catch
+            {
+                masteryDict = new();
+            }
+
+            var aiBrainUrl = (Environment.GetEnvironmentVariable("AI_AGENT_HTTP_URL") ?? "http://localhost:8090").TrimEnd('/');
+            try
+            {
+                var client = httpFactory.CreateClient();
+                client.Timeout = TimeSpan.FromSeconds(4);
+                var resp = await client.PostAsJsonAsync($"{aiBrainUrl}/curriculum/recommend", new
+                {
+                    user_id = userId.ToString(),
+                    age_band = ageBand,
+                    topic_mastery = masteryDict
+                });
+                if (resp.IsSuccessStatusCode)
+                {
+                    var json = await resp.Content.ReadFromJsonAsync<JsonElement>();
+                    return Results.Ok(json);
+                }
+            }
+            catch { }
+
+            return Results.Ok(new
+            {
+                success = true,
+                recommended_subject = "english_phonics",
+                recommended_world = "school",
+                mastery_score = 0.0,
+                lessons = Array.Empty<object>()
+            });
+        });
+
         app.MapPost("/api/kids/progress/upsert", async (KidsProgressUpsertDto dto, IDbConnection db) =>
         {
             await EnsureTablesAsync(db);

@@ -141,4 +141,15 @@ class KidsSocialService {
       return false;
     }
   }
+
+  Future<Map<String, dynamic>?> fetchAdaptiveRecommendation() async {
+    if (_currentUserId.isEmpty) return null;
+    try {
+      final res = await ApiClient.get('/api/kids/recommend/$_currentUserId');
+      if (res['success'] == true) {
+        return Map<String, dynamic>.from(res);
+      }
+    } catch (_) {}
+    return null;
+  }
 }
