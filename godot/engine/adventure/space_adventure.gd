@@ -28,6 +28,8 @@ var _joystick_dir := Vector2.ZERO
 @onready var _particles: GPUParticles3D = $World/VictoryParticles
 
 func _ready() -> void:
+	WorldBootstrap.ensure_scene_ready(self, Color(0.12, 0.14, 0.24))
+	AudioManager.play_bgm()
 	_beacon1.body_entered.connect(func(_b): _activate_beacon(0, _beacon1))
 	_beacon2.body_entered.connect(func(_b): _activate_beacon(1, _beacon2))
 	_beacon3.body_entered.connect(func(_b): _activate_beacon(2, _beacon3))

@@ -25,6 +25,8 @@ var _joystick_active := false; var _joystick_origin := Vector2.ZERO; var _joysti
 @onready var _particles: GPUParticles3D = $World/VictoryParticles
 
 func _ready() -> void:
+	WorldBootstrap.ensure_scene_ready(self, Color(0.45, 0.40, 0.35))
+	AudioManager.play_bgm()
 	_tablet1.body_entered.connect(func(_b): _find_tablet(0, _tablet1, "Pehla tablet mila! Dinosaur yug ka sandesh! 🦕"))
 	_tablet2.body_entered.connect(func(_b): _find_tablet(1, _tablet2, "Doosra tablet! Pharaoh ka rahasya! 📜"))
 	_tablet3.body_entered.connect(func(_b): _find_tablet(2, _tablet3, "Teesra tablet! Purani sabhyata ka gyan! 🏛️"))

@@ -4386,14 +4386,17 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
     ];
 
 
-    showModalBottomSheet(
+    KidsSheetCoordinator.instance.show(
       context: context,
+      sheetId: 'topic_menu_picker',
       backgroundColor: const Color(0xff161233),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+      isScrollControlled: false,
       builder: (ctx) {
         return Container(
+          decoration: const BoxDecoration(
+            color: Color(0xff161233),
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          ),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,

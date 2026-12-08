@@ -24,6 +24,8 @@ var _joystick_active := false; var _joystick_origin := Vector2.ZERO; var _joysti
 @onready var _particles: GPUParticles3D = $World/VictoryParticles
 
 func _ready() -> void:
+	WorldBootstrap.ensure_scene_ready(self, Color(0.18, 0.62, 0.85))
+	AudioManager.play_bgm()
 	_ring1.body_entered.connect(func(_b): _collect_ring(0, _ring1, "Pool ring mila! Ek aur dhundo! 🏖️"))
 	_ring2.body_entered.connect(func(_b): _collect_ring(1, _ring2, "Doosra ring! Splash! 💦"))
 	_ring3.body_entered.connect(func(_b): _collect_ring(2, _ring3, "Teesra ring! Bahut mazaa aaya! 🎉"))

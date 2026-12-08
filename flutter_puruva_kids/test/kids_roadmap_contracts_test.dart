@@ -6,6 +6,8 @@ import 'package:pruva_voice/services/godot_bridge_service.dart';
 import 'package:pruva_voice/services/kids_sheet_coordinator.dart';
 import 'package:pruva_voice/services/livekit_game_sync_service.dart';
 import 'package:pruva_voice/services/mystery_box_service.dart';
+import 'package:pruva_voice/widgets/sheets/flashcard_sheet_view.dart';
+import 'package:pruva_voice/widgets/sheets/quiz_sheet_view.dart';
 
 void main() {
   group('GodotBridgeService world allowlist & mapping', () {
@@ -101,10 +103,43 @@ void main() {
       expect(ids.contains('speed_tap'), isFalse);
     });
 
-    test('parses remote score packets cleanly', () {
+    test('parses remote score, ready & finish packets cleanly', () {
       final sync = LiveKitGameSyncService.instance;
+      sync.detach();
+      sync.handleRawPacket(utf8.encode(jsonEncode({'type': 'game_ready', 'game_id': 'memory_match'})));
+      expect(sync.remoteReady.value, isTrue);
       sync.handleRawPacket(utf8.encode(jsonEncode({'type': 'game_score', 'game_id': 'memory_match', 'score': 350})));
       expect(sync.remoteScore.value, 350);
+      sync.handleRawPacket(utf8.encode(jsonEncode({'type': 'game_finish', 'game_id': 'memory_match', 'score': 500})));
+      expect(sync.remoteFinished.value, isTrue);
+      expect(sync.remoteScore.value, 500);
     });
+  });
+
+  testWidgets('FlashcardSheetView & QuizSheetView render and handle taps cleanly', (tester) async {
+    int selected = -1;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: Column(
+              children: [
+                const FlashcardSheetView(title: 'Lion', subtitle: 'King of Jungle'),
+                QuizSheetView(
+                  question: 'Which animal roars?',
+                  options: const ['Lion', 'Fish'],
+                  onOptionSelected: (i) => selected = i,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Lion'), findsWidgets);
+    expect(find.text('Which animal roars?'), findsOneWidget);
+    await tester.tap(find.text('Fish'));
+    await tester.pump();
+    expect(selected, 1);
   });
 }

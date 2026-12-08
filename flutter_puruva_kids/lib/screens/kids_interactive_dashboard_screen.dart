@@ -1982,7 +1982,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
       'fun_fact': '💡 Fun Fact: Sone se bachon ki height badhti hai kyunki neend me Growth Hormone bante hain!',
       'point1': '🔋 8-10 ghante ki neend zaroori hai',
       'point2': '🧠 Sapne dimaag ka private cartoon show hain',
-      'image_url': 'https://images.unsplash.com/photo-1511295742362-92c96b124e52?w=600',
+      'image_url': 'https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e1/FullMoon2010.jpg/960px-FullMoon2010.jpg',
       'gradient': [const Color(0xff6366f1), const Color(0xff4f46e5)],
     },
     {
@@ -2787,7 +2787,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
             'title': 'The Thirsty Crow & The Pebbles',
             'duration': '2 min',
             'moral': 'Where there is a will, there is a way! Hard work always succeeds.',
-            'poster_url': 'https://images.unsplash.com/photo-1579783902614-a3fb3927b675?w=600',
+            'poster_url': 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5c/Double-alaskan-rainbow.jpg/960px-Double-alaskan-rainbow.jpg',
           },
         },
         {

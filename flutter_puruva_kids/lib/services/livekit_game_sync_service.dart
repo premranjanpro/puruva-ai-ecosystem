@@ -13,6 +13,8 @@ class LiveKitGameSyncService {
   final _controller = StreamController<Map<String, dynamic>>.broadcast();
   final ValueNotifier<int> remoteScore = ValueNotifier<int>(0);
   final ValueNotifier<String> remotePlayerName = ValueNotifier<String>('Buddy');
+  final ValueNotifier<bool> remoteReady = ValueNotifier<bool>(false);
+  final ValueNotifier<bool> remoteFinished = ValueNotifier<bool>(false);
 
   Stream<Map<String, dynamic>> get incomingEvents => _controller.stream;
   bool get isConnected => _room != null;
@@ -20,12 +22,16 @@ class LiveKitGameSyncService {
   void attachRoom(Room room, {String buddyName = 'Buddy'}) {
     _room = room;
     remoteScore.value = 0;
+    remoteReady.value = false;
+    remoteFinished.value = false;
     remotePlayerName.value = buddyName;
   }
 
   void detach() {
     _room = null;
     remoteScore.value = 0;
+    remoteReady.value = false;
+    remoteFinished.value = false;
   }
 
   /// Called by the active Room's DataReceivedEvent listener.
@@ -38,6 +44,12 @@ class LiveKitGameSyncService {
         if (type == 'game_score') {
           final s = map['score'];
           if (s is num) remoteScore.value = s.toInt();
+        } else if (type == 'game_ready') {
+          remoteReady.value = true;
+        } else if (type == 'game_finish') {
+          final s = map['score'];
+          if (s is num) remoteScore.value = s.toInt();
+          remoteFinished.value = true;
         }
         if (type.startsWith('game_')) {
           _controller.add(map);
@@ -75,5 +87,16 @@ class LiveKitGameSyncService {
         'type': 'game_move',
         'game_id': gameId,
         'move': move,
+      });
+
+  Future<void> sendReady(String gameId) => sendEvent({
+        'type': 'game_ready',
+        'game_id': gameId,
+      });
+
+  Future<void> sendFinish(String gameId, int finalScore) => sendEvent({
+        'type': 'game_finish',
+        'game_id': gameId,
+        'score': finalScore,
       });
 }

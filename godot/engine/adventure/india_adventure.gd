@@ -24,6 +24,8 @@ var _joystick_active := false; var _joystick_origin := Vector2.ZERO; var _joysti
 @onready var _particles: GPUParticles3D = $World/VictoryParticles
 
 func _ready() -> void:
+	WorldBootstrap.ensure_scene_ready(self, Color(0.72, 0.56, 0.36))
+	AudioManager.play_bgm()
 	_india_gate.body_entered.connect(func(_b): _visit_monument(0, "India Gate! Yeh 1931 mein bana tha aur 80,000 sainikon ko samarpan hai! 🏛️🇮🇳"))
 	_red_fort.body_entered.connect(func(_b): _visit_monument(1, "Lal Qila! Shah Jahan ne 1648 mein banaya! Yahan se Tiranga phehrata hai! 🏰🇮🇳"))
 	_taj_mahal.body_entered.connect(func(_b): _visit_monument(2, "Taj Mahal! Duniya ka aathva ajooba! Shah Jahan ki mohabbat ki nishaani! 🕌❤️"))

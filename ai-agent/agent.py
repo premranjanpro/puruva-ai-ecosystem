@@ -576,7 +576,25 @@ async def _run_godot_event_listener(
                     "action": response.action,
                 })
 
-            return _aiohttp_web.json_response({"status": "ok"})
+            # Fallback to unified LangGraph + MCP workflow so voice and text stay consistent
+            from workflows.companion_workflow import run_companion_workflow
+            wf_res = await run_companion_workflow(
+                message=text,
+                persona_id="persona_role_kids_learning",
+                user_id=str(getattr(puruva_ctx, "user_id", "") or ""),
+                app_type="puruva_kids",
+            )
+            if wf_res.get("mcp_action") and tools_ctx:
+                try:
+                    await tools_ctx.publish_data(wf_res["mcp_action"])
+                except Exception:
+                    pass
+            return _aiohttp_web.json_response({
+                "status": "ok",
+                "speech": wf_res.get("reply", ""),
+                "mcp_action": wf_res.get("mcp_action"),
+                "correlation_id": wf_res.get("correlation_id", ""),
+            })
 
         except Exception as e:
             logger.warning(f"[GodotEventListener] Intent error: {e}")

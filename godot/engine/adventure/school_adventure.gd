@@ -22,6 +22,8 @@ var _completed: Array[bool] = [false, false, false, false]
 @onready var _victory_panel: Control = $HUD/VictoryPanel
 
 func _ready() -> void:
+	WorldBootstrap.ensure_scene_ready(self, Color(0.65, 0.62, 0.55))
+	AudioManager.play_bgm()
 	$World/AbcBoardArea.body_entered.connect(func(_b): _visit_station(0, "abc_board", "ABC & Phonics Board! Chalo A for Apple aur phonics seekhein!"))
 	$World/HindiBoardArea.body_entered.connect(func(_b): _visit_station(1, "hindi_varnamala_board", "Hindi Varnamala Board! Aa se Aam, Ka se Kabootar!"))
 	$World/MathTableArea.body_entered.connect(func(_b): _visit_station(2, "math_counting_table", "Maths Table! Chalo ginti aur fun counting game khelein!"))

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../services/kids_sheet_coordinator.dart';
 
 class InCallChatMessage {
   final String id;
@@ -82,8 +83,9 @@ class InCallChatSheet extends StatefulWidget {
     required Function(String question, List<String> options) onSendQuestion,
     required Function(String questionId, int optionIndex) onVoteQuestion,
   }) {
-    showModalBottomSheet(
+    KidsSheetCoordinator.instance.show(
       context: context,
+      sheetId: 'in_call_chat',
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => InCallChatSheet(
@@ -159,14 +161,18 @@ class _InCallChatSheetState extends State<InCallChatSheet> {
   }
 
   void _showQuestionPicker() {
-    showModalBottomSheet(
+    KidsSheetCoordinator.instance.show(
       context: context,
+      sheetId: 'in_call_question_picker',
       backgroundColor: const Color(0xFF1E1F28),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
+      isScrollControlled: false,
       builder: (ctx) {
-        return SafeArea(
+        return Container(
+          decoration: const BoxDecoration(
+            color: Color(0xFF1E1F28),
+            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          ),
+          child: SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(

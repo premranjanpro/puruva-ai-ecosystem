@@ -115,22 +115,7 @@ class _AnimatedLipSyncCharacterState extends State<AnimatedLipSyncCharacter>
   Widget build(BuildContext context) {
     final charData = widget.character ?? {};
     final charName = (charData['name']?.toString() ?? 'Puruva').toLowerCase();
-    final roleBadge = charData['role_badge']?.toString() ?? 'SENIOR AI 🤖🌸';
-    final avatarUrl = charData['avatar_url']?.toString() ?? '';
     final color = widget.themeColor;
-
-    // Resolve local bundled asset for instant offline loading
-    String assetPath = charData['avatar_asset']?.toString() ?? '';
-    if (assetPath.isEmpty) {
-      if (charName.contains('kairi')) {
-        assetPath = 'assets/characters/kairi_girl.png';
-      } else if (charName.contains('tray')) {
-        assetPath = 'assets/characters/tray_boy.png';
-      } else {
-        assetPath = 'assets/characters/puruva_senior_ai.png';
-      }
-    }
-
     return AnimatedBuilder(
       animation: Listenable.merge([_idleFloatController, _mouthController, _blinkController]),
       builder: (context, child) {
@@ -174,95 +159,42 @@ class _AnimatedLipSyncCharacterState extends State<AnimatedLipSyncCharacter>
                     ),
                   ),
 
-                  // Character Head Frame
+                  // Unified Synchronized Character Face (Face, Blinking Eyes, Viseme Mouth, Cheeks & Glow)
                   Container(
                     width: widget.size,
                     height: widget.size,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: const Color(0xff181433),
+                      gradient: RadialGradient(
+                        colors: [
+                          color.withOpacity(0.24),
+                          const Color(0xff181433),
+                        ],
+                      ),
                       border: Border.all(
-                        color: widget.isAiSpeaking ? color : color.withOpacity(0.5),
+                        color: widget.isAiSpeaking ? color : color.withOpacity(0.55),
                         width: widget.isAiSpeaking ? 4.0 : 2.5,
                       ),
                     ),
                     clipBehavior: Clip.antiAlias,
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        // Base Character Image (Local asset fallback to vector)
-                        Image.asset(
-                          assetPath,
-                          width: widget.size,
-                          height: widget.size,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => avatarUrl.startsWith('http')
-                              ? Image.network(
-                                  avatarUrl,
-                                  width: widget.size,
-                                  height: widget.size,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, __, ___) => _buildVectorCharacterFace(color),
-                                )
-                              : _buildVectorCharacterFace(color),
-                        ),
-
-                        // Dynamic Rosy Blush Cheeks (Happy / Celebrating Emotion)
-                        if (widget.emotion == 'happy' || widget.emotion == 'celebrating')
-                          Positioned(
-                            top: widget.size * 0.51,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Container(
-                                  width: 18,
-                                  height: 10,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    gradient: RadialGradient(
-                                      colors: [
-                                        const Color(0xfffb7185).withOpacity(0.38),
-                                        Colors.transparent,
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                SizedBox(width: widget.size * 0.32),
-                                Container(
-                                  width: 18,
-                                  height: 10,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    gradient: RadialGradient(
-                                      colors: [
-                                        const Color(0xfffb7185).withOpacity(0.38),
-                                        Colors.transparent,
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-
-                        // Overlay Animated Mouth (Dynamic Lip-Sync, neatly scaled to match character face)
-                        if (widget.isAiSpeaking)
-                          Positioned(
-                            top: widget.size * (charName.contains('kairi') ? 0.58 : (charName.contains('tray') ? 0.55 : 0.56)),
-                            child: _buildLipSyncMouth(charName, color),
-                          ),
-
-                        // Overlay Blinking Eyes Lid (delicate lash line matching character eye height)
-                        if (_blinkController.value > 0.05)
-                          Positioned(
-                            top: widget.size * (charName.contains('puruva') ? 0.335 : (charName.contains('tray') ? 0.33 : 0.34)),
-                            child: _buildBlinkingLids(charName),
-                          ),
-                      ],
+                    child: CustomPaint(
+                      size: Size(widget.size, widget.size),
+                      painter: _PuruvaSynchronizedAvatarPainter(
+                        charName: charName,
+                        themeColor: color,
+                        emotion: widget.emotion,
+                        isAiSpeaking: widget.isAiSpeaking,
+                        mouthOpen: widget.isAiSpeaking
+                            ? (_mouthController.value * 0.65 + widget.audioLevel * 0.35).clamp(0.0, 1.0)
+                            : 0.0,
+                        visemeIndex: _visemeIndex,
+                        blinkAmount: _blinkController.value,
+                        idlePhase: _idleFloatController.value,
+                      ),
                     ),
                   ),
 
-                  // High-Tech Wireless AI Headphones & Boom Mic Overlay (Centered on character head & ears)
+                  // Synchronized Wireless AI Headphones & Boom Mic (Aligned to Avatar Ears & Mouth)
                   Positioned.fill(
                     child: IgnorePointer(
                       child: CustomPaint(
@@ -298,399 +230,6 @@ class _AnimatedLipSyncCharacterState extends State<AnimatedLipSyncCharacter>
   );
   }
 
-  /// Expressive Character-Tailored Lip-Sync Mouth Morphing
-  Widget _buildLipSyncMouth(String charName, Color themeColor) {
-    if (!widget.isAiSpeaking) {
-      // When silent or listening, show character's natural photorealistic 3D smile from image!
-      return const SizedBox.shrink();
-    }
-
-    final openFactor = (_mouthController.value * 0.7 + widget.audioLevel * 0.3).clamp(0.0, 1.0);
-
-    // 1. PURUVA: Puruva AI (Friendly, warm educator with expressive feminine rose lips)
-    if (charName.contains('puruva')) {
-      switch (_visemeIndex) {
-        case 0: // Gentle smile speech
-          return Container(
-            width: 24 + (3 * openFactor),
-            height: 8 + (4 * openFactor),
-            decoration: BoxDecoration(
-              color: const Color(0xffbe185d),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: const Color(0xfff472b6).withOpacity(0.8), width: 0.9),
-            ),
-            child: Center(
-              child: Container(
-                width: 12,
-                height: 1.8,
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.95),
-                  borderRadius: BorderRadius.circular(1.0),
-                ),
-              ),
-            ),
-          );
-        case 1: // Vowel opening ('Namaste', 'Aao', 'Seekhein')
-          return Container(
-            width: 22 + (3 * openFactor),
-            height: 11 + (5 * openFactor),
-            decoration: BoxDecoration(
-              color: const Color(0xff9d174d),
-              borderRadius: BorderRadius.circular(9),
-              border: Border.all(color: const Color(0xfff472b6).withOpacity(0.8), width: 0.9),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Container(
-                  width: 14,
-                  height: 2.2,
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.vertical(bottom: Radius.circular(1.5)),
-                  ),
-                ),
-                Container(
-                  width: 11,
-                  height: 3.5,
-                  decoration: const BoxDecoration(
-                    color: Color(0xfffb7185),
-                    borderRadius: BorderRadius.vertical(top: Radius.circular(6)),
-                  ),
-                ),
-              ],
-            ),
-          );
-        case 2: // Round 'O'
-        default:
-          return Container(
-            width: 16 + (3 * openFactor),
-            height: 14 + (3 * openFactor),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: const Color(0xffbe185d),
-              border: Border.all(color: const Color(0xfff472b6).withOpacity(0.8), width: 0.9),
-            ),
-          );
-      }
-    }
-
-    // 2. KAIRI: Adorable 6yo Girl (Soft natural rosy lips with teeth & tongue visemes)
-    if (charName.contains('kairi')) {
-      switch (_visemeIndex) {
-        case 0: // Speaking Smile ('ee', 'ss')
-          return Container(
-            width: 22 + (3 * openFactor),
-            height: 8 + (4 * openFactor),
-            decoration: BoxDecoration(
-              color: const Color(0xffdb2777),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: const Color(0xfff472b6), width: 0.9),
-            ),
-            child: Center(
-              child: Container(
-                width: 12,
-                height: 1.8,
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.95),
-                  borderRadius: BorderRadius.circular(1.0),
-                ),
-              ),
-            ),
-          );
-        case 1: // Open Vowel ('Aa', 'La')
-          return Container(
-            width: 21 + (3 * openFactor),
-            height: 11 + (5 * openFactor),
-            decoration: BoxDecoration(
-              color: const Color(0xff9d174d),
-              borderRadius: BorderRadius.circular(9),
-              border: Border.all(color: const Color(0xfff472b6), width: 0.9),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Container(
-                  width: 13,
-                  height: 2.2,
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.vertical(bottom: Radius.circular(1.5)),
-                  ),
-                ),
-                Container(
-                  width: 10,
-                  height: 3.5,
-                  decoration: const BoxDecoration(
-                    color: Color(0xfffb7185),
-                    borderRadius: BorderRadius.vertical(top: Radius.circular(6)),
-                  ),
-                ),
-              ],
-            ),
-          );
-        case 2: // Round 'O'
-        default:
-          return Container(
-            width: 15 + (3 * openFactor),
-            height: 13 + (3 * openFactor),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: const Color(0xffbe185d),
-              border: Border.all(color: const Color(0xfff472b6), width: 0.9),
-            ),
-          );
-      }
-    }
-
-    // 3. TRAY: Smart 7yo Explorer Boy (Clean boy lips with energetic speech morph)
-    switch (_visemeIndex) {
-      case 0: // Enthusiastic Smile ('Hey', 'Yes')
-        return Container(
-          width: 24 + (3 * openFactor),
-          height: 8 + (4 * openFactor),
-          decoration: BoxDecoration(
-            color: const Color(0xff991b1b),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: const Color(0xfffca5a5), width: 0.9),
-          ),
-          child: Center(
-            child: Container(
-              width: 13,
-              height: 2.0,
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.95),
-                borderRadius: BorderRadius.circular(1.0),
-              ),
-            ),
-          ),
-        );
-      case 1: // Wide Open ('Science', 'Space', 'Dinosaur')
-        return Container(
-          width: 22 + (3 * openFactor),
-          height: 11 + (5 * openFactor),
-          decoration: BoxDecoration(
-            color: const Color(0xff7f1d1d),
-            borderRadius: BorderRadius.circular(9),
-            border: Border.all(color: const Color(0xfffca5a5), width: 0.9),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Container(
-                width: 14,
-                height: 2.2,
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.vertical(bottom: Radius.circular(1.5)),
-                ),
-              ),
-              Container(
-                width: 11,
-                height: 3.5,
-                decoration: const BoxDecoration(
-                  color: Color(0xfff87171),
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(6)),
-                ),
-              ),
-            ],
-          ),
-        );
-      case 2: // Round 'O' ('Look!', 'Rocket')
-      default:
-        return Container(
-          width: 16 + (3 * openFactor),
-          height: 14 + (3 * openFactor),
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: const Color(0xff991b1b),
-            border: Border.all(color: const Color(0xfffca5a5), width: 0.9),
-          ),
-        );
-    }
-  }
-
-  /// Natural Character-Tailored Eye Blinking (Small, delicate & proportional)
-  Widget _buildBlinkingLids(String charName) {
-    final h = (7.0 * _blinkController.value).clamp(0.0, 7.0);
-    if (h < 0.8) return const SizedBox.shrink();
-
-    // 1. Puruva: Warm Indian Lady Eyelids with Delicate Lashes
-    if (charName.contains('puruva')) {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 21,
-            height: h,
-            decoration: BoxDecoration(
-              color: const Color(0xffd4a373).withOpacity(0.95),
-              borderRadius: BorderRadius.circular(6),
-              border: const Border(bottom: BorderSide(color: Color(0xff2b1810), width: 1.3)),
-            ),
-          ),
-          const SizedBox(width: 14),
-          Container(
-            width: 21,
-            height: h,
-            decoration: BoxDecoration(
-              color: const Color(0xffd4a373).withOpacity(0.95),
-              borderRadius: BorderRadius.circular(6),
-              border: const Border(bottom: BorderSide(color: Color(0xff2b1810), width: 1.3)),
-            ),
-          ),
-        ],
-      );
-    }
-
-    // 2. Kairi: Warm Girl Eyelids with Lashes
-    if (charName.contains('kairi')) {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 22,
-            height: h,
-            decoration: BoxDecoration(
-              color: const Color(0xffdeb887).withOpacity(0.95),
-              borderRadius: BorderRadius.circular(6),
-              border: const Border(bottom: BorderSide(color: Color(0xff451a03), width: 1.3)),
-            ),
-          ),
-          const SizedBox(width: 22),
-          Container(
-            width: 22,
-            height: h,
-            decoration: BoxDecoration(
-              color: const Color(0xffdeb887).withOpacity(0.95),
-              borderRadius: BorderRadius.circular(6),
-              border: const Border(bottom: BorderSide(color: Color(0xff451a03), width: 1.3)),
-            ),
-          ),
-        ],
-      );
-    }
-
-    // 3. Tray: Warm Boy Eyelids with Natural Lash Line
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 22,
-          height: h,
-          decoration: BoxDecoration(
-            color: const Color(0xffd2a679).withOpacity(0.95),
-            borderRadius: BorderRadius.circular(6),
-            border: const Border(bottom: BorderSide(color: Color(0xff291e14), width: 1.3)),
-          ),
-        ),
-        const SizedBox(width: 22),
-        Container(
-          width: 22,
-          height: h,
-          decoration: BoxDecoration(
-            color: const Color(0xffd2a679).withOpacity(0.95),
-            borderRadius: BorderRadius.circular(6),
-            border: const Border(bottom: BorderSide(color: Color(0xff291e14), width: 1.3)),
-          ),
-        ),
-      ],
-    );
-  }
-
-  /// Fallback expressive vector face if image network is delayed
-  Widget _buildVectorCharacterFace(Color themeColor) {
-    return Container(
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: RadialGradient(
-          colors: [
-            const Color(0xfffed7aa),
-            const Color(0xfffdba74),
-          ],
-        ),
-      ),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          // Cute Hair style fringe
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: widget.size * 0.35,
-            child: Container(
-              decoration: BoxDecoration(
-                color: const Color(0xff451a03),
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(100)),
-              ),
-            ),
-          ),
-          // Cheerful Big Eyes
-          Positioned(
-            top: widget.size * 0.36,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _buildCartoonEye(),
-                const SizedBox(width: 36),
-                _buildCartoonEye(),
-              ],
-            ),
-          ),
-          // Rosy Pink Cheeks
-          Positioned(
-            top: widget.size * 0.50,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(width: 24, height: 12, decoration: BoxDecoration(color: Colors.pink.shade300.withOpacity(0.6), shape: BoxShape.circle)),
-                const SizedBox(width: 60),
-                Container(width: 24, height: 12, decoration: BoxDecoration(color: Colors.pink.shade300.withOpacity(0.6), shape: BoxShape.circle)),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCartoonEye() {
-    final blinkFactor = _blinkController.value; // 0.0 = fully open, 1.0 = fully closed
-    final eyeHeight = (32.0 * (1.0 - blinkFactor)).clamp(3.0, 32.0);
-
-    return Container(
-      width: 28,
-      height: eyeHeight,
-      decoration: BoxDecoration(
-        color: blinkFactor > 0.8 ? const Color(0xff291e14) : Colors.white,
-        borderRadius: BorderRadius.circular(blinkFactor > 0.8 ? 2 : 16),
-      ),
-      child: blinkFactor > 0.7
-          ? const SizedBox.shrink()
-          : Center(
-              child: Container(
-                width: 18,
-                height: (22.0 * (1.0 - blinkFactor)).clamp(2.0, 22.0),
-                decoration: const BoxDecoration(
-                  color: Color(0xff1e1b4b),
-                  shape: BoxShape.circle,
-                ),
-                child: Align(
-                  alignment: const Alignment(-0.4, -0.4),
-                  child: Container(
-                    width: 7,
-                    height: 7,
-                    decoration: const BoxDecoration(
-                      color: Colors.white,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-    );
-  }
 }
 
 /// CustomPainter that renders stylish, futuristic wireless gaming/AI headphones
@@ -710,8 +249,8 @@ class _HeadphonesPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size canvasSize) {
-    // Shift headphone placement to the right side to match character's angled head & visible ear
-    final shiftX = size * 0.07;
+    // Centered symmetrically around the synchronized character head & ears
+    const shiftX = 0.0;
 
     // 1. Headband Arch (curved over the character's head, shifted right)
     final bandPaint = Paint()
@@ -889,5 +428,239 @@ class _HeadphonesPainter extends CustomPainter {
         oldDelegate.isAiSpeaking != isAiSpeaking ||
         oldDelegate.themeColor != themeColor ||
         oldDelegate.size != size;
+  }
+}
+
+/// Synchronized layered AI Character Painter (Hair, Face, Blinking Eyes, 4-Viseme Mouth, Cheeks)
+/// Drawn in one unified coordinate system so lip-sync, eye-blink & headphones align at every size.
+class _PuruvaSynchronizedAvatarPainter extends CustomPainter {
+  final String charName;
+  final Color themeColor;
+  final String emotion;
+  final bool isAiSpeaking;
+  final double mouthOpen;
+  final int visemeIndex;
+  final double blinkAmount;
+  final double idlePhase;
+
+  _PuruvaSynchronizedAvatarPainter({
+    required this.charName,
+    required this.themeColor,
+    required this.emotion,
+    required this.isAiSpeaking,
+    required this.mouthOpen,
+    required this.visemeIndex,
+    required this.blinkAmount,
+    required this.idlePhase,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final cx = w * 0.5;
+    final cy = h * 0.52;
+
+    final isTray = charName.contains('tray');
+    final isKairi = charName.contains('kairi');
+
+    final hairColor = isTray
+        ? const Color(0xff1e293b)
+        : (isKairi ? const Color(0xff3b1d5e) : const Color(0xff231338));
+    final skinColor = const Color(0xffffdfc4);
+    final skinShadow = const Color(0xfff4c3a0);
+    final outfitColor = isTray
+        ? const Color(0xff2563eb)
+        : (isKairi ? const Color(0xfff59e0b) : themeColor);
+
+    // 1. Shoulders / Collar
+    final shirtPaint = Paint()..color = outfitColor;
+    final shirtPath = Path()
+      ..moveTo(w * 0.14, h * 1.05)
+      ..quadraticBezierTo(cx, h * 0.72, w * 0.86, h * 1.05)
+      ..close();
+    canvas.drawPath(shirtPath, shirtPaint);
+
+    // 2. Back Hair (for Puruva / Kairi)
+    final hairPaint = Paint()..color = hairColor;
+    if (!isTray) {
+      canvas.drawOval(
+        Rect.fromCenter(center: Offset(cx, h * 0.50), width: w * 0.72, height: h * 0.74),
+        hairPaint,
+      );
+    }
+
+    // 3. Neck
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset(cx, h * 0.77), width: w * 0.18, height: h * 0.18),
+        Radius.circular(w * 0.07),
+      ),
+      Paint()..color = skinShadow,
+    );
+
+    // 4. Ears (aligned with HeadphonesPainter earcups at x=0.14 & 0.86, y=0.48)
+    for (final ex in [w * 0.19, w * 0.81]) {
+      canvas.drawOval(
+        Rect.fromCenter(center: Offset(ex, h * 0.49), width: w * 0.10, height: h * 0.14),
+        Paint()..color = skinShadow,
+      );
+    }
+
+    // 5. Face Base
+    final faceRect = Rect.fromCenter(center: Offset(cx, cy), width: w * 0.62, height: h * 0.60);
+    canvas.drawOval(faceRect, Paint()..color = skinColor);
+
+    // 6. Top Hair / Bangs
+    final bangsPath = Path()
+      ..moveTo(w * 0.19, h * 0.45)
+      ..cubicTo(w * 0.19, h * 0.16, w * 0.81, h * 0.16, w * 0.81, h * 0.45)
+      ..quadraticBezierTo(w * 0.66, h * 0.28, cx, h * 0.34)
+      ..quadraticBezierTo(w * 0.34, h * 0.28, w * 0.19, h * 0.45)
+      ..close();
+    canvas.drawPath(bangsPath, hairPaint);
+
+    // 7. Rosy Blush Cheeks
+    final blushAlpha = (emotion == 'happy' || emotion == 'celebrating') ? 0.55 : 0.30;
+    final blushPaint = Paint()..color = const Color(0xfffb7185).withOpacity(blushAlpha);
+    canvas.drawOval(Rect.fromCenter(center: Offset(w * 0.31, h * 0.57), width: w * 0.10, height: h * 0.055), blushPaint);
+    canvas.drawOval(Rect.fromCenter(center: Offset(w * 0.69, h * 0.57), width: w * 0.10, height: h * 0.055), blushPaint);
+
+    // 8. Eyes + Eyebrows + Synchronized Blinking
+    final eyeY = h * 0.46;
+    final eyeOpenFactor = (1.0 - blinkAmount).clamp(0.08, 1.0);
+    final browOffset = (emotion == 'curious' || emotion == 'celebrating') ? -h * 0.018 : 0.0;
+    final browPaint = Paint()
+      ..color = hairColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w * 0.022
+      ..strokeCap = StrokeCap.round;
+
+    for (final isLeft in [true, false]) {
+      final eyeX = isLeft ? w * 0.38 : w * 0.62;
+      // Eyebrow
+      canvas.drawArc(
+        Rect.fromCenter(center: Offset(eyeX, h * 0.38 + browOffset), width: w * 0.11, height: h * 0.04),
+        math.pi * 1.1,
+        math.pi * 0.8,
+        false,
+        browPaint,
+      );
+
+      if (eyeOpenFactor <= 0.22) {
+        // Closed curved eyelash blink
+        canvas.drawArc(
+          Rect.fromCenter(center: Offset(eyeX, eyeY), width: w * 0.11, height: h * 0.04),
+          0.1,
+          math.pi - 0.2,
+          false,
+          browPaint,
+        );
+      } else {
+        // Sclera
+        final eyeH = h * 0.11 * eyeOpenFactor;
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset(eyeX, eyeY), width: w * 0.11, height: eyeH),
+          Paint()..color = Colors.white,
+        );
+        // Iris & Pupil
+        final gazeShift = (idlePhase - 0.5) * w * 0.012;
+        canvas.drawCircle(
+          Offset(eyeX + gazeShift, eyeY),
+          w * 0.036,
+          Paint()..color = isTray ? const Color(0xff1e40af) : const Color(0xff311042),
+        );
+        // Catchlight glint
+        canvas.drawCircle(
+          Offset(eyeX + gazeShift - w * 0.012, eyeY - h * 0.016),
+          w * 0.013,
+          Paint()..color = Colors.white,
+        );
+      }
+    }
+
+    // 9. Cute Nose
+    canvas.drawArc(
+      Rect.fromCenter(center: Offset(cx, h * 0.54), width: w * 0.045, height: h * 0.03),
+      0.15,
+      math.pi - 0.3,
+      false,
+      Paint()
+        ..color = skinShadow
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = w * 0.016
+        ..strokeCap = StrokeCap.round,
+    );
+
+    // 10. Synchronized Lip-Sync Mouth (Driven by audioLevel + visemeIndex)
+    final mouthCenter = Offset(cx, h * 0.64);
+    final lipColor = isTray ? const Color(0xffb91c1c) : const Color(0xffdb2777);
+
+    if (!isAiSpeaking || mouthOpen < 0.08) {
+      // Friendly natural smile
+      canvas.drawArc(
+        Rect.fromCenter(center: mouthCenter, width: w * 0.14, height: h * 0.07),
+        0.15,
+        math.pi - 0.3,
+        false,
+        Paint()
+          ..color = lipColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = w * 0.024
+          ..strokeCap = StrokeCap.round,
+      );
+    } else if (visemeIndex == 2) {
+      // Round 'O'
+      final r = w * (0.045 + 0.022 * mouthOpen);
+      canvas.drawCircle(mouthCenter, r, Paint()..color = const Color(0xff831843));
+      canvas.drawCircle(
+        mouthCenter,
+        r,
+        Paint()
+          ..color = lipColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = w * 0.018,
+      );
+    } else {
+      // Open speaking smile with teeth & tongue
+      final mw = w * (0.13 + 0.03 * mouthOpen);
+      final mh = h * (0.045 + 0.055 * mouthOpen);
+      final mouthRect = RRect.fromRectAndRadius(
+        Rect.fromCenter(center: mouthCenter, width: mw, height: mh),
+        Radius.circular(mh * 0.48),
+      );
+      canvas.save();
+      canvas.clipRRect(mouthRect);
+      canvas.drawRRect(mouthRect, Paint()..color = const Color(0xff831843));
+      // Upper teeth
+      canvas.drawRect(
+        Rect.fromLTWH(mouthCenter.dx - mw * 0.4, mouthCenter.dy - mh * 0.5, mw * 0.8, mh * 0.32),
+        Paint()..color = Colors.white,
+      );
+      // Tongue
+      canvas.drawOval(
+        Rect.fromCenter(center: Offset(mouthCenter.dx, mouthCenter.dy + mh * 0.35), width: mw * 0.55, height: mh * 0.45),
+        Paint()..color = const Color(0xfffb7185),
+      );
+      canvas.restore();
+      canvas.drawRRect(
+        mouthRect,
+        Paint()
+          ..color = lipColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = w * 0.016,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PuruvaSynchronizedAvatarPainter oldDelegate) {
+    return oldDelegate.mouthOpen != mouthOpen ||
+        oldDelegate.visemeIndex != visemeIndex ||
+        oldDelegate.blinkAmount != blinkAmount ||
+        oldDelegate.isAiSpeaking != isAiSpeaking ||
+        oldDelegate.emotion != emotion ||
+        oldDelegate.themeColor != themeColor ||
+        oldDelegate.idlePhase != idlePhase;
   }
 }

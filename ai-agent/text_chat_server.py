@@ -65,11 +65,15 @@ class RecommendActivityRequest(BaseModel):
 @app.get("/health")
 async def health() -> Dict[str, Any]:
     retriever = RagRetriever.get_instance()
+    embedder = getattr(retriever, "embedder", None)
+    dense_active = getattr(embedder, "_dense_model", None) is not None
     tools = await get_default_tool_client().list_tools()
     return {
         "status": "ok",
         "rag_indexed": retriever.is_indexed,
         "rag_chunks": retriever.store.count(),
+        "embedding_backend": "dense_multilingual" if dense_active else "deterministic_local",
+        "embedding_dim": getattr(embedder, "dim", 128),
         "mcp_tools": tools,
     }
 

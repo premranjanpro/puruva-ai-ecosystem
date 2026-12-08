@@ -26,6 +26,8 @@ var _joystick_active := false; var _joystick_origin := Vector2.ZERO; var _joysti
 @onready var _particles: GPUParticles3D = $World/VictoryParticles
 
 func _ready() -> void:
+	WorldBootstrap.ensure_scene_ready(self, Color(0.22, 0.28, 0.38))
+	AudioManager.play_bgm()
 	_flask_blue.body_entered.connect(func(_b): _mix_flask(0, "Neela flask mila! 🔵"))
 	_flask_red.body_entered.connect(func(_b): _mix_flask(1, "Lal flask mila! 🔴"))
 	_flask_green.body_entered.connect(func(_b): _mix_flask(2, "Hara flask mila! 🟢"))

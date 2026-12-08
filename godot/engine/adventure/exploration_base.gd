@@ -18,6 +18,8 @@ var _orbit_yaw := 0.0
 @onready var _joystick_knob: Control = get_node_or_null("HUD/JoystickBase/Knob")
 
 func _ready() -> void:
+	WorldBootstrap.ensure_scene_ready(self)
+	AudioManager.play_bgm()
 	var back_btn := get_node_or_null("HUD/BackButton")
 	if back_btn is Button:
 		back_btn.pressed.connect(func(): WorldManager.return_to_hub())

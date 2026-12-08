@@ -29,6 +29,8 @@ SaveManager="*res://engine/save/save_manager.gd"
 WorldManager="*res://engine/core/world_manager.gd"
 InteractionSystem="*res://engine/interaction/interaction_system.gd"
 AdventureRegistry="*res://engine/core/adventure_registry.gd"
+AudioManager="*res://engine/audio/audio_manager.gd"
+WorldBootstrap="*res://engine/core/world_bootstrap.gd"
 
 [debug]
 
