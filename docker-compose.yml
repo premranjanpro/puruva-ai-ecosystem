@@ -1,27 +1,38 @@
 services:
   postgres:
-    image: postgres:16
-    container_name: hello24_postgres
+    image: pgvector/pgvector:pg16
+    container_name: puruva_postgres
     restart: unless-stopped
     environment:
-      POSTGRES_DB: pruva_voice
-      POSTGRES_USER: pruva
-      POSTGRES_PASSWORD: change_this_password
+      POSTGRES_DB: ${POSTGRES_DB:-pruva_voice}
+      POSTGRES_USER: ${POSTGRES_USER:-pruva}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_this_password}
     ports:
       - "5432:5432"
     volumes:
-      - hello24_pg:/var/lib/postgresql/data
+      - puruva_pg:/var/lib/postgresql/data
+      - ./database:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pruva} -d ${POSTGRES_DB:-pruva_voice}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   redis:
     image: redis:7-alpine
-    container_name: hello24_redis
+    container_name: puruva_redis
     restart: unless-stopped
     ports:
       - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   livekit:
     image: livekit/livekit-server:latest
-    container_name: hello24_livekit
+    container_name: puruva_livekit
     restart: unless-stopped
     command: --config /etc/livekit.yaml
     ports:
@@ -29,39 +40,41 @@ services:
       - "7881:7881"
       - "50000-50100:50000-50100/udp"
     volumes:
-      - ./infra/livekit.yaml:/etc/livekit.yaml
+      - ./infra/livekit.yaml:/etc/livekit.yaml:ro
 
   api:
     build:
       context: ./api_puruva
       dockerfile: Dockerfile
-    container_name: hello24_api
+    container_name: puruva_api
     restart: unless-stopped
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      ConnectionStrings__Default: Host=postgres;Port=5432;Database=pruva_voice;Username=pruva;Password=change_this_password
-      Jwt__Secret: change_this_very_long_secret_32_chars_minimum
+      ConnectionStrings__Default: Host=postgres;Port=5432;Database=${POSTGRES_DB:-pruva_voice};Username=${POSTGRES_USER:-pruva};Password=${POSTGRES_PASSWORD:-change_this_password}
+      Jwt__Secret: ${JWT_SECRET:-change_this_very_long_secret_32_chars_minimum}
       LiveKit__Url: ws://livekit:7880
-      LiveKit__ApiKey: devkey
-      LiveKit__ApiSecret: devsecretkeyshouldbe48characterslongforsecurity!
+      LiveKit__ApiKey: ${LIVEKIT_API_KEY:-devkey}
+      LiveKit__ApiSecret: ${LIVEKIT_API_SECRET:-devsecretkeyshouldbe48characterslongforsecurity!}
       Otp__Provider: Mock
       Redis__Configuration: redis:6379
       AI_AGENT_HTTP_URL: http://ai-brain:8090
     depends_on:
-      - postgres
-      - redis
-      - livekit
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      livekit:
+        condition: service_started
     ports:
       - "5063:8080"
 
   ai-brain:
-    image: python:3.12-slim
-    container_name: hello24_ai_brain
+    build:
+      context: ./ai-agent
+      dockerfile: Dockerfile
+    container_name: puruva_ai_brain
     restart: unless-stopped
-    working_dir: /app
-    volumes:
-      - ./ai-agent:/app
-    command: sh -c "pip install --no-cache-dir -r requirements.txt && python text_chat_server.py"
+    command: ["python", "text_chat_server.py"]
     environment:
       HELLO_API_URL: http://api:8080
       AI_TEXT_CHAT_PORT: "8090"
@@ -72,5 +85,34 @@ services:
     ports:
       - "8090:8090"
 
+  ai-voice-agent:
+    build:
+      context: ./ai-agent
+      dockerfile: Dockerfile
+    container_name: puruva_ai_voice_agent
+    restart: unless-stopped
+    command: ["python", "agent.py", "start"]
+    environment:
+      LIVEKIT_URL: ws://livekit:7880
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-devkey}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-devsecretkeyshouldbe48characterslongforsecurity!}
+      HELLO_API_URL: http://api:8080
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-llama-3.3-70b-versatile}
+    depends_on:
+      - livekit
+      - api
+
+  admin:
+    build:
+      context: ./admin_puruva
+      dockerfile: Dockerfile
+    container_name: puruva_admin
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "3000:80"
+
 volumes:
-  hello24_pg:
+  puruva_pg:

@@ -113,31 +113,28 @@ puruva-ai-ecosystem/
 
 ---
 
-## 🚀 Quick Start (Local Development)
+## 🚀 Quick Start (Docker-First Stack)
 
-### 1. Start Core Infrastructure (`postgres`, `redis`, `livekit`, `api`)
+All backend, AI, database, WebRTC, and Admin services run in **Docker Compose** (`postgres` with `pgvector`, `redis`, `livekit`, `api`, `ai-brain`, `ai-voice-agent`, and `admin`).
+
+### 1. Configure Environment & Start All Services
 ```powershell
-docker compose up -d
+cp .env.example .env
+# Edit .env and add your GROQ_API_KEY
+docker compose up -d --build
 ```
 
-### 2. Start Python AI Brain (Voice + Text Chat)
-```powershell
-cd ai-agent
-.\venv\Scripts\activate
-# Terminal A: LiveKit Real-Time Voice Worker
-python agent.py dev
-# Terminal B: FastAPI LangGraph + MCP Text Chat Server (Port 8090)
-python text_chat_server.py
-```
+| Service | Container | Port | Purpose |
+| :--- | :--- | :--- | :--- |
+| **Admin Dashboard** | `puruva_admin` | `http://localhost:3000` | React + Vite Admin (Calling & Kids Workspaces) |
+| **Core API** | `puruva_api` | `http://localhost:5063` | ASP.NET Core 9 REST + SignalR + LiveKit Tokens |
+| **AI Text Brain** | `puruva_ai_brain` | `http://localhost:8090` | FastAPI + LangGraph + MCP + RAG Server |
+| **AI Voice Agent** | `puruva_ai_voice_agent` | — | LiveKit Real-Time Voice Worker |
+| **LiveKit Server** | `puruva_livekit` | `ws://localhost:7880` | WebRTC Audio & DataChannel |
+| **PostgreSQL 16** | `puruva_postgres` | `5432` | `pgvector` + Persistent Memory & Progress |
+| **Redis 7** | `puruva_redis` | `6379` | SignalR Backplane & Caching |
 
-### 3. Start Admin Dashboard
-```powershell
-cd admin_puruva
-npm install
-npm run dev
-```
-
-### 4. Run Mobile Apps
+### 2. Run Mobile Apps (Flutter)
 ```powershell
 # Kids 3D Companion App
 cd flutter_puruva_kids ; flutter pub get ; flutter run
