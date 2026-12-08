@@ -130,6 +130,26 @@ const ADVENTURES: Dictionary = {
 		"default_scene": "waterpark_main",
 	},
 
+	# ── Puruva School ───────────────────────────────────────────────────────
+	"puruva_school": {
+		"title": "Puruva School",
+		"title_hi": "पुरुवा स्कूल",
+		"scenes": {
+			"school_main": "res://scenes/SchoolAdventure.tscn",
+		},
+		"scene_order": ["school_main"],
+		"default_scene": "school_main",
+	},
+	"school_adventure": {
+		"title": "Puruva School",
+		"title_hi": "पुरुवा स्कूल",
+		"scenes": {
+			"school_main": "res://scenes/SchoolAdventure.tscn",
+		},
+		"scene_order": ["school_main"],
+		"default_scene": "school_main",
+	},
+
 	# ── India Adventure ─────────────────────────────────────────────────────
 	"india_adventure": {
 		"title": "India Adventure",

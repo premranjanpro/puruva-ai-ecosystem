@@ -2447,6 +2447,106 @@ public static class AiCallEndpoints
                 timestamp = DateTime.UtcNow
             });
         });
+
+        // ── Persistent Kids Learning Progress (Phase 4) ──────────────────────
+        app.MapGet("/api/kids/progress/{userId:guid}", async (Guid userId, IDbConnection db) =>
+        {
+            await EnsureTablesAsync(db);
+            await db.ExecuteAsync(@"
+                CREATE TABLE IF NOT EXISTS kids_learning_progress (
+                    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    user_id UUID NOT NULL UNIQUE,
+                    child_name TEXT DEFAULT '',
+                    age_group TEXT DEFAULT '5-8',
+                    preferred_language TEXT DEFAULT 'hinglish',
+                    total_stars INT NOT NULL DEFAULT 0,
+                    current_level INT NOT NULL DEFAULT 1,
+                    topics_completed JSONB NOT NULL DEFAULT '[]'::jsonb,
+                    topic_mastery JSONB NOT NULL DEFAULT '{}'::jsonb,
+                    favorite_world TEXT DEFAULT 'zoo',
+                    next_recommendation TEXT DEFAULT '',
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                )");
+
+            var row = await db.QueryFirstOrDefaultAsync<dynamic>(@"
+                SELECT user_id, child_name, age_group, preferred_language, total_stars, current_level,
+                       topics_completed::text AS topics_completed_json,
+                       topic_mastery::text AS topic_mastery_json,
+                       favorite_world, next_recommendation, updated_at
+                FROM kids_learning_progress
+                WHERE user_id = @userId",
+                new { userId });
+
+            if (row == null)
+            {
+                return Results.Ok(new
+                {
+                    success = true,
+                    user_id = userId,
+                    total_stars = 0,
+                    current_level = 1,
+                    age_group = "5-8",
+                    favorite_world = "zoo",
+                    topics_completed = "[]",
+                    topic_mastery = "{}",
+                    next_recommendation = "zoo_lion_safari"
+                });
+            }
+
+            return Results.Ok(new { success = true, progress = row });
+        });
+
+        app.MapPost("/api/kids/progress/upsert", async (KidsProgressUpsertDto dto, IDbConnection db) =>
+        {
+            await EnsureTablesAsync(db);
+            await db.ExecuteAsync(@"
+                CREATE TABLE IF NOT EXISTS kids_learning_progress (
+                    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    user_id UUID NOT NULL UNIQUE,
+                    child_name TEXT DEFAULT '',
+                    age_group TEXT DEFAULT '5-8',
+                    preferred_language TEXT DEFAULT 'hinglish',
+                    total_stars INT NOT NULL DEFAULT 0,
+                    current_level INT NOT NULL DEFAULT 1,
+                    topics_completed JSONB NOT NULL DEFAULT '[]'::jsonb,
+                    topic_mastery JSONB NOT NULL DEFAULT '{}'::jsonb,
+                    favorite_world TEXT DEFAULT 'zoo',
+                    next_recommendation TEXT DEFAULT '',
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                )");
+
+            await db.ExecuteAsync(@"
+                INSERT INTO kids_learning_progress (
+                    user_id, child_name, age_group, preferred_language,
+                    total_stars, current_level, topics_completed, topic_mastery,
+                    favorite_world, next_recommendation, updated_at
+                )
+                VALUES (
+                    @UserId, COALESCE(@ChildName, ''), COALESCE(@AgeGroup, '5-8'), COALESCE(@PreferredLanguage, 'hinglish'),
+                    GREATEST(0, @StarsDelta), GREATEST(1, @CurrentLevel),
+                    COALESCE(@TopicsCompletedJson, '[]')::jsonb,
+                    COALESCE(@TopicMasteryJson, '{}')::jsonb,
+                    COALESCE(@FavoriteWorld, 'zoo'),
+                    COALESCE(@NextRecommendation, ''),
+                    now()
+                )
+                ON CONFLICT (user_id) DO UPDATE SET
+                    child_name = COALESCE(NULLIF(@ChildName, ''), kids_learning_progress.child_name),
+                    age_group = COALESCE(NULLIF(@AgeGroup, ''), kids_learning_progress.age_group),
+                    preferred_language = COALESCE(NULLIF(@PreferredLanguage, ''), kids_learning_progress.preferred_language),
+                    total_stars = kids_learning_progress.total_stars + GREATEST(0, @StarsDelta),
+                    current_level = GREATEST(kids_learning_progress.current_level, @CurrentLevel),
+                    topics_completed = COALESCE(NULLIF(@TopicsCompletedJson, '')::jsonb, kids_learning_progress.topics_completed),
+                    topic_mastery = COALESCE(NULLIF(@TopicMasteryJson, '')::jsonb, kids_learning_progress.topic_mastery),
+                    favorite_world = COALESCE(NULLIF(@FavoriteWorld, ''), kids_learning_progress.favorite_world),
+                    next_recommendation = COALESCE(NULLIF(@NextRecommendation, ''), kids_learning_progress.next_recommendation),
+                    updated_at = now()",
+                dto);
+
+            return Results.Ok(new { success = true, user_id = dto.UserId });
+        });
     }
 }
 
@@ -2465,4 +2565,5 @@ public record CreateAiCampaignDto(string Title, string PersonaId, string? Campai
 public record BridgeAiCallDto(string RoomName, string? DesiredGender = "female", string? Requirement = null, string? CallerUserId = null, string? City = null, string? Language = null, string? ConfirmedHostId = null, bool ForceConnectAlternate = false, string? TargetUsername = null);
 public record SendChatRestDto(Guid RecipientId, string Text, string? MessageType = "text");
 public record UpsertFamilyMemberDto(Guid? Id, string? UserId, string Relation, string Name, string? Nickname = null, int? Age = null, string? Birthday = null, string? FavoriteColor = null, string? FavoriteFood = null, string? Hobbies = null, string? HealthNotes = null, string? PreferencesJson = null);
+public record KidsProgressUpsertDto(Guid UserId, string? ChildName = null, string? AgeGroup = null, string? PreferredLanguage = null, int StarsDelta = 0, int CurrentLevel = 1, string? TopicsCompletedJson = null, string? TopicMasteryJson = null, string? FavoriteWorld = null, string? NextRecommendation = null);
 

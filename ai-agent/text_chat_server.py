@@ -13,6 +13,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
 
+from rag.curriculum_loader import CurriculumLoader
 from rag.retriever import RagRetriever
 from workflows.companion_workflow import run_companion_workflow
 
@@ -84,6 +85,13 @@ async def rag_search(req: RagSearchRequest) -> Dict[str, Any]:
     retriever = RagRetriever.get_instance()
     matches = retriever.retrieve(query=req.query, category=req.category, top_k=req.top_k)
     return {"success": True, "matches": matches}
+
+
+@app.get("/curriculum")
+async def get_curriculum(age_band: Optional[str] = None, subject: Optional[str] = None, limit: int = 20) -> Dict[str, Any]:
+    loader = CurriculumLoader()
+    lessons = loader.get_lessons(age_band=age_band, subject=subject, limit=limit)
+    return {"success": True, "count": len(lessons), "lessons": lessons}
 
 
 if __name__ == "__main__":
