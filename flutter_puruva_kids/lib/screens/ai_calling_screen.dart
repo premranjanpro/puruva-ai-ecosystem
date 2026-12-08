@@ -6,6 +6,7 @@ import 'package:livekit_client/livekit_client.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import '../services/ai_call_service.dart';
+import '../services/godot_bridge_service.dart';
 import '../services/ringtone_service.dart';
 import '../widgets/dynamic_voice_waveform.dart';
 import '../widgets/call_summary_sheet.dart';
@@ -42,6 +43,7 @@ class AiCallingScreen extends StatefulWidget {
 class _AiCallingScreenState extends State<AiCallingScreen> with SingleTickerProviderStateMixin {
   Room? _room;
   EventsListener<RoomEvent>? _listener;
+  StreamSubscription<Map<String, dynamic>>? _godotEventSub;
 
   bool _isConnected = false;
   bool _isConnecting = true;
@@ -154,6 +156,7 @@ class _AiCallingScreenState extends State<AiCallingScreen> with SingleTickerProv
       });
 
       _startTimer();
+      _bindGodotToLiveKit();
     } catch (e) {
       print('[LiveKit] Connection failed: $e');
       await RingtoneService().stop();
@@ -242,6 +245,14 @@ class _AiCallingScreenState extends State<AiCallingScreen> with SingleTickerProv
               setState(() {
                 _characterEmotion = emo;
               });
+            } else if (type == 'godot_command' || type == 'enter_world' || type == 'puruva_action' || type == 'highlight_object') {
+              final cmd = Map<String, dynamic>.from(data);
+              if (type == 'enter_world') {
+                final worldId = cmd['world']?.toString() ?? 'zoo';
+                GodotBridgeService.instance.launchAdventure(worldId);
+              } else {
+                GodotBridgeService.instance.sendAction(cmd);
+              }
             } else if (type == 'call_ended') {
               // Real disconnect commanded by user to AI agent
               print('[LiveKit] Received call_ended signal from AI Agent. Disconnecting call.');
@@ -653,8 +664,23 @@ class _AiCallingScreenState extends State<AiCallingScreen> with SingleTickerProv
     );
   }
 
+  void _bindGodotToLiveKit() {
+    _godotEventSub?.cancel();
+    _godotEventSub = GodotBridgeService.instance.godotEvents.listen((event) {
+      final room = _room;
+      if (room == null || !_isConnected) return;
+      try {
+        final payload = jsonEncode({'type': 'godot_event', ...event});
+        room.localParticipant?.publishData(utf8.encode(payload), reliable: true);
+      } catch (e) {
+        debugPrint('[LiveKit] Failed to forward Godot event: $e');
+      }
+    });
+  }
+
   @override
   void dispose() {
+    _godotEventSub?.cancel();
     _callTimer?.cancel();
     try {
       WakelockPlus.disable();

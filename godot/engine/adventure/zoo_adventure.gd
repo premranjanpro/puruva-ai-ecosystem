@@ -27,13 +27,15 @@ var _joystick_active := false; var _joystick_origin := Vector2.ZERO; var _joysti
 var _visited: Array[bool] = [false, false, false]
 
 func _ready() -> void:
-	_lion_area.body_entered.connect(func(_b): _visit_animal(0, "Sher ko dekha! Woh bahut shaktishali hai! Roarrr! 🦁"))
-	_deer_area.body_entered.connect(func(_b): _visit_animal(1, "Hiran ko dekha! Bahut sundar aur tez! 🦌"))
-	_elephant_area.body_entered.connect(func(_b): _visit_animal(2, "Haathi ko dekha! Bahut bada aur pyara! 🐘"))
+	_lion_area.body_entered.connect(func(_b): _visit_animal(0, "lion", "Sher ko dekha! Woh bahut shaktishali hai! Roarrr! 🦁"))
+	_deer_area.body_entered.connect(func(_b): _visit_animal(1, "deer", "Hiran ko dekha! Bahut sundar aur tez! 🦌"))
+	_elephant_area.body_entered.connect(func(_b): _visit_animal(2, "elephant", "Haathi ko dekha! Bahut bada aur pyara! 🐘"))
 	$HUD/BackButton.pressed.connect(func(): WorldManager.return_to_hub())
 	$HUD/VictoryPanel/ContinueBtn.pressed.connect(func(): WorldManager.return_to_hub())
 	_victory_panel.visible = false
 	_particles.emitting = false
+	AIBridge.action_received.connect(_on_ai_action)
+	AIBridge.send_world_loaded("zoo", "ZooAdventure.tscn")
 	_show_dialogue("Puruva", "Zoo mein aaiye! Teen janwaron se milo aur unke baare mein seekho! 🦁🐘🦌", 4.0)
 	_update_status()
 
@@ -66,14 +68,26 @@ func _physics_process(delta: float) -> void:
 	_camera.global_position = _camera.global_position.lerp(_player.global_position + Vector3(0, 6, 10), delta * 4.0)
 	_camera.look_at(_player.global_position + Vector3(0, 1, 0), Vector3.UP)
 
-func _visit_animal(idx: int, msg: String) -> void:
+func _visit_animal(idx: int, animal_id: String, msg: String) -> void:
 	if _visited[idx]: return
 	_visited[idx] = true
 	animals_visited += 1
 	_update_status()
+	AIBridge.send_object_interacted(animal_id, "zoo")
 	_show_dialogue("Puruva", msg, 3.5)
 	if animals_visited >= ANIMALS_NEEDED:
 		_trigger_victory()
+
+func _on_ai_action(action: Dictionary) -> void:
+	var action_type := str(action.get("type", ""))
+	if action_type == "puruva_action":
+		var speech := str(action.get("speech", ""))
+		if not speech.is_empty():
+			_show_dialogue("Puruva", speech, 3.5)
+	elif action_type == "show_hint":
+		var text := str(action.get("text", ""))
+		if not text.is_empty():
+			_show_dialogue("Puruva Hint", text, 4.0)
 
 func _trigger_victory() -> void:
 	_particles.emitting = true

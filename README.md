@@ -11,7 +11,7 @@
 [![LangGraph + MCP](https://img.shields.io/badge/AI%20Stack-LangGraph%20%2B%20MCP-10B981?style=for-the-badge&logo=python&logoColor=white)](https://modelcontextprotocol.io)
 [![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL%2016-pgvector%20RAG-336791?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org)
 
-*Ek hi unified platform par do flagship mobile experiences: bachon ke liye **Puruva 3D AI Companion** aur young/adults ke liye **Lovable AI Voice & Social Calling**.*
+*A unified real-time AI platform powering two flagship mobile experiences: **Puruva 3D AI Companion** for children and **Lovable AI Voice & Social Calling** for young adults.*
 
 </div>
 
@@ -69,11 +69,11 @@ flowchart TB
 
 ## 🔥 What Makes This Platform Stand Out
 
-- **Unified Kids Character (Zero Bot Switching):** Bachcha hamesha apni **Puruva** se baat karta hai; Puruva context ke hisaab se seamlessly **Talk → Teacher → Game → 3D Explorer** modes switch karti hai.
-- **Real AI Everywhere (No Hardcoded Replies):** Voice calls (`LiveKit`) aur Text Chat (`/api/ai/text-chat`) dono **LangGraph + MCP + RAG + Groq LLM** pipeline se chalte hain.
-- **Godot 4.3 3D World Bridge:** Structured JSON commands (`enter_world`, `puruva_action`, `highlight_object`) aur live 3D tap events (`object_interacted`, `puzzle_completed`) AI aur Godot ke beech real-time flow karte hain.
-- **Strict Multi-App Safety (`app_type` Isolation):** Ek hi `.NET 9` API aur LiveKit cluster share karte hue bhi `puruva_kids` aur `calling_adult` strictly isolated hain — bachon ko kabhi adult personas, wallet/UPI, ya host calling expose nahi hoti.
-- **Built for Scale:** Stateless FastAPI + LiveKit horizontal workers, Redis-backed SignalR, aur PostgreSQL `pgvector` indexes.
+- **Unified Kids Character (Zero Bot Switching):** Children always interact with **Puruva**, who seamlessly switches between **Talk → Teacher → Game → 3D Explorer** modes based on context.
+- **Real AI Everywhere (No Hardcoded Replies):** Both live voice calls (`LiveKit`) and text chat (`/api/ai/text-chat`) are powered by **LangGraph + MCP + RAG + Groq LLM**.
+- **Godot 4.3 3D World Bridge:** Structured JSON commands (`enter_world`, `puruva_action`, `highlight_object`) and live 3D tap events (`object_interacted`, `puzzle_completed`) stream in real time between AI and Godot.
+- **Strict Multi-App Safety (`app_type` Isolation):** Sharing one `.NET 9` API and LiveKit cluster while keeping `puruva_kids` and `calling_adult` strictly isolated — children can never access adult personas, wallet/UPI, or host calling.
+- **Built for Scale:** Stateless FastAPI + LiveKit horizontal workers, Redis-backed SignalR, and PostgreSQL `pgvector` indexes.
 
 ---
 

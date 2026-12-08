@@ -81,13 +81,21 @@ class GodotBridgePlugin(godot: Godot) : GodotPlugin(godot) {
         emitSignal("flutter_action_received", actionJson)
     }
 
+    @Volatile
+    private var lastWorldStateJson: String = "{\"status\":\"idle\",\"world\":\"none\"}"
+
     /**
-     * Gets the current world state JSON string from Godot's GameState autoload.
+     * Gets the latest world state JSON string pushed by Godot's GameState / AIBridge.gd.
      * Called by GodotHostPlugin.getWorldStateFromGodot().
      */
-    fun getWorldState(): String {
-        // Implement via Callable if needed; returns stub for now
-        return "{\"status\":\"running\"}"
+    fun getWorldState(): String = lastWorldStateJson
+
+    /**
+     * Called from GDScript to keep Android's world-state snapshot up to date.
+     */
+    @UsedByGodot
+    fun updateWorldState(stateJson: String) {
+        lastWorldStateJson = stateJson
     }
 
     // ── Called by GDScript (AIBridge.gd) → pushes event to Flutter ───────────
