@@ -11,18 +11,34 @@ var _joystick_dir := Vector2.ZERO
 
 @onready var _player: CharacterBody3D = $Player
 @onready var _camera: Node3D = $CameraArm
+@onready var _joystick_base: Control = get_node_or_null("HUD/JoystickBase")
+@onready var _joystick_knob: Control = get_node_or_null("HUD/JoystickBase/Knob")
+
+func _ready() -> void:
+	var back_btn := get_node_or_null("HUD/BackButton")
+	if back_btn is Button:
+		back_btn.pressed.connect(func(): WorldManager.return_to_hub())
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		if event.pressed and event.position.x < get_viewport().size.x * 0.45:
 			_joystick_active = true
 			_joystick_origin = event.position
+			if _joystick_base:
+				_joystick_base.position = _joystick_origin - Vector2(50, 50)
+				_joystick_base.visible = true
 		elif not event.pressed:
 			_joystick_active = false
 			_joystick_dir = Vector2.ZERO
+			if _joystick_knob:
+				_joystick_knob.position = Vector2(30, 30)
+			if _joystick_base:
+				_joystick_base.visible = false
 	elif event is InputEventScreenDrag and _joystick_active:
 		var delta := (event.position - _joystick_origin).limit_length(50.0)
 		_joystick_dir = delta / 50.0
+		if _joystick_knob:
+			_joystick_knob.position = Vector2(30, 30) + delta
 
 func _physics_process(delta: float) -> void:
 	if _player == null or _camera == null:
