@@ -11,7 +11,7 @@ services:
       - "5432:5432"
     volumes:
       - puruva_pg:/var/lib/postgresql/data
-      - ./database:/docker-entrypoint-initdb.d:ro
+      - ./database/create_phase2_vector_memory.sql:/docker-entrypoint-initdb.d/01_phase2_vector_memory.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pruva} -d ${POSTGRES_DB:-pruva_voice}"]
       interval: 10s
