@@ -21,6 +21,12 @@ class AnimalSoundGame extends BaseGame {
   Widget buildGameScreen(BuildContext context) => const _AnimalSoundScreen();
 }
 
+class _AnimalSoundScreen extends StatefulWidget {
+  const _AnimalSoundScreen();
+  @override
+  State<_AnimalSoundScreen> createState() => _AnimalSoundScreenState();
+}
+
 class _AnimalSoundScreenState extends State<_AnimalSoundScreen> {
   final _tts = FlutterTts();
   final _rng = Random();

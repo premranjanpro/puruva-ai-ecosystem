@@ -20,6 +20,12 @@ class WordBuilderGame extends BaseGame {
   Widget buildGameScreen(BuildContext context) => const _WordBuilderScreen();
 }
 
+class _WordBuilderScreen extends StatefulWidget {
+  const _WordBuilderScreen();
+  @override
+  State<_WordBuilderScreen> createState() => _WordBuilderScreenState();
+}
+
 class _WordBuilderScreenState extends State<_WordBuilderScreen> {
   static const _words = [
     {'word': 'CAT', 'hint': '🐱 Meow Meow!'},
