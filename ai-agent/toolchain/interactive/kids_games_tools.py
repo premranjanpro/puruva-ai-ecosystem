@@ -90,7 +90,7 @@ JIGSAW_PUZZLES: Dict[str, Dict[str, Any]] = {
         "name_hindi": "Mor",
         "name_english": "Peacock",
         "spelling": "P-E-A-C-O-C-K",
-        "image_url": "https://images.unsplash.com/photo-1518791841217-8f162f1e1131?w=600",
+        "image_url": "https://images.unsplash.com/photo-1536514498073-50e69d39c6cf?w=600",
         "fact": "Mor hamara rashtriya pakshi hai aur baarish me pankh phaila kar naachta hai!",
         "sound": "Peehu peehu!",
     },
