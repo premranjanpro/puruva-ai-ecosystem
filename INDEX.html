@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>WorkSpaceCallingAgent — Complete Architecture &amp; Kids + Godot Plan</title>
+  <title>Puruva AI Ecosystem — Architecture &amp; Developer Index</title>
   <style>
     :root {
       --bg: #0b1020;
@@ -17,10 +17,8 @@
       --green: #10b981;
       --amber: #f59e0b;
       --rose: #f43f5e;
-      --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
       --radius: 14px;
     }
-
     [data-theme="light"] {
       --bg: #f4f7fb;
       --bg-elev: #ffffff;
@@ -33,20 +31,15 @@
       --green: #059669;
       --amber: #d97706;
       --rose: #e11d48;
-      --shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
     }
-
     * { box-sizing: border-box; }
-    html { scroll-behavior: smooth; }
     body {
       margin: 0;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Arial, sans-serif;
       background: var(--bg);
       color: var(--text);
-      line-height: 1.65;
+      line-height: 1.6;
     }
-
-    /* Top Header */
     .topbar {
       position: sticky;
       top: 0;
@@ -54,22 +47,13 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      padding: 12px 20px;
+      padding: 14px 24px;
       background: var(--bg-elev);
       border-bottom: 1px solid var(--border);
-      backdrop-filter: blur(10px);
     }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-weight: 800;
-      font-size: 1.05rem;
-      letter-spacing: -0.01em;
-    }
-    .brand-badge {
-      padding: 3px 9px;
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.05rem; }
+    .badge {
+      padding: 3px 10px;
       border-radius: 999px;
       font-size: 0.72rem;
       font-weight: 700;
@@ -77,772 +61,147 @@
       color: var(--accent-2);
       border: 1px solid rgba(34, 211, 238, 0.35);
     }
-    .topbar-actions {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-    .search-box {
-      width: 240px;
-      max-width: 42vw;
-      padding: 7px 12px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: var(--bg);
-      color: var(--text);
-      font-size: 0.88rem;
-      outline: none;
-    }
-    .search-box:focus { border-color: var(--accent); }
     .btn {
-      padding: 7px 12px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: var(--bg-card);
-      color: var(--text);
-      font-size: 0.85rem;
-      font-weight: 600;
       cursor: pointer;
-    }
-    .btn:hover { border-color: var(--accent); }
-    .menu-btn { display: none; }
-
-    /* Layout */
-    .layout {
-      display: grid;
-      grid-template-columns: 270px 1fr;
-      max-width: 1440px;
-      margin: 0 auto;
-    }
-
-    /* Sidebar */
-    .sidebar {
-      position: sticky;
-      top: 57px;
-      height: calc(100vh - 57px);
-      overflow-y: auto;
-      padding: 20px 16px;
-      border-right: 1px solid var(--border);
-      background: var(--bg-elev);
-    }
-    .nav-group-title {
-      font-size: 0.72rem;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: var(--muted);
-      margin: 16px 10px 6px;
-      font-weight: 700;
-    }
-    .nav-link {
-      display: block;
-      padding: 8px 12px;
-      border-radius: 10px;
-      color: var(--muted);
-      text-decoration: none;
-      font-size: 0.9rem;
-      font-weight: 500;
-      margin-bottom: 2px;
-      transition: background 0.15s, color 0.15s;
-    }
-    .nav-link:hover, .nav-link.active {
-      background: rgba(99, 102, 241, 0.14);
-      color: var(--text);
-    }
-
-    /* Main Content */
-    .content {
-      padding: 28px 32px 72px;
-      min-width: 0;
-    }
-
-    .hero {
-      background: linear-gradient(135deg, rgba(99, 102, 241, 0.18), rgba(34, 211, 238, 0.10));
+      padding: 7px 14px;
+      border-radius: 9px;
       border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 28px;
-      margin-bottom: 28px;
-      box-shadow: var(--shadow);
-    }
-    .hero h1 {
-      margin: 0 0 10px;
-      font-size: clamp(1.5rem, 2.5vw, 2.1rem);
-      line-height: 1.2;
-    }
-    .hero p { margin: 0; color: var(--muted); max-width: 78ch; }
-    .pill-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-top: 16px;
-    }
-    .pill {
-      padding: 4px 11px;
-      border-radius: 999px;
-      font-size: 0.78rem;
-      font-weight: 600;
       background: var(--bg-card);
-      border: 1px solid var(--border);
       color: var(--text);
+      font-weight: 600;
+      font-size: 0.85rem;
     }
-
-    section {
-      margin-bottom: 34px;
-      scroll-margin-top: 76px;
+    .container { max-width: 1180px; margin: 0 auto; padding: 28px 20px 60px; }
+    .hero {
+      padding: 28px;
+      border-radius: var(--radius);
+      background: linear-gradient(135deg, rgba(99,102,241,0.18), rgba(34,211,238,0.1));
+      border: 1px solid var(--border);
+      margin-bottom: 24px;
     }
-    h2 {
-      font-size: 1.38rem;
-      margin: 0 0 14px;
-      padding-bottom: 8px;
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-    h3 {
-      font-size: 1.06rem;
-      margin: 18px 0 8px;
-      color: var(--accent-2);
-    }
-
-    .grid-3 {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 16px;
-    }
-    .grid-2 {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 16px;
-    }
+    .hero h1 { margin: 0 0 8px; font-size: 1.8rem; }
+    .hero p { margin: 0; color: var(--muted); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 16px; margin-bottom: 24px; }
     .card {
       background: var(--bg-card);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 18px;
-      box-shadow: var(--shadow);
+      padding: 20px;
     }
-    .card h4 { margin: 0 0 8px; font-size: 1rem; }
+    .card h3 { margin: 0 0 8px; font-size: 1.05rem; }
     .card p, .card li { color: var(--muted); font-size: 0.92rem; }
-    .card ul { margin: 6px 0 0; padding-left: 18px; }
-
-    .tag {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 6px;
-      font-size: 0.74rem;
-      font-weight: 700;
-      margin-bottom: 8px;
-    }
-    .tag-blue { background: rgba(99, 102, 241, 0.18); color: #818cf8; }
-    .tag-green { background: rgba(16, 185, 129, 0.16); color: var(--green); }
-    .tag-amber { background: rgba(245, 158, 11, 0.16); color: var(--amber); }
-    .tag-rose { background: rgba(244, 63, 94, 0.16); color: var(--rose); }
-
-    /* Tables */
-    .table-wrap {
-      overflow-x: auto;
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      background: var(--bg-card);
-      box-shadow: var(--shadow);
-    }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 0.9rem;
-    }
-    th, td {
-      text-align: left;
-      padding: 11px 14px;
-      border-bottom: 1px solid var(--border);
-      vertical-align: top;
-    }
-    th {
-      background: rgba(99, 102, 241, 0.08);
-      font-weight: 700;
-      font-size: 0.82rem;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-    }
-    tr:last-child td { border-bottom: none; }
-
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    th { color: var(--accent-2); font-weight: 700; }
     code {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 0.85em;
+      background: rgba(99, 102, 241, 0.14);
       padding: 2px 6px;
       border-radius: 6px;
-      background: rgba(99, 102, 241, 0.12);
-      color: var(--accent-2);
-    }
-
-    /* Code Blocks */
-    .code-block {
-      position: relative;
-      background: #080c18;
-      color: #dbeafe;
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 14px 16px;
-      overflow-x: auto;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 0.84rem;
-      line-height: 1.55;
-      margin: 10px 0 16px;
     }
-    .copy-btn {
-      position: absolute;
-      top: 8px;
-      right: 8px;
-      padding: 4px 10px;
-      border-radius: 8px;
-      border: 1px solid #334155;
-      background: #1e293b;
-      color: #e2e8f0;
-      font-size: 0.75rem;
-      cursor: pointer;
-    }
-    .copy-btn:hover { border-color: var(--accent-2); }
-
-    /* Tabs for Kids Plan */
-    .tabs {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin: 14px 0;
-    }
-    .tab-btn {
-      padding: 8px 14px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: var(--bg-card);
-      color: var(--muted);
-      font-weight: 600;
-      font-size: 0.88rem;
-      cursor: pointer;
-    }
-    .tab-btn.active {
-      background: var(--accent);
-      border-color: var(--accent);
-      color: #fff;
-    }
-    .tab-panel { display: none; }
-    .tab-panel.active { display: block; }
-
-    .arch-flow {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 10px;
-      padding: 16px;
-      border-radius: var(--radius);
-      border: 1px dashed var(--border);
-      background: var(--bg-elev);
-      margin: 14px 0;
-    }
-    .flow-node {
-      padding: 8px 12px;
-      border-radius: 10px;
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      font-size: 0.84rem;
-      font-weight: 600;
-    }
-    .flow-arrow { color: var(--accent-2); font-weight: 800; }
-
-    .hidden-by-search { display: none !important; }
-
-    @media (max-width: 1024px) {
-      .grid-3 { grid-template-columns: 1fr 1fr; }
-    }
-    @media (max-width: 820px) {
-      .menu-btn { display: inline-block; }
-      .layout { grid-template-columns: 1fr; }
-      .sidebar {
-        position: fixed;
-        left: -290px;
-        top: 57px;
-        width: 270px;
-        z-index: 45;
-        transition: left 0.2s ease;
-      }
-      .sidebar.open { left: 0; }
-      .content { padding: 20px 16px 56px; }
-      .grid-3, .grid-2 { grid-template-columns: 1fr; }
-      .search-box { width: 145px; }
-    }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .pill-green { color: var(--green); font-weight: 700; }
+    .pill-amber { color: var(--amber); font-weight: 700; }
   </style>
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <button class="btn menu-btn" id="menuBtn" aria-label="Toggle Menu">☰</button>
-      <span>WorkSpaceCallingAgent</span>
-      <span class="brand-badge">Project Index</span>
+      <span>🌟 Puruva AI Ecosystem</span>
+      <span class="badge">Docker-First • Phases 1–6 Complete</span>
     </div>
-    <div class="topbar-actions">
-      <input type="search" id="searchInput" class="search-box" placeholder="Search topics, folders, APIs..." />
-      <button class="btn" id="themeBtn">☀️ Light</button>
-    </div>
+    <button class="btn" onclick="document.documentElement.dataset.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'">
+      Toggle Theme
+    </button>
   </header>
 
-  <div class="layout">
-    <aside class="sidebar" id="sidebar">
-      <div class="nav-group-title">Overview</div>
-      <a class="nav-link" href="#overview">1. Product Lines</a>
-      <a class="nav-link" href="#structure">2. Workspace Directory</a>
+  <main class="container">
+    <section class="hero">
+      <h1>Unified AI Voice, Lovable Companion &amp; 3D Kids Learning Platform</h1>
+      <p>
+        Monorepo powering <strong>flutter_puruva_kids</strong> (Unified Puruva AI + Godot 4.3 3D Worlds) and
+        <strong>flutter_calling_app</strong> (Host Voice Calling + Lovable AI Companion + Social Games), backed by
+        <strong>ASP.NET Core 9</strong>, <strong>LiveKit WebRTC</strong>, <strong>LangGraph + MCP</strong>, and <strong>PostgreSQL 16 (pgvector)</strong>.
+      </p>
+    </section>
 
-      <div class="nav-group-title">Platform Features</div>
-      <a class="nav-link" href="#backend">3. .NET 8 Backend API</a>
-      <a class="nav-link" href="#ai-agent">4. Python AI Voice Agent</a>
-      <a class="nav-link" href="#admin">5. React Admin Portal</a>
-
-      <div class="nav-group-title">Kids + Godot Plan</div>
-      <a class="nav-link" href="#kids-plan">6. Kids App Master Plan</a>
-      <a class="nav-link" href="#godot-plan">7. Godot 4.3 &amp; Adventures</a>
-      <a class="nav-link" href="#games-plan">8. Kid-Safe Mini-Games</a>
-
-      <div class="nav-group-title">Operations</div>
-      <a class="nav-link" href="#security">9. Security &amp; Fixes Applied</a>
-      <a class="nav-link" href="#quickstart">10. Quick Start &amp; Tests</a>
-    </aside>
-
-    <main class="content">
-      <div class="hero">
-        <h1>WorkSpaceCallingAgent — Full Technical Index &amp; Kids + Godot Roadmap</h1>
-        <p>
-          Complete English reference for the <strong>Pruva Voice / Hello24</strong> ecosystem: real-time WebRTC audio calling marketplace,
-          enterprise outbound/inbound AI calling campaigns, and the <strong>Puruva Kids AI + Godot 4.3</strong> interactive companion.
-        </p>
-        <div class="pill-row">
-          <span class="pill">.NET 8 Minimal API + Dapper</span>
-          <span class="pill">PostgreSQL 16 + SignalR</span>
-          <span class="pill">LiveKit WebRTC</span>
-          <span class="pill">Python AI (Silero + Groq + Edge-TTS)</span>
-          <span class="pill">React + Vite Admin</span>
-          <span class="pill">2 Flutter Apps</span>
-          <span class="pill">Godot 4.3 Engine</span>
-        </div>
+    <div class="grid">
+      <div class="card">
+        <h3>🧸 Puruva Kids (<code>flutter_puruva_kids</code>)</h3>
+        <ul>
+          <li>Single unified character: <code>persona_role_kids_learning</code></li>
+          <li>Seamless modes: Talk, Teacher, Game, 3D Explorer</li>
+          <li>Godot 4.3 3D Worlds: <strong>Puruva Zoo</strong> &amp; <strong>Puruva School</strong></li>
+          <li>Bidirectional LiveKit DataChannel ↔ Godot Bridge</li>
+          <li>Strict <code>X-App-Type: puruva_kids</code> safety isolation</li>
+        </ul>
       </div>
 
-      <!-- 1. Product Lines -->
-      <section id="overview" class="searchable">
-        <h2>1. Three Core Product Lines</h2>
-        <div class="grid-3">
-          <div class="card">
-            <span class="tag tag-blue">Product 01</span>
-            <h4>Pruva Voice Marketplace</h4>
-            <p>Paid host-to-user audio calling marketplace (<code>flutter_calling_app</code>).</p>
-            <ul>
-              <li>Browse online/offline/busy hosts by category</li>
-              <li>5-minute wallet balance check &amp; per-minute billing</li>
-              <li>SignalR foreground ringing + FCM background wake-up</li>
-              <li>Ratings, call history, UPI recharge &amp; host payouts</li>
-            </ul>
-          </div>
-          <div class="card">
-            <span class="tag tag-green">Product 02</span>
-            <h4>Enterprise AI Calling SaaS</h4>
-            <p>Multi-provider AI voice campaigns &amp; CRM automation.</p>
-            <ul>
-              <li>Adapters for LiveKit, Twilio, Exotel &amp; SIP Trunks</li>
-              <li>Campaign Wizard + Live Campaign Dashboard</li>
-              <li>13+ personas (Lead Gen, HR, Sales, Cab Booking)</li>
-              <li>BANT/CRM structured extraction &amp; signed webhooks</li>
-            </ul>
-          </div>
-          <div class="card">
-            <span class="tag tag-amber">Product 03</span>
-            <h4>Puruva Kids AI + Godot</h4>
-            <p>Interactive voice + touch learning companion (ages 3–10).</p>
-            <ul>
-              <li>40/60 split dashboard + Rive animated buddy</li>
-              <li>Server-Driven UI (SDUI) bottom sheets via DataChannel</li>
-              <li>15 Kids AI Skills + 8.5s WatchImage anti-silence engine</li>
-              <li>Godot 4.3 <code>.pck</code> adventure worlds &amp; kid-safe games</li>
-            </ul>
-          </div>
-        </div>
-      </section>
+      <div class="card">
+        <h3>💖 Puruva Calling (<code>flutter_calling_app</code>)</h3>
+        <ul>
+          <li>Real-time LiveKit + SignalR + FCM host voice calling</li>
+          <li>Lovable AI Companion (Voice + Text Chat parity)</li>
+          <li>Interactive MCP Game Cards inside AI Chat</li>
+          <li>Games: LoveChemistry, RomanticQuiz, SecretCrush, HeartbeatSync</li>
+          <li>Strict <code>X-App-Type: calling_adult</code> scope</li>
+        </ul>
+      </div>
 
-      <!-- 2. Directory Index -->
-      <section id="structure" class="searchable">
-        <h2>2. Workspace Directory Index</h2>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Folder / File</th>
-                <th>Stack</th>
-                <th>Responsibility</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><code>api_puruva/</code></td>
-                <td>.NET 8, Dapper, Npgsql, SignalR</td>
-                <td>Primary REST API, SignalR <code>CallHub</code>, JWT/OTP/FCM/Payment services, Telephony adapters, Audio recording storage</td>
-              </tr>
-              <tr>
-                <td><code>ai-agent/</code></td>
-                <td>Python 3.12, LiveKit Agents, Groq</td>
-                <td>Voice pipeline (<code>pipeline/</code>), 13+ personas (<code>personas/</code>), 15 kids skills (<code>skills/</code>), RAG (<code>rag/</code>), SDUI toolchain, orchestrator, pytest suite</td>
-              </tr>
-              <tr>
-                <td><code>admin_puruva/</code></td>
-                <td>React 19, Vite, Lucide</td>
-                <td>Admin dashboard, user/host moderation, payouts, AI call audio &amp; transcripts, campaign wizard, telephony &amp; webhook managers</td>
-              </tr>
-              <tr>
-                <td><code>flutter_calling_app/</code></td>
-                <td>Flutter (Dart)</td>
-                <td>Consumer marketplace app for host calling, AI talk, wallet, and social mini-games</td>
-              </tr>
-              <tr>
-                <td><code>flutter_puruva_kids/</code></td>
-                <td>Flutter + Godot Bridge</td>
-                <td>Dedicated Kids AI companion: <code>KidsInteractiveDashboardScreen</code>, SDUI sheets, <code>AdventureMapScreen</code>, kid-safe mini-games</td>
-              </tr>
-              <tr>
-                <td><code>godot/</code> &amp; <code>godot_pck/</code></td>
-                <td>Godot 4.3 (GDScript)</td>
-                <td>8 autoload singletons + 8 <code>.tscn</code> adventure worlds + exported <code>.pck</code> bundles</td>
-              </tr>
-              <tr>
-                <td><code>livekit-server/</code></td>
-                <td>LiveKit Binary</td>
-                <td>Local WebRTC SFU on port <code>7880</code> (Opus &amp; RED audio codecs)</td>
-              </tr>
-              <tr>
-                <td><code>database/</code> &amp; <code>infra/</code></td>
-                <td>PostgreSQL SQL, Nginx, YAML</td>
-                <td>Schema evolution scripts, LiveKit config, Nginx reverse proxy config</td>
-              </tr>
-              <tr>
-                <td><code>docker-compose.yml</code></td>
-                <td>Docker Compose</td>
-                <td>Container orchestration for <code>postgres:16</code>, <code>redis:7-alpine</code>, <code>livekit</code>, and <code>api_puruva</code></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <div class="card">
+        <h3>🧠 Real AI Brain (<code>ai-agent</code>)</h3>
+        <ul>
+          <li><strong>MCP Server:</strong> <code>mcp_server/puruva_mcp.py</code> (<code>MCPServer</code>)</li>
+          <li><strong>Workflows:</strong> <code>workflows/companion_workflow.py</code> (LangGraph)</li>
+          <li><strong>HTTP Service:</strong> <code>text_chat_server.py</code> (FastAPI, port 8090)</li>
+          <li><strong>RAG &amp; Curriculum:</strong> Deterministic CRC32 + <code>pgvector</code> + age-graded lessons</li>
+        </ul>
+      </div>
 
-      <!-- 3. Backend -->
-      <section id="backend" class="searchable">
-        <h2>3. Backend API Architecture (<code>api_puruva</code>)</h2>
-        <div class="grid-2">
-          <div class="card">
-            <h4>Core Endpoints</h4>
-            <ul>
-              <li><strong>Auth:</strong> <code>/api/auth/request-otp</code>, <code>/verify-otp</code>, <code>/admin-login</code></li>
-              <li><strong>Marketplace Calls:</strong> <code>/api/calls/start</code>, <code>/accept</code>, <code>/end</code>, <code>/rating</code>, <code>/report</code></li>
-              <li><strong>AI Calling:</strong> <code>AiCallEndpoints.cs</code> — room minting, transcripts (<code>ai_call_message</code>), memory (<code>ai_user_memory</code>), structured data</li>
-              <li><strong>Wallet &amp; UPI:</strong> Balance, ledger, UPI recharge, host withdrawal requests</li>
-              <li><strong>Enterprise Ops:</strong> <code>TaskCampaignEndpoints</code>, <code>TelephonyCredentialEndpoints</code>, <code>WebhookEndpoints</code>, <code>CallAnalyticsEndpoints</code></li>
-            </ul>
-          </div>
-          <div class="card">
-            <h4>Services &amp; Telephony</h4>
-            <ul>
-              <li><strong>Real-Time:</strong> <code>CallHub</code> (SignalR) + <code>FcmService</code> fallback via <code>CallNotifier</code></li>
-              <li><strong>Security:</strong> <code>JwtService</code>, <code>CredentialEncryptionService</code>, <code>"AdminOnly"</code> role policy</li>
-              <li><strong>Telephony Factory:</strong> <code>LiveKitTelephonyAdapter</code>, <code>TwilioTelephonyAdapter</code>, <code>ExotelTelephonyAdapter</code>, <code>SipTrunkTelephonyAdapter</code></li>
-              <li><strong>Media Stream:</strong> Bidirectional WebSocket at <code>/api/telephony/media-stream/{callSessionId}</code></li>
-            </ul>
-          </div>
-        </div>
-      </section>
+      <div class="card">
+        <h3>🛡️ Backend &amp; Admin (<code>api_puruva</code> + <code>admin_puruva</code>)</h3>
+        <ul>
+          <li>ASP.NET Core 9 API with <code>app_type</code> isolation &amp; persistent kids progress</li>
+          <li>React + Vite Admin with dedicated <strong>Puruva Kids Admin</strong> workspace</li>
+          <li>Nginx reverse proxy for <code>/api/</code> and <code>/hubs/</code></li>
+        </ul>
+      </div>
+    </div>
 
-      <!-- 4. AI Agent -->
-      <section id="ai-agent" class="searchable">
-        <h2>4. Python AI Voice Agent (<code>ai-agent</code>)</h2>
-        <div class="arch-flow">
-          <div class="flow-node">🎤 Mic Audio (LiveKit)</div>
-          <span class="flow-arrow">→</span>
-          <div class="flow-node">Silero VAD (Prewarmed)</div>
-          <span class="flow-arrow">→</span>
-          <div class="flow-node">Streaming STT</div>
-          <span class="flow-arrow">→</span>
-          <div class="flow-node">Groq LPU LLM + RAG</div>
-          <span class="flow-arrow">→</span>
-          <div class="flow-node">Edge-TTS + SDUI DataChannel</div>
-        </div>
-        <div class="grid-2">
-          <div class="card">
-            <h4>13+ Modular Personas (<code>personas/</code>)</h4>
-            <p>Auto-discovered by <code>registry.py</code> and compiled via <code>persona_compiler.py</code>:</p>
-            <ul>
-              <li><strong>Kids &amp; Learning:</strong> <code>kids_learning</code>, <code>kids_game</code>, <code>english_tutor</code></li>
-              <li><strong>Companion &amp; Care:</strong> <code>parents_care</code>, <code>companion</code>, <code>romantic_chat</code></li>
-              <li><strong>Business &amp; Ops:</strong> <code>hr_interview</code>, <code>hr_job</code>, <code>software_sales</code>, <code>lead_gen</code>, <code>cab_booking</code>, <code>appointment_reminder</code></li>
-            </ul>
-          </div>
-          <div class="card">
-            <h4>15 Kids Skills &amp; WatchImage Engine</h4>
-            <ul>
-              <li><strong>Skills (<code>skills/</code>):</strong> <code>drawing</code>, <code>education</code>, <code>english</code>, <code>geography</code>, <code>habit</code>, <code>hindi</code>, <code>jungle</code>, <code>math</code>, <code>memory</code>, <code>puzzle</code>, <code>quiz</code>, <code>science</code>, <code>song</code>, <code>story</code>, <code>video</code></li>
-              <li><strong>WatchImage (<code>events/watch_image_engagement.py</code>):</strong> 8.5s initial / 7.5s follow-up nudges across animals, birds, fruits, space &amp; nature; gentle sleep mode after 4 unanswered nudges.</li>
-              <li><strong>Orchestrator:</strong> <code>memory_manager</code>, <code>family_memory_manager</code>, <code>latency_tracker</code>, <code>structured_extractor</code>, <code>objection_handler</code>.</li>
-            </ul>
-          </div>
-        </div>
-      </section>
+    <section class="card" style="margin-bottom: 24px;">
+      <h3>🐳 Docker Compose Stack (<code>docker compose up -d --build</code>)</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Service</th>
+            <th>Container</th>
+            <th>Port</th>
+            <th>Role</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><code>admin</code></td><td><code>puruva_admin</code></td><td><code>3000</code></td><td>React Admin Dashboard (Calling &amp; Puruva Kids Workspaces)</td></tr>
+          <tr><td><code>api</code></td><td><code>puruva_api</code></td><td><code>5063</code></td><td>ASP.NET Core 9 REST + SignalR + LiveKit Token Service</td></tr>
+          <tr><td><code>ai-brain</code></td><td><code>puruva_ai_brain</code></td><td><code>8090</code></td><td>FastAPI + LangGraph + MCP + RAG Text Chat &amp; Curriculum API</td></tr>
+          <tr><td><code>ai-voice-agent</code></td><td><code>puruva_ai_voice_agent</code></td><td>—</td><td>LiveKit Real-Time Voice Worker</td></tr>
+          <tr><td><code>livekit</code></td><td><code>puruva_livekit</code></td><td><code>7880 / 7881</code></td><td>WebRTC Audio &amp; DataChannel Server</td></tr>
+          <tr><td><code>postgres</code></td><td><code>puruva_postgres</code></td><td><code>5432</code></td><td>PostgreSQL 16 + <code>pgvector</code> (auto-migrates <code>./database</code>)</td></tr>
+          <tr><td><code>redis</code></td><td><code>puruva_redis</code></td><td><code>6379</code></td><td>SignalR Backplane &amp; Caching</td></tr>
+        </tbody>
+      </table>
+    </section>
 
-      <!-- 5. Admin -->
-      <section id="admin" class="searchable">
-        <h2>5. Admin Control Center (<code>admin_puruva</code>)</h2>
-        <div class="card">
-          <ul>
-            <li><strong>JWT-Protected Login:</strong> Authenticates against <code>POST /api/auth/admin-login</code> and attaches Bearer tokens to all <code>/api/</code> requests.</li>
-            <li><strong>Moderation &amp; Finance:</strong> User/host approval, block/suspend, recharge plans, UPI &amp; withdrawal payout queue.</li>
-            <li><strong>AI Ops:</strong> AI visibility controls (All / Whitelist / Blacklist), inline call audio player, transcript viewer, <code>MasterPersonasTableView</code>, <code>PersonaTasksManager</code>.</li>
-            <li><strong>Campaigns &amp; Integrations:</strong> <code>TaskCampaignWizard</code>, <code>LiveCampaignDashboard</code>, <code>TelephonyCredentialsManager</code>, <code>WebhookManager</code>.</li>
-          </ul>
-        </div>
-      </section>
-
-      <!-- 6. Kids App Master Plan -->
-      <section id="kids-plan" class="searchable">
-        <h2>6. Kids App (<code>flutter_puruva_kids</code>) — UI, Godot, Adventure &amp; Games Plan</h2>
-        <p>
-          Interactive roadmap to transform <code>flutter_puruva_kids</code> into a focused, high-retention, COPPA/Play-Store-Family-ready kids experience.
-        </p>
-
-        <div class="tabs">
-          <button class="tab-btn active" data-tab="tab-ui">Phase 1: Kids UI/UX</button>
-          <button class="tab-btn" data-tab="tab-godot">Phase 2: Godot 4.3 Engine</button>
-          <button class="tab-btn" data-tab="tab-games">Phase 3: Games &amp; Rewards</button>
-        </div>
-
-        <div id="tab-ui" class="tab-panel active">
-          <div class="grid-2">
-            <div class="card">
-              <span class="tag tag-blue">UI Architecture</span>
-              <h4>What Exists &amp; What to Improve</h4>
-              <ul>
-                <li><strong>Current:</strong> <code>KidsInteractiveDashboardScreen</code> (40% Rive Buddy + Voice Orb / 60% Interactive Learning) + <code>DynamicInteractiveBottomSheet</code> + <code>StarJarCelebrationOverlay</code>.</li>
-                <li><strong>Cleanup Needed:</strong> Remove inherited marketplace screens (<code>become_host_screen.dart</code>, <code>wallet_screen.dart</code>, <code>withdrawal_screen.dart</code>) from the Kids flavor.</li>
-                <li><strong>Widget Refactor:</strong> Split giant dashboard/bottom-sheet files into dedicated sheets (<code>StoryPlayerSheet</code>, <code>JigsawPuzzleSheet</code>, <code>MemoryCardsSheet</code>, <code>DrawingCanvasSheet</code>, <code>PhonicsFlashcardSheet</code>).</li>
-              </ul>
-            </div>
-            <div class="card">
-              <span class="tag tag-green">Kids-First UX</span>
-              <h4>3-Card Home &amp; Parental Gate</h4>
-              <ul>
-                <li><strong>Icon-First Entry:</strong> Replace complex tabs with 3 large visual cards: <strong>Talk &amp; Learn</strong>, <strong>3D Adventures</strong>, and <strong>Brain Games</strong>.</li>
-                <li><strong>Pre-Reader Friendly:</strong> Minimum <code>56dp</code> tap targets, audio-first bilingual (Hindi/English) prompts, instant SFX + Star Jar animation on every tap.</li>
-                <li><strong>Parental Gate:</strong> Protect account settings, call logs, and subscription/history behind a simple math/hold gate.</li>
-              </ul>
-            </div>
-          </div>
-        </div>
-
-        <div id="tab-godot" class="tab-panel">
-          <div class="grid-2">
-            <div class="card">
-              <span class="tag tag-amber">Godot 4.3 Bridge</span>
-              <h4>Voice-to-World Real-Time Loop</h4>
-              <ul>
-                <li><strong>8 Autoload Singletons:</strong> <code>EventBus</code>, <code>GameState</code>, <code>AIBridge</code>, <code>InventoryManager</code>, <code>SaveManager</code>, <code>WorldManager</code>, <code>InteractionSystem</code>, <code>AdventureRegistry</code>.</li>
-                <li><strong>Bidirectional Sync:</strong> Child speaks in LiveKit → Python AI Agent emits DataChannel JSON (<code>adventure_action</code>, <code>npc_dialogue</code>, <code>clue_found</code>) → Flutter <code>GodotBridgeService</code> → Godot <code>AIBridge</code> updates scene &amp; awards stars.</li>
-                <li><strong>Memory &amp; Orientation:</strong> Lock <code>GodotAdventureScreen</code> to landscape (<code>1280x720</code>), pause heavy Flutter background animations during Godot gameplay.</li>
-              </ul>
-            </div>
-            <div class="card">
-              <span class="tag tag-blue">7 Playable Worlds</span>
-              <h4>Adventure Worlds &amp; <code>.pck</code> Bundles</h4>
-              <ul>
-                <li><strong>Bundled Scenes:</strong> <code>JungleMystery</code>, <code>SpaceAdventure</code>, <code>IndiaAdventure</code>, <code>ZooAdventure</code>, <code>ScienceWorld</code>, <code>MuseumAdventure</code>, <code>WaterPark</code> (+ <code>AdventureWorld.tscn</code> hub).</li>
-                <li><strong>Integrity &amp; Persistence:</strong> Verify <code>.pck</code> bundles with SHA-256 via <code>AdventurePackageManager</code>; persist quest progress via Godot <code>SaveManager</code> synced to <code>ai_user_memory</code>.</li>
-              </ul>
-            </div>
-          </div>
-        </div>
-
-        <div id="tab-games" class="tab-panel">
-          <div class="grid-2">
-            <div class="card">
-              <span class="tag tag-green">Clean Arcade Base</span>
-              <h4>Current Kid-Safe Games (4)</h4>
-              <ul>
-                <li><strong>Neon Duel:</strong> Fast reflex &amp; reaction challenge</li>
-                <li><strong>Speed Tap:</strong> Hand-eye coordination &amp; counting</li>
-                <li><strong>Memory Match:</strong> Visual pattern &amp; pair recall</li>
-                <li><strong>Trivia Rush:</strong> Quick GK &amp; logic quiz</li>
-                <li><em>Note:</em> Adult/dating games (<code>couple_chemistry</code>, <code>romantic_quiz</code>, <code>secret_crush</code>, <code>heartbeat_sync</code>) have been removed from <code>flutter_puruva_kids</code>.</li>
-              </ul>
-            </div>
-            <div class="card">
-              <span class="tag tag-amber">Next 4 Educational Games</span>
-              <h4>Skill-Aligned Expansion &amp; Star Economy</h4>
-              <ul>
-                <li><strong>Phonics &amp; Spelling Pop:</strong> Pop floating letter bubbles to spell words spoken by Puruva AI.</li>
-                <li><strong>Counting Rocket:</strong> Solve quick addition/tables to fuel and launch the rocket.</li>
-                <li><strong>Animal Sound Safari:</strong> Match roars/chirps to HD animal cards.</li>
-                <li><strong>Color &amp; Shape Builder:</strong> Guided creative tangram &amp; drawing challenges feeding into one shared <strong>Star Jar</strong> &amp; sticker book.</li>
-              </ul>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- 7. Godot Scenes Table -->
-      <section id="godot-plan" class="searchable">
-        <h2>7. Godot 4.3 Engine &amp; Adventure Worlds</h2>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Scene / Module</th>
-                <th>Path</th>
-                <th>Purpose</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><code>AdventureWorld.tscn</code></td>
-                <td><code>godot/scenes/AdventureWorld.tscn</code></td>
-                <td>Core adventure hub &amp; world transition scene</td>
-              </tr>
-              <tr>
-                <td><code>JungleMystery.tscn</code></td>
-                <td><code>godot/scenes/JungleMystery.tscn</code></td>
-                <td>Find the lost baby elephant using footprint clues &amp; mystery chest</td>
-              </tr>
-              <tr>
-                <td><code>SpaceAdventure.tscn</code></td>
-                <td><code>godot/scenes/SpaceAdventure.tscn</code></td>
-                <td>Rocket flight across planets &amp; Energy Beacon activation</td>
-              </tr>
-              <tr>
-                <td><code>IndiaAdventure.tscn</code></td>
-                <td><code>godot/scenes/IndiaAdventure.tscn</code></td>
-                <td>Cultural &amp; monument exploration across India</td>
-              </tr>
-              <tr>
-                <td><code>ZooAdventure.tscn</code> / <code>ScienceWorld.tscn</code> / <code>MuseumAdventure.tscn</code> / <code>WaterPark.tscn</code></td>
-                <td><code>godot/scenes/</code></td>
-                <td>Interactive animal, science, museum, and water-park learning worlds</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- 8. Games -->
-      <section id="games-plan" class="searchable">
-        <h2>8. Kids Mini-Games &amp; Star Economy</h2>
-        <div class="card">
-          <p>
-            Every completed voice quiz, Godot quest, and mini-game feeds a single <strong>Star Jar</strong> progression system in
-            <code>flutter_puruva_kids</code>, unlocking collectible stickers and new adventure badges without any real-money/wallet UI exposed to children.
-          </p>
-        </div>
-      </section>
-
-      <!-- 9. Security & Fixes Applied -->
-      <section id="security" class="searchable">
-        <h2>9. Security Hardening &amp; Fixes Applied</h2>
-        <div class="grid-2">
-          <div class="card">
-            <span class="tag tag-green">Completed</span>
-            <h4>Backend &amp; Admin Auth</h4>
-            <ul>
-              <li>Added <code>"AdminOnly"</code> role policy in <code>api_puruva/Program.cs</code> and <code>POST /api/auth/admin-login</code> in <code>AuthEndpoints.cs</code>.</li>
-              <li>Protected all admin, settings, persona task, campaign, telephony credential, analytics, and webhook management routes.</li>
-              <li>Updated <code>admin_puruva/src/App.jsx</code> to authenticate via JWT and auto-attach Bearer headers.</li>
-            </ul>
-          </div>
-          <div class="card">
-            <span class="tag tag-green">Completed</span>
-            <h4>Docker, Python &amp; Kids Cleanup</h4>
-            <ul>
-              <li>Aligned <code>docker-compose.yml</code> with <code>./api_puruva</code> and <code>pruva_voice</code> DB.</li>
-              <li>Rebuilt <code>ai-agent/venv</code> (Python 3.12), fixed <code>audioop-lts</code> marker &amp; <code>httpx</code> in <code>requirements.txt</code>, and fixed <code>CallEventSession</code> import in <code>watch_image_engagement.py</code>.</li>
-              <li>Removed 4 adult/dating games from <code>flutter_puruva_kids</code> (<code>flutter analyze</code>: 0 errors).</li>
-            </ul>
-          </div>
-        </div>
-      </section>
-
-      <!-- 10. Quick Start -->
-      <section id="quickstart" class="searchable">
-        <h2>10. Quick Start &amp; Verification Commands</h2>
-        <h3>Start All Local Services (Windows)</h3>
-        <div class="code-block"><button class="copy-btn">Copy</button>start_all.bat</div>
-
-        <h3>Build .NET 8 Backend API</h3>
-        <div class="code-block"><button class="copy-btn">Copy</button>dotnet build api_puruva\PruvaVoice.Api.csproj</div>
-
-        <h3>Build React Admin Portal</h3>
-        <div class="code-block"><button class="copy-btn">Copy</button>npm.cmd --prefix admin_puruva run build</div>
-
-        <h3>Run Python AI Agent Tests</h3>
-        <div class="code-block"><button class="copy-btn">Copy</button>cd ai-agent
-.\venv\Scripts\python.exe -m pytest tests -v</div>
-
-        <h3>Analyze Kids Flutter App</h3>
-        <div class="code-block"><button class="copy-btn">Copy</button>cd flutter_puruva_kids
-flutter analyze --no-fatal-infos</div>
-      </section>
-    </main>
-  </div>
-
-  <script>
-    // Theme toggle
-    const themeBtn = document.getElementById('themeBtn');
-    const root = document.documentElement;
-    themeBtn.addEventListener('click', () => {
-      const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-      root.setAttribute('data-theme', next);
-      themeBtn.textContent = next === 'dark' ? '☀️ Light' : '🌙 Dark';
-    });
-
-    // Mobile drawer
-    const menuBtn = document.getElementById('menuBtn');
-    const sidebar = document.getElementById('sidebar');
-    menuBtn.addEventListener('click', () => sidebar.classList.toggle('open'));
-    document.querySelectorAll('.nav-link').forEach(link => {
-      link.addEventListener('click', () => sidebar.classList.remove('open'));
-    });
-
-    // Kids plan tabs
-    document.querySelectorAll('.tab-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-        document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
-        btn.classList.add('active');
-        document.getElementById(btn.dataset.tab).classList.add('active');
-      });
-    });
-
-    // Copy buttons
-    document.querySelectorAll('.copy-btn').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        const text = btn.parentElement.textContent.replace(/^Copy/, '').trim();
-        try {
-          await navigator.clipboard.writeText(text);
-          btn.textContent = 'Copied!';
-          setTimeout(() => (btn.textContent = 'Copy'), 1500);
-        } catch {
-          btn.textContent = 'Failed';
-        }
-      });
-    });
-
-    // Live section search
-    const searchInput = document.getElementById('searchInput');
-    const sections = document.querySelectorAll('main section.searchable');
-    searchInput.addEventListener('input', () => {
-      const q = searchInput.value.trim().toLowerCase();
-      sections.forEach(sec => {
-        if (!q || sec.textContent.toLowerCase().includes(q)) {
-          sec.classList.remove('hidden-by-search');
-        } else {
-          sec.classList.add('hidden-by-search');
-        }
-      });
-    });
-  </script>
+    <section class="card">
+      <h3>📚 Documentation Map</h3>
+      <ul>
+        <li><a href="./README.md">README.md</a> — Monorepo overview &amp; Docker Quick Start</li>
+        <li><a href="./PROJECT_MASTER_ARCHITECTURE.md">PROJECT_MASTER_ARCHITECTURE.md</a> — Master architecture, MCP + LangGraph + Embeddings design &amp; roadmap</li>
+        <li><a href="./docs/API_AND_ADMIN_GUIDE.md">docs/API_AND_ADMIN_GUIDE.md</a> — Endpoints, PostgreSQL schema &amp; <code>app_type</code> isolation</li>
+        <li><a href="./docs/GODOT_3D_BRIDGE_GUIDE.md">docs/GODOT_3D_BRIDGE_GUIDE.md</a> — Godot 4.3 AAR + Kotlin bridge + JSON contract</li>
+        <li><a href="./docs/AI_AGENT_AND_STUDY_MATERIAL.md">docs/AI_AGENT_AND_STUDY_MATERIAL.md</a> — Unified Puruva agent, RAG curriculum &amp; training</li>
+      </ul>
+    </section>
+  </main>
 </body>
 </html>
