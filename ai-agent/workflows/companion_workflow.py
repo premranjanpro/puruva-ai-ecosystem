@@ -9,12 +9,13 @@ Runs a deterministic multi-step graph for both:
 import json
 import logging
 import os
-from typing import Any, Dict, List, Optional, TypedDict
+import uuid
+from typing import Any, Dict, List, Optional, Tuple, TypedDict
 
 from langgraph.graph import END, StateGraph
 from openai import AsyncOpenAI
 
-from mcp_server.puruva_mcp import emit_godot_world_command, suggest_companion_activity
+from mcp_server.tool_client import get_default_tool_client
 from orchestrator.kids_memory_service import KidsMemoryService
 from personas.registry import get_persona
 from rag.retriever import RagRetriever
@@ -35,6 +36,10 @@ class CompanionState(TypedDict, total=False):
     memory_summary: str
     safety_flagged: bool
     mode: str
+    world_slot: Optional[str]
+    target_slot: Optional[str]
+    clarification_needed: bool
+    correlation_id: str
     rag_context: str
     mcp_action: Optional[Dict[str, Any]]
     reply: str
@@ -62,24 +67,74 @@ def safety_guard(state: CompanionState) -> CompanionState:
     return {"safety_flagged": False}
 
 
-def route_mode_and_intent(state: CompanionState) -> CompanionState:
+_WORLD_RULES: List[Tuple[str, Tuple[str, ...], str]] = [
+    ("zoo", ("zoo", "chidiya ghar", "chidiyaghar", "lion", "sher", "babbar", "hathi", "haathi", "elephant", "giraffe", "deer", "hiran", "animal"), "lion_area"),
+    ("jungle", ("jungle", "forest", "van", "treasure", "khazana", "footprint"), "jungle_trail"),
+    ("space", ("space", "antariksh", "rocket", "planet", "moon", "chand", "star", "taare", "mars"), "rocket_pad"),
+    ("science", ("science", "vigyan", "experiment", "lab", "chemical", "magnet"), "science_lab"),
+    ("museum", ("museum", "sangrahalaya", "dinosaur", "dino", "fossil", "kankal"), "dino_hall"),
+    ("water_park", ("water park", "waterpark", "jal udyan", "slide", "pool", "paani", "swim"), "wave_pool"),
+    ("india", ("india", "bharat", "taj mahal", "lal qila", "india gate", "red fort"), "taj_mahal"),
+    ("school", ("school", "kaksha", "classroom", "blackboard"), "classroom"),
+    ("park", ("park", "bagicha", "garden", "duck", "batakh", "pond", "tree", "ped"), "duck_pond"),
+    ("city", ("city", "shahar", "traffic", "signal", "car", "road"), "traffic_plaza"),
+    ("hill_station", ("hill", "pahad", "mountain", "toy train", "baraf", "snow"), "toy_train"),
+]
+
+
+def _resolve_kids_world_and_target(msg: str, last_world: Optional[str]) -> Tuple[Optional[str], Optional[str], bool]:
+    """Return (world, destination, clarification_needed) from Hindi/English/Hinglish text."""
+    for world_id, keywords, default_target in _WORLD_RULES:
+        if any(kw in msg for kw in keywords):
+            target = default_target
+            if world_id == "zoo":
+                if any(k in msg for k in ("elephant", "hathi", "haathi")):
+                    target = "elephant_zone"
+                elif any(k in msg for k in ("deer", "hiran")):
+                    target = "deer_zone"
+            return world_id, target, False
+
+    if any(k in msg for k in ("wahan", "other place", "somewhere", "kahin", "chalo", "ghumne", "3d", "world", "adventure")):
+        if last_world and any(k in msg for k in ("wapas", "again", "same", "whi", "wahin")):
+            return last_world, "main_plaza", False
+        return None, None, True
+
+    return None, None, False
+
+
+async def route_mode_and_intent(state: CompanionState) -> CompanionState:
     if state.get("safety_flagged"):
         return {}
 
     msg = (state.get("message") or "").lower()
     app_type = (state.get("app_type") or "calling_adult").lower()
+    cid = state.get("correlation_id") or uuid.uuid4().hex[:12]
 
     if app_type == "puruva_kids":
-        if any(w in msg for w in ("zoo", "lion", "sher", "elephant", "hathi", "school", "jungle", "space", "park", "city", "hill", "world", "3d")):
-            mode = "explorer"
-        elif any(w in msg for w in ("game", "quiz", "puzzle", "riddle", "paheli", "khel", "tic tac", "memory")):
+        short_mem = await KidsMemoryService.get_short_term_async(state.get("user_id") or "")
+        last_world = short_mem.get("last_world") if isinstance(short_mem, dict) else None
+        world_slot, target_slot, needs_clarification = _resolve_kids_world_and_target(msg, last_world)
+
+        if any(w in msg for w in ("mystery box", "hint", "paheli", "riddle")):
             mode = "game"
-        elif any(w in msg for w in ("abc", "alphabet", "hindi", "varnamala", "math", "count", "ginti", "table", "science", "habit")):
+        elif world_slot is not None or needs_clarification:
+            mode = "explorer"
+        elif any(w in msg for w in ("game", "quiz", "puzzle", "khel", "tic tac", "memory")):
+            mode = "game"
+        elif any(w in msg for w in ("abc", "alphabet", "hindi", "varnamala", "math", "count", "ginti", "table", "science", "habit", "kyun", "kaise", "kahan")):
             mode = "teacher"
         elif any(w in msg for w in ("story", "kahani", "rhyme", "poem", "song", "gana", "draw", "paint")):
             mode = "creative"
         else:
             mode = "talk"
+
+        return {
+            "mode": mode,
+            "world_slot": world_slot,
+            "target_slot": target_slot,
+            "clarification_needed": needs_clarification,
+            "correlation_id": cid,
+        }
     else:
         if any(w in msg for w in ("game", "khel", "chemistry", "crush", "quiz", "heartbeat")):
             mode = "game_invite"
@@ -90,7 +145,7 @@ def route_mode_and_intent(state: CompanionState) -> CompanionState:
         else:
             mode = "empathetic_chat"
 
-    return {"mode": mode}
+    return {"mode": mode, "correlation_id": cid}
 
 
 async def enrich_with_rag_and_mcp(state: CompanionState) -> CompanionState:
@@ -100,26 +155,49 @@ async def enrich_with_rag_and_mcp(state: CompanionState) -> CompanionState:
     msg = state.get("message") or ""
     app_type = (state.get("app_type") or "calling_adult").lower()
     mode = state.get("mode") or "talk"
+    cid = state.get("correlation_id") or uuid.uuid4().hex[:12]
 
     retriever = RagRetriever.get_instance()
     rag_category = "kids" if app_type == "puruva_kids" else ("romantic" if mode == "music_shayari" else None)
     rag_context = retriever.retrieve_context_str(query=msg, category=rag_category, top_k=2)
 
     mcp_action: Optional[Dict[str, Any]] = None
+    tool_client = get_default_tool_client()
+
     if app_type == "puruva_kids":
-        world_hint = None
-        if mode == "explorer":
-            world_hint = "park" if "park" in msg.lower() else ("city" if "city" in msg.lower() else ("hill_station" if "hill" in msg.lower() else ("school" if "school" in msg.lower() else ("jungle" if "jungle" in msg.lower() else "zoo"))))
-            target = "lion_area" if any(k in msg.lower() for k in ("lion", "sher")) else "main_plaza"
-            mcp_action = json.loads(emit_godot_world_command(world=world_hint, action="enter_world", target=target, emotion="excited"))
+        world_slot = state.get("world_slot")
+        target_slot = state.get("target_slot") or "main_plaza"
+        if mode == "explorer" and world_slot and not state.get("clarification_needed"):
+            mcp_action = await tool_client.call_tool(
+                "emit_godot_world_command",
+                {
+                    "world": world_slot,
+                    "action": "enter_world",
+                    "target": target_slot,
+                    "emotion": "excited",
+                },
+                correlation_id=cid,
+            )
+        elif mode == "game" and "mystery box" in msg.lower():
+            mcp_action = {
+                "schema_version": "1.0",
+                "correlation_id": cid,
+                "type": "open_mystery_box",
+                "world": world_slot or "zoo",
+                "hint_only": "hint" in msg.lower(),
+            }
         await KidsMemoryService.update_short_term_async(
             user_id=state.get("user_id") or "",
-            world=world_hint,
+            world=world_slot,
             last_topic=mode,
         )
     elif app_type == "calling_adult" and mode in ("game_invite", "music_shayari"):
         pref = "shayari" if mode == "music_shayari" else "game"
-        mcp_action = json.loads(suggest_companion_activity(mood="playful", preference=pref))
+        mcp_action = await tool_client.call_tool(
+            "suggest_companion_activity",
+            {"mood": "playful", "preference": pref},
+            correlation_id=cid,
+        )
 
     return {"rag_context": rag_context, "mcp_action": mcp_action}
 
@@ -181,6 +259,10 @@ async def generate_reply(state: CompanionState) -> CompanionState:
 
     # Grounded deterministic fallback if API key is missing/offline
     if state.get("app_type") == "puruva_kids":
+        if state.get("clarification_needed"):
+            return {"reply": "Arre wah! Chalo ghumne chalte hain — batao 3D Zoo, Space Adventure, Jungle Mystery ya Puruva School mein se kahan chalein?"}
+        if mcp_action and mcp_action.get("type") == "open_mystery_box":
+            return {"reply": "Chalo aaj ka Mystery Box kholte hain! Main tumhe ek chhota sa hint dungi, jawab tum soch kar batana!"}
         if mcp_action and mcp_action.get("world"):
             return {"reply": f"Yay! Chalo {mcp_action['world']} chalte hain! Puruva tumhare saath ready hai — batao wahan sabse pehle kya dekhna hai?"}
         if rag_context:
@@ -236,5 +318,6 @@ async def run_companion_workflow(
         "reply": result.get("reply", ""),
         "mode": result.get("mode", "talk"),
         "mcp_action": result.get("mcp_action"),
+        "correlation_id": result.get("correlation_id", ""),
         "safety_flagged": bool(result.get("safety_flagged", False)),
     }

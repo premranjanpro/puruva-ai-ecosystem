@@ -312,7 +312,7 @@ class _AdventureMapScreenState extends State<AdventureMapScreen>
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              '7 adventures — sabhi bundled & playable! Koi download nahi.',
+              '${_adventures.length} adventures — sabhi bundled & playable! Koi download nahi.',
               style: GoogleFonts.outfit(
                 color: Colors.white60,
                 fontSize: 11,
@@ -327,13 +327,9 @@ class _AdventureMapScreenState extends State<AdventureMapScreen>
   // ── Adventure Card ─────────────────────────────────────────────────────────
 
   Widget _buildAdventureCard(_AdventureCard adventure, int index) {
-    return AnimatedSlide(
-      offset: Offset(0, _entryController.value < 0.95 ? 0.08 * (index % 3) : 0),
-      duration: Duration(milliseconds: 450 + index * 60),
-      curve: Curves.easeOutCubic,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        decoration: BoxDecoration(
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
           gradient: LinearGradient(
             colors: [adventure.bgGradientStart, adventure.bgGradientEnd],
             begin: Alignment.topLeft,
@@ -435,8 +431,7 @@ class _AdventureMapScreenState extends State<AdventureMapScreen>
             ),
           ),
         ),
-      ),
-    );
+      );
   }
 
   Widget _buildEmojiIcon(_AdventureCard adventure) {

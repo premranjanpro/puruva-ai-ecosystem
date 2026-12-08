@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
-import '../services/api_client.dart';
 import '../services/ai_call_service.dart';
 import 'ai_calling_screen.dart';
-import 'wallet_screen.dart';
 
 class AiTalkScreen extends StatefulWidget {
   const AiTalkScreen({super.key});
@@ -20,7 +18,6 @@ class _AiTalkScreenState extends State<AiTalkScreen> with SingleTickerProviderSt
   String _selectedTtsProvider = 'edge';
 
   bool _isConnecting = false;
-  double _walletBalance = 0.0;
   late AnimationController _pulseController;
 
   final Map<String, dynamic> _globalPersona = {
@@ -30,7 +27,6 @@ class _AiTalkScreenState extends State<AiTalkScreen> with SingleTickerProviderSt
     'description': 'One unified Puruva AI companion for kids — talking, learning ABC/Hindi/Maths, interactive games, stories, and 3D world adventures.',
     'icon': Icons.auto_awesome_rounded,
     'color': const Color(0xff6366f1),
-    'rate_per_minute': 2.00,
   };
 
   final List<Map<String, String>> _languages = [
@@ -46,24 +42,6 @@ class _AiTalkScreenState extends State<AiTalkScreen> with SingleTickerProviderSt
       vsync: this,
       duration: const Duration(seconds: 2),
     )..repeat(reverse: true);
-    _fetchWalletBalance();
-  }
-
-  Future<void> _fetchWalletBalance() async {
-    try {
-      final res = await ApiClient.get('/api/wallet');
-      if (res != null && res['wallet'] != null && res['wallet']['balance'] != null) {
-        final bal = double.tryParse(res['wallet']['balance'].toString()) ?? 0.0;
-        if (mounted) {
-          setState(() {
-            _walletBalance = bal;
-          });
-        }
-        if (ApiClient.user != null) {
-          ApiClient.user!['wallet_balance'] = bal;
-        }
-      }
-    } catch (_) {}
   }
 
   @override
@@ -76,30 +54,6 @@ class _AiTalkScreenState extends State<AiTalkScreen> with SingleTickerProviderSt
     setState(() => _isConnecting = true);
 
     try {
-      // 1. Fetch fresh wallet balance from server to avoid false rejections from stale local cache
-      double currentBalance = _walletBalance;
-      try {
-        final wRes = await ApiClient.get('/api/wallet');
-        if (wRes != null && wRes['wallet'] != null && wRes['wallet']['balance'] != null) {
-          currentBalance = double.tryParse(wRes['wallet']['balance'].toString()) ?? 0.0;
-          if (mounted) {
-            setState(() => _walletBalance = currentBalance);
-          }
-          if (ApiClient.user != null) {
-            ApiClient.user!['wallet_balance'] = currentBalance;
-          }
-        }
-      } catch (err) {
-        debugPrint('[AiTalkScreen] Wallet fetch fallback: $err');
-      }
-
-      final ratePerMin = (_globalPersona['rate_per_minute'] as num?)?.toDouble() ?? 2.0;
-      final requiredMinBalance = ratePerMin * 2.0;
-
-      if (currentBalance < requiredMinBalance) {
-        throw 'LOW_BALANCE';
-      }
-
       final res = await AiCallService.startAiCall(
         personaId: _globalPersona['id'],
         language: _selectedLanguage,
@@ -136,52 +90,26 @@ class _AiTalkScreenState extends State<AiTalkScreen> with SingleTickerProviderSt
       if (!mounted) return;
       setState(() => _isConnecting = false);
 
-      final errStr = e.toString();
-      final isBalanceErr = errStr.contains('LOW_BALANCE') ||
-          errStr.toLowerCase().contains('insufficient wallet balance') ||
-          errStr.toLowerCase().contains('requires at least');
-
-      final ratePerMin = (_globalPersona['rate_per_minute'] as num?)?.toDouble() ?? 2.0;
-      final requiredMinBalance = ratePerMin * 2.0;
-
       showDialog(
         context: context,
         builder: (ctx) => AlertDialog(
           backgroundColor: const Color(0xff1e1b38),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: Row(
+          title: const Row(
             children: [
-              Icon(
-                isBalanceErr ? Icons.account_balance_wallet_rounded : Icons.error_outline_rounded,
-                color: isBalanceErr ? Colors.amberAccent : Colors.redAccent,
-              ),
-              const SizedBox(width: 8),
+              Icon(Icons.error_outline_rounded, color: Colors.redAccent),
+              SizedBox(width: 8),
               Text(
-                isBalanceErr ? 'Recharge Required' : 'Connection Error',
-                style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold),
+                'Connection Error',
+                style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold),
               ),
             ],
           ),
           content: Text(
-            isBalanceErr
-                ? 'Your wallet balance is ₹${_walletBalance.toStringAsFixed(2)}. A minimum of 2 minutes balance (₹${requiredMinBalance.toStringAsFixed(2)}) is required to talk to the AI companion.\n\nPlease recharge to proceed.'
-                : 'Failed to start AI Call.\n\nError: $e',
+            'Failed to start Puruva AI session.\n\nError: $e',
             style: const TextStyle(color: Colors.white70, fontSize: 13),
           ),
           actions: [
-            if (isBalanceErr)
-              ElevatedButton(
-                onPressed: () async {
-                  Navigator.pop(ctx);
-                  await Navigator.push(context, MaterialPageRoute(builder: (_) => const WalletScreen()));
-                  _fetchWalletBalance();
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xff10b981),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                ),
-                child: const Text('Recharge Wallet', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-              ),
             TextButton(
               onPressed: () => Navigator.pop(ctx),
               child: const Text('Close', style: TextStyle(color: Colors.purpleAccent)),
@@ -215,42 +143,11 @@ class _AiTalkScreenState extends State<AiTalkScreen> with SingleTickerProviderSt
             ),
             const SizedBox(width: 8),
             const Text(
-              'Pruva AI Companion',
+              'Puruva AI Kids Friend',
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17, color: Colors.white),
             ),
           ],
         ),
-        actions: [
-          Center(
-            child: InkWell(
-              onTap: () async {
-                await Navigator.push(context, MaterialPageRoute(builder: (_) => const WalletScreen()));
-                _fetchWalletBalance();
-              },
-              borderRadius: BorderRadius.circular(16),
-              child: Container(
-                margin: const EdgeInsets.only(right: 14),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: Colors.amber.withOpacity(0.15),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: Colors.amber.withOpacity(0.35)),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.account_balance_wallet_rounded, size: 15, color: Colors.amberAccent),
-                    const SizedBox(width: 5),
-                    Text(
-                      '₹${_walletBalance.toStringAsFixed(2)}',
-                      style: const TextStyle(color: Colors.amberAccent, fontSize: 13, fontWeight: FontWeight.bold),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
       ),
       body: SafeArea(
         child: Padding(
@@ -313,13 +210,13 @@ class _AiTalkScreenState extends State<AiTalkScreen> with SingleTickerProviderSt
                   border: Border.all(color: const Color(0xff10b981).withOpacity(0.3)),
                 ),
                 child: const Text(
-                  '⚡ Voice AI • Matchmaker Bridge • Kids Tutor',
+                  '⚡ Voice AI • Kids Tutor • 3D Adventure Guide',
                   style: TextStyle(color: Color(0xff34d399), fontSize: 10.5, fontWeight: FontWeight.bold),
                 ),
               ),
               const SizedBox(height: 8),
               const Text(
-                'Talk in Hindi, English or Hinglish. Ask to connect with hosts or teach kids moral stories and tables.',
+                'Talk in Hindi, English or Hinglish. Explore 3D worlds, learn ABC, Hindi, maths, and play safe puzzles with Puruva.',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 12, color: Colors.white60, height: 1.35),
               ),

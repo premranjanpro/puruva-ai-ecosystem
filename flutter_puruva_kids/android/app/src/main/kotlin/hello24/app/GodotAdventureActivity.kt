@@ -21,16 +21,48 @@ class GodotAdventureActivity : GodotActivity() {
     }
 
     private var adventureId: String = ""
+    private lateinit var mainPckPath: String
 
     override fun onCreate(savedInstanceState: Bundle?) {
         adventureId = intent.getStringExtra(EXTRA_ADVENTURE_ID) ?: ""
-        Log.d(TAG, "Starting GodotAdventureActivity for: $adventureId")
+        mainPckPath = ensureMainPackExtracted()
+        Log.d(TAG, "Starting GodotAdventureActivity for: $adventureId (pck=$mainPckPath)")
         super.onCreate(savedInstanceState)
     }
 
+    private fun ensureMainPackExtracted(): String {
+        val outFile = java.io.File(filesDir, "main.pck")
+        try {
+            val assetSize = assets.openFd("main.pck").use { it.length }
+            if (!outFile.exists() || outFile.length() != assetSize) {
+                assets.open("main.pck").use { input ->
+                    java.io.FileOutputStream(outFile).use { output ->
+                        input.copyTo(output)
+                    }
+                }
+                Log.d(TAG, "Extracted main.pck to ${outFile.absolutePath} (${outFile.length()} bytes)")
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed extracting main.pck from assets: ${e.message}")
+            // Fallback copy without openFd check (in case compressed in APK)
+            if (!outFile.exists()) {
+                try {
+                    assets.open("main.pck").use { input ->
+                        java.io.FileOutputStream(outFile).use { output ->
+                            input.copyTo(output)
+                        }
+                    }
+                } catch (ex: Exception) {
+                    Log.e(TAG, "Fallback copy failed: ${ex.message}")
+                }
+            }
+        }
+        return outFile.absolutePath
+    }
+
     override fun getCommandLine(): List<String> {
-        // Tell Godot 4.3 Android runtime to boot from bundled main.pck using OpenGL ES 3 (prevents Vulkan blank screen)
-        return listOf("--main-pack", "assets://main.pck", "--rendering-driver", "opengl3")
+        // Use extracted filesystem path for main.pck + OpenGL ES 3 driver
+        return listOf("--main-pack", mainPckPath, "--rendering-driver", "opengl3")
     }
 
     override fun onGodotSetupCompleted() {

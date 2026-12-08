@@ -1917,7 +1917,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
       'fun_fact': '💡 Fun Fact: Jab yahan raat hoti hai, tab America me bache school ja rahe hote hain!',
       'point1': '🌍 Dharti 24 ghante me ek round ghoomti hai',
       'point2': '🌙 Sooraj hamesha chamakta rehta hai',
-      'image_url': 'https://images.unsplash.com/photo-1509198397868-475647b2a1e5?w=600',
+      'image_url': 'https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f6/Full_cycle_of_a_Sunset_on_the_high_plains_of_the_Mojave_Desert.jpg/960px-Full_cycle_of_a_Sunset_on_the_high_plains_of_the_Mojave_Desert.jpg',
       'gradient': [const Color(0xfff59e0b), const Color(0xfff97316)],
     },
     {
@@ -1956,7 +1956,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
       'fun_fact': '💡 Fun Fact: Rainbow gol hota hai, par zameen se humein aadha arc dikhta hai!',
       'point1': '🎨 7 rang: Violet, Indigo, Blue, Green, Yellow, Orange, Red',
       'point2': '🌦️ Hamesha sooraj ki ulti disha me banta hai',
-      'image_url': 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=600',
+      'image_url': 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5c/Double-alaskan-rainbow.jpg/960px-Double-alaskan-rainbow.jpg',
       'gradient': [const Color(0xffec4899), const Color(0xfff43f5e)],
     },
     {
@@ -1995,7 +1995,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
       'fun_fact': '💡 Fun Fact: Cheentiyan apne wazan se 50 guna zyada bhaar utha sakti hain!',
       'point1': '👃 Cheentiyan apne antenna se soonghti hain',
       'point2': '🤝 Ek doosre ki madad karke team me kaam karti hain',
-      'image_url': 'https://images.unsplash.com/photo-1563281577-a7be47e20db9?w=600',
+      'image_url': 'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/db/Red_Ant_-_March_2025.jpg/960px-Red_Ant_-_March_2025.jpg',
       'gradient': [const Color(0xfff97316), const Color(0xffea580c)],
     },
     {
@@ -2034,7 +2034,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
       'fun_fact': '💡 Fun Fact: Aaj ki chidiya dinosaurs ke hi vanhaj (relatives) maani jaati hain!',
       'point1': '☄️ Ulkapind takrane se jungle aur mausam badla',
       'point2': '🦴 Unke kankal (fossils) aaj bhi zameen se milte hain',
-      'image_url': 'https://images.unsplash.com/photo-1525874684015-58379d421a52?w=600',
+      'image_url': 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/94/Tyrannosaurus_Rex_Holotype.jpg/960px-Tyrannosaurus_Rex_Holotype.jpg',
       'gradient': [const Color(0xff059669), const Color(0xff047857)],
     },
     {
@@ -2047,7 +2047,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
       'fun_fact': '💡 Fun Fact: Din me do baar 2 minute tak brush karna chahiye!',
       'point1': '🦷 Daant mazboot aur chamkile bante hain',
       'point2': '🦠 Cavity ke keede dushmani chhod kar bhaag jate hain',
-      'image_url': 'https://images.unsplash.com/photo-1559825481-12a05cc00344?w=600',
+      'image_url': 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c3/Toothbrush_20050716_004.jpg/960px-Toothbrush_20050716_004.jpg',
       'gradient': [const Color(0xff14b8a6), const Color(0xff0d9488)],
     },
     {
@@ -2060,7 +2060,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
       'fun_fact': '💡 Fun Fact: Zero-Kaata dimaag ko tez aur focused banata hai!',
       'point1': '❌ Aap X se chaal chaloge',
       'point2': '⭕ Puruva O se chaal chalegi',
-      'image_url': 'https://images.unsplash.com/photo-1611996575749-79a3a250f948?w=600',
+      'image_url': 'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/32/Tic_tac_toe.svg/960px-Tic_tac_toe.svg.png',
       'gradient': [const Color(0xffec4899), const Color(0xffdb2777)],
     },
     {
@@ -2086,7 +2086,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
       'fun_fact': '💡 Fun Fact: Memory game khelne se yaaddasht 2x tez hoti hai!',
       'point1': '🃏 Cards ko yaad rakhna hai',
       'point2': '⭐ Har match par 10 stars milte hain',
-      'image_url': 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=600',
+      'image_url': 'https://images.unsplash.com/photo-1546182990-dffeafbe841d?w=600',
       'gradient': [const Color(0xfff59e0b), const Color(0xffd97706)],
     },
     {
@@ -2099,7 +2099,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
       'fun_fact': '💡 Fun Fact: Paheliyan bujhne se problem-solving power badhti hai!',
       'point1': '🧠 Sochne par majboor karne wali paheliyan',
       'point2': '🥥 Sahi jawab: Nariyal',
-      'image_url': 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=600',
+      'image_url': 'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/32/Cocos_nucifera_-_K%C3%B6hler%E2%80%93s_Medizinal-Pflanzen-187.jpg/960px-Cocos_nucifera_-_K%C3%B6hler%E2%80%93s_Medizinal-Pflanzen-187.jpg',
       'gradient': [const Color(0xff10b981), const Color(0xff059669)],
     },
   ];
@@ -2316,7 +2316,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
             'vowel_group': 'Letter S • /s/',
             'meaning': 'Sun (सूरज)',
             'sentence': 'The bright morning sun gives warmth and energy to Earth.',
-            'image_url': 'https://images.unsplash.com/photo-1532767153582-b1a0e5145009?w=600',
+            'image_url': 'https://thumb.wikimedia.org/wikipedia/commons/thumb/8/83/The_Sun_in_white_light.jpg/960px-The_Sun_in_white_light.jpg',
           },
         },
       ],
@@ -2333,7 +2333,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
             'meaning': 'Lotus (कमल का फूल)',
             'level': 'वर्णमाला उच्चारण • Level 1',
             'sentence': 'कमल कीचड़ में खिलकर भी सबसे सुंदर और पवित्र दिखता है।',
-            'image_url': 'https://images.unsplash.com/photo-1509198397868-475647b2a1e5?w=600',
+            'image_url': 'https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ed/Sacred_lotus_Nelumbo_nucifera.jpg/960px-Sacred_lotus_Nelumbo_nucifera.jpg',
           },
         },
         {
@@ -2348,7 +2348,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
             'meaning': 'Pigeon (कबूतर पक्षी)',
             'level': 'वर्णमाला उच्चारण • Level 1',
             'sentence': 'नीले आसमान में कबूतर गुटर-गूँ करके दाना चुगता है।',
-            'image_url': 'https://images.unsplash.com/photo-1555169062-013468b47731?w=600',
+            'image_url': 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/10/Columba_livia_%28Rock_Dove%2C_wild%29%2C_Duncansby_Head%2C_Caithness%2C_Scotland_1.jpg/960px-Columba_livia_%28Rock_Dove%2C_wild%29%2C_Duncansby_Head%2C_Caithness%2C_Scotland_1.jpg',
           },
         },
         {
@@ -2423,7 +2423,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
             'meaning': 'Butterfly (रंग-बिरंगी तितली)',
             'level': 'वर्णमाला उच्चारण • Level 1',
             'sentence': 'तितली फूलों पर मंडराती है और अपने पंखों से सबको खुश करती है।',
-            'image_url': 'https://images.unsplash.com/photo-1551698618-1dfe5d97d256?w=600',
+            'image_url': 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/73/Monarch_Butterfly_Danaus_plexippus_Male_2664px.jpg/960px-Monarch_Butterfly_Danaus_plexippus_Male_2664px.jpg',
           },
         },
         {
@@ -2514,7 +2514,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
             'title': '🦅 The Thirsty Crow (प्यासा कौवा)',
             'text': 'एक बार की बात है, एक कौवा बहुत प्यासा था। वह जंगल और शहर में पानी ढूंढ रहा था। तभी उसे एक बगीचे में एक मटका दिखाई दिया। मटके में थोड़ा सा पानी था, लेकिन उसकी चोंच नीचे तक नहीं पहुँच सकी। कौवे ने पास पड़े छोटे-छोटे कंकड़ देखे और एक-एक करके मटके में डालने लगा। धीरे-धीरे पानी ऊपर आ गया। कौवे ने खुशी-खुशी पानी पिया और अपनी प्यास बुझाई!',
             'moral': 'जहाँ चाह, वहाँ राह! बुद्धि और लगन से हर मुश्किल आसान हो जाती है।',
-            'image_url': 'https://images.unsplash.com/photo-1579783902614-a3fb3927b675?w=600',
+            'image_url': 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c9/Corvus_splendens.jpg/960px-Corvus_splendens.jpg',
           },
         },
         {
@@ -2889,7 +2889,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
             'vowel_group': 'Pee-hu! 🦚',
             'meaning': 'Peacock (मोर)',
             'sentence': 'The beautiful peacock dances gracefully when it rains!',
-            'image_url': 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=600',
+            'image_url': 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7f/Peacock_on_tree_%2852077240794%29.jpg/960px-Peacock_on_tree_%2852077240794%29.jpg',
           },
         },
       ],
