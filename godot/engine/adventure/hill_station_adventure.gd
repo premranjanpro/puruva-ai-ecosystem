@@ -1,5 +1,5 @@
 ## hill_station_adventure.gd — 3D Hill Station World (Mountains, Toy Train, Clouds, Mystery Box & Puzzle Box)
-extends Node3D
+extends "res://engine/adventure/exploration_base.gd"
 
 var _level_mgr := preload("res://engine/puzzle/level_progression_manager.gd").new()
 

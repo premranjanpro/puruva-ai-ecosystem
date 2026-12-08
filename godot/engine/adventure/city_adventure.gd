@@ -1,5 +1,5 @@
 ## city_adventure.gd — 3D City World (Traffic Rules, Hospital, Fire Station, Mystery Box & Puzzle Box)
-extends Node3D
+extends "res://engine/adventure/exploration_base.gd"
 
 var _level_mgr := preload("res://engine/puzzle/level_progression_manager.gd").new()
 

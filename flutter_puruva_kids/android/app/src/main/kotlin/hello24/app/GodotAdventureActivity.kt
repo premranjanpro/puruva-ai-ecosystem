@@ -29,8 +29,8 @@ class GodotAdventureActivity : GodotActivity() {
     }
 
     override fun getCommandLine(): List<String> {
-        // Tell Godot 4.3 Android runtime to boot from bundled main.pck in assets
-        return listOf("--main-pack", "assets://main.pck")
+        // Tell Godot 4.3 Android runtime to boot from bundled main.pck using OpenGL ES 3 (prevents Vulkan blank screen)
+        return listOf("--main-pack", "assets://main.pck", "--rendering-driver", "opengl3")
     }
 
     override fun onGodotSetupCompleted() {

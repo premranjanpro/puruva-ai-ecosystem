@@ -57,10 +57,9 @@ common/physics_ticks_per_second=60
 
 [rendering]
 
-; Mobile renderer — Godot 4.3 Mobile (Vulkan on Android 9+ / Metal on iOS)
-; Compatible renderer fallback supported for older devices
-renderer/rendering_method="mobile"
-renderer/rendering_method.mobile="mobile"
+; Compatibility renderer (OpenGL ES 3.0/3.1) for reliable rendering on all Android devices & emulators
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
 anti_aliasing/quality/msaa_3d=1
 environment/defaults/default_clear_color=Color(0.2, 0.25, 0.15, 1)

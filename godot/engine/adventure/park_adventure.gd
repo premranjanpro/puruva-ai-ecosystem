@@ -1,5 +1,5 @@
 ## park_adventure.gd — 3D Park World (Nature, Swings, Mystery Box, Puzzle Box & Next Level)
-extends Node3D
+extends "res://engine/adventure/exploration_base.gd"
 
 var _level_mgr := preload("res://engine/puzzle/level_progression_manager.gd").new()
 
