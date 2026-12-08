@@ -4,8 +4,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'fcm_service.dart';
 
 class ApiClient {
-  // Use 10.0.2.2 to point to host machine localhost from inside Android Emulator.
-  static const baseUrl = 'http://192.168.29.221:5063';
+  static const String _defaultBaseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'http://192.168.29.221:5063',
+  );
+  static String baseUrl = _defaultBaseUrl;
+  static const Duration _timeout = Duration(seconds: 12);
   static String? token;
   static Map<String, dynamic>? user;
 
@@ -18,6 +22,10 @@ class ApiClient {
   static Future<void> init() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      final savedUrl = prefs.getString('api_base_url_override');
+      if (savedUrl != null && savedUrl.trim().isNotEmpty) {
+        baseUrl = savedUrl.trim().replaceAll(RegExp(r'/+$'), '');
+      }
       token = prefs.getString('auth_token');
       final userJson = prefs.getString('auth_user');
       if (userJson != null) {
@@ -25,6 +33,30 @@ class ApiClient {
       }
     } catch (e) {
       print('Error initializing ApiClient cache: $e');
+    }
+  }
+
+  static Future<void> setBaseUrl(String newUrl) async {
+    final cleaned = newUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    baseUrl = cleaned.isEmpty ? _defaultBaseUrl : cleaned;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (cleaned.isEmpty) {
+        await prefs.remove('api_base_url_override');
+      } else {
+        await prefs.setString('api_base_url_override', baseUrl);
+      }
+    } catch (_) {}
+  }
+
+  static Future<bool> checkHealth() async {
+    try {
+      final res = await http
+          .get(Uri.parse('$baseUrl/'), headers: headers)
+          .timeout(const Duration(seconds: 4));
+      return res.statusCode >= 200 && res.statusCode < 400;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -55,11 +87,13 @@ class ApiClient {
 
   static Future<Map<String, dynamic>> post(String path, Map<String, dynamic> body) async {
     try {
-      final res = await http.post(
-        Uri.parse('$baseUrl$path'), 
-        headers: headers, 
-        body: jsonEncode(body)
-      );
+      final res = await http
+          .post(
+            Uri.parse('$baseUrl$path'),
+            headers: headers,
+            body: jsonEncode(body),
+          )
+          .timeout(_timeout);
       
       Map<String, dynamic> decoded = {};
       try {
@@ -85,7 +119,9 @@ class ApiClient {
 
   static Future<dynamic> get(String path) async {
     try {
-      final res = await http.get(Uri.parse('$baseUrl$path'), headers: headers);
+      final res = await http
+          .get(Uri.parse('$baseUrl$path'), headers: headers)
+          .timeout(_timeout);
       if (res.statusCode >= 400) {
         throw Exception('API Error: ${res.statusCode}');
       }

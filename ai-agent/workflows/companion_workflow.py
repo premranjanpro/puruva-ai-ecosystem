@@ -9,6 +9,7 @@ Runs a deterministic multi-step graph for both:
 import json
 import logging
 import os
+import re
 import uuid
 from typing import Any, Dict, List, Optional, Tuple, TypedDict
 
@@ -18,6 +19,7 @@ from openai import AsyncOpenAI
 from mcp_server.tool_client import get_default_tool_client
 from orchestrator.kids_memory_service import KidsMemoryService
 from personas.registry import get_persona
+from pipeline.stt import KidsPhoneticNormalizer
 from rag.retriever import RagRetriever
 
 logger = logging.getLogger("workflows.companion")
@@ -43,6 +45,25 @@ class CompanionState(TypedDict, total=False):
     rag_context: str
     mcp_action: Optional[Dict[str, Any]]
     reply: str
+
+
+_HINGLISH_MARKERS = frozenset({
+    "hai", "hain", "kya", "mujhe", "chalo", "dikhao", "batao", "khelein",
+    "nahi", "haan", "kaun", "kahan", "kyun", "kaise", "sunao", "sikhao",
+    "mero", "mera", "meri", "tum", "aap", "bhi", "aur", "mein", "se", "ko",
+})
+
+
+def _detect_child_language(text: str, fallback: str = "hinglish") -> str:
+    """Detect Hindi (Devanagari), English, or Hinglish from the child's utterance."""
+    if not text:
+        return fallback
+    if re.search(r"[\u0900-\u097F]", text):
+        return "hindi"
+    words = set(re.findall(r"[a-zA-Z]+", text.lower()))
+    if words and not (words & _HINGLISH_MARKERS):
+        return "english"
+    return fallback or "hinglish"
 
 
 def safety_guard(state: CompanionState) -> CompanionState:
@@ -106,7 +127,10 @@ async def route_mode_and_intent(state: CompanionState) -> CompanionState:
     if state.get("safety_flagged"):
         return {}
 
-    msg = (state.get("message") or "").lower()
+    raw_msg = state.get("message") or ""
+    normalized_msg = KidsPhoneticNormalizer.normalize(raw_msg)
+    msg = normalized_msg.lower()
+    detected_lang = _detect_child_language(raw_msg, state.get("language") or "hinglish")
     app_type = (state.get("app_type") or "calling_adult").lower()
     cid = state.get("correlation_id") or uuid.uuid4().hex[:12]
 
@@ -130,6 +154,7 @@ async def route_mode_and_intent(state: CompanionState) -> CompanionState:
 
         return {
             "mode": mode,
+            "language": detected_lang,
             "world_slot": world_slot,
             "target_slot": target_slot,
             "clarification_needed": needs_clarification,

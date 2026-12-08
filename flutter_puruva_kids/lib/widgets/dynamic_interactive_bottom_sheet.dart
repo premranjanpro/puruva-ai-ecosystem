@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:video_player/video_player.dart';
+import '../services/kids_sheet_coordinator.dart';
 
 
 /// Server-driven dynamic multimodal bottom sheet.
@@ -31,8 +32,10 @@ class DynamicInteractiveBottomSheet extends StatefulWidget {
     VoidCallback? onDismissed,
     Stream<Map<String, dynamic>>? updateStream,
   }) {
-    return showModalBottomSheet(
+    final sheetId = sheetData['sheet_id']?.toString() ?? 'dynamic_interactive';
+    return KidsSheetCoordinator.instance.show(
       context: context,
+      sheetId: sheetId,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       barrierColor: Colors.black54,

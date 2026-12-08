@@ -81,3 +81,21 @@ def test_workflow_mystery_box_intent():
     assert res["mode"] == "game"
     assert res["mcp_action"]["type"] == "open_mystery_box"
     assert res["mcp_action"]["hint_only"] is True
+
+
+def test_workflow_detects_language_and_phonetic_asr():
+    from workflows.companion_workflow import _detect_child_language
+
+    assert _detect_child_language("मुझे शेर देखना है") == "hindi"
+    assert _detect_child_language("Show me the lions in the zoo") == "english"
+    assert _detect_child_language("Mujhe sher dekhna hai") == "hinglish"
+
+    res = asyncio.run(
+        run_companion_workflow(
+            message="puyuva joo dekhna hai",
+            persona_id="persona_role_kids_learning",
+            app_type="puruva_kids",
+        )
+    )
+    assert res["mode"] == "explorer"
+    assert res["mcp_action"]["world"] == "zoo"

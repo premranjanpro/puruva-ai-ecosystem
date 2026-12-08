@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../services/livekit_game_sync_service.dart';
 import '../game_registry.dart';
 
 class TriviaRushGame extends BaseGame {
@@ -205,6 +206,7 @@ class _TriviaRushScreenState extends State<TriviaRushScreen> {
       final speedBonus = (_timeRemaining * 10).toInt();
       final comboBonus = _comboStreak * 25;
       _score += (100 + speedBonus + comboBonus);
+      LiveKitGameSyncService.instance.sendScoreUpdate('trivia_rush', _score);
     } else {
       HapticFeedback.vibrate();
       _comboStreak = 0;

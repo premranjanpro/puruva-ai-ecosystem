@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../services/kids_sheet_coordinator.dart';
 import '../services/mystery_box_service.dart';
 
 /// Decoupled Mystery Box Bottom Sheet:
@@ -13,8 +14,9 @@ class MysteryBoxSheet extends StatefulWidget {
     BuildContext context, {
     void Function(int starsEarned)? onRewardEarned,
   }) {
-    return showModalBottomSheet(
+    return KidsSheetCoordinator.instance.show(
       context: context,
+      sheetId: 'mystery_box',
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => MysteryBoxSheet(onRewardEarned: onRewardEarned),

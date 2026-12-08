@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../services/kids_sheet_coordinator.dart';
 
 class KidsQuizBottomSheet extends StatefulWidget {
   final Map<String, dynamic> questionData;
@@ -24,8 +25,9 @@ class KidsQuizBottomSheet extends StatefulWidget {
     Stream<Map<String, dynamic>>? resultStream,
     VoidCallback? onDismissed,
   }) {
-    return showModalBottomSheet(
+    return KidsSheetCoordinator.instance.show(
       context: context,
+      sheetId: 'kids_quiz',
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       barrierColor: Colors.black54,

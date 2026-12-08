@@ -1,5 +1,10 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pruva_voice/games/game_registry.dart';
 import 'package:pruva_voice/services/godot_bridge_service.dart';
+import 'package:pruva_voice/services/kids_sheet_coordinator.dart';
+import 'package:pruva_voice/services/livekit_game_sync_service.dart';
 import 'package:pruva_voice/services/mystery_box_service.dart';
 
 void main() {
@@ -45,6 +50,61 @@ void main() {
       expect(service.evaluateAnswer(lion, 'Deer'), isFalse);
       expect(lion.hintForLevel(1), 'Roar!');
       expect(lion.hintForLevel(2), contains('Starts with L!'));
+    });
+  });
+
+  testWidgets('KidsSheetCoordinator never stacks two bottom sheets', (tester) async {
+    late BuildContext rootCtx;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) {
+              rootCtx = ctx;
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      ),
+    );
+
+    KidsSheetCoordinator.instance.show(
+      context: rootCtx,
+      sheetId: 'sheet_one',
+      builder: (_) => const Text('Sheet One'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Sheet One'), findsOneWidget);
+
+    KidsSheetCoordinator.instance.show(
+      context: rootCtx,
+      sheetId: 'sheet_two',
+      builder: (_) => const Text('Sheet Two'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Sheet One'), findsNothing);
+    expect(find.text('Sheet Two'), findsOneWidget);
+
+    KidsSheetCoordinator.instance.closeActiveSheet();
+    await tester.pumpAndSettle();
+    expect(KidsSheetCoordinator.instance.isSheetOpen, isFalse);
+  });
+
+  group('GameRegistry & LiveKitGameSyncService', () {
+    test('registers all 6 kids games without adult/arcade leftovers', () {
+      final ids = GameRegistry.allGames.map((g) => g.id).toSet();
+      expect(
+        ids,
+        containsAll(['memory_match', 'trivia_rush', 'speak_shine', 'math_balloon', 'animal_sound', 'word_builder']),
+      );
+      expect(ids.contains('neon_duel'), isFalse);
+      expect(ids.contains('speed_tap'), isFalse);
+    });
+
+    test('parses remote score packets cleanly', () {
+      final sync = LiveKitGameSyncService.instance;
+      sync.handleRawPacket(utf8.encode(jsonEncode({'type': 'game_score', 'game_id': 'memory_match', 'score': 350})));
+      expect(sync.remoteScore.value, 350);
     });
   });
 }

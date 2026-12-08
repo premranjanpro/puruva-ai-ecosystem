@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../services/livekit_game_sync_service.dart';
 import '../game_registry.dart';
 
 class MemoryMatchGame extends BaseGame {
@@ -171,6 +172,7 @@ class _MemoryMatchScreenState extends State<MemoryMatchScreen> with SingleTicker
       final bonus = _comboStreak * 50;
       _score += (100 + bonus);
       _pairsMatched++;
+      LiveKitGameSyncService.instance.sendScoreUpdate('memory_match', _score);
 
       setState(() {
         card1.isMatched = true;
@@ -210,6 +212,7 @@ class _MemoryMatchScreenState extends State<MemoryMatchScreen> with SingleTicker
     final timePenalty = _secondsElapsed * 2;
     final finalScore = max(100, _score + 500 - timePenalty);
     _score = finalScore;
+    LiveKitGameSyncService.instance.sendScoreUpdate('memory_match', _score);
 
     setState(() {});
   }

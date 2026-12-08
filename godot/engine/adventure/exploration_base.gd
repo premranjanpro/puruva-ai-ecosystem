@@ -8,6 +8,9 @@ var _velocity := Vector3.ZERO
 var _joystick_active := false
 var _joystick_origin := Vector2.ZERO
 var _joystick_dir := Vector2.ZERO
+var _orbit_touch_index := -1
+var _orbit_last_pos := Vector2.ZERO
+var _orbit_yaw := 0.0
 
 @onready var _player: CharacterBody3D = $Player
 @onready var _camera: Node3D = $CameraArm
@@ -20,25 +23,37 @@ func _ready() -> void:
 		back_btn.pressed.connect(func(): WorldManager.return_to_hub())
 
 func _input(event: InputEvent) -> void:
+	var screen_w := get_viewport().size.x
 	if event is InputEventScreenTouch:
-		if event.pressed and event.position.x < get_viewport().size.x * 0.45:
+		if event.pressed and event.position.x < screen_w * 0.45:
 			_joystick_active = true
 			_joystick_origin = event.position
 			if _joystick_base:
 				_joystick_base.position = _joystick_origin - Vector2(50, 50)
 				_joystick_base.visible = true
+		elif event.pressed and _orbit_touch_index < 0 and event.position.x >= screen_w * 0.45:
+			_orbit_touch_index = event.index
+			_orbit_last_pos = event.position
 		elif not event.pressed:
-			_joystick_active = false
-			_joystick_dir = Vector2.ZERO
+			if event.index == _orbit_touch_index:
+				_orbit_touch_index = -1
+			else:
+				_joystick_active = false
+				_joystick_dir = Vector2.ZERO
+				if _joystick_knob:
+					_joystick_knob.position = Vector2(30, 30)
+				if _joystick_base:
+					_joystick_base.visible = false
+	elif event is InputEventScreenDrag:
+		if event.index == _orbit_touch_index:
+			var cam_delta := event.position - _orbit_last_pos
+			_orbit_yaw -= cam_delta.x * 0.006
+			_orbit_last_pos = event.position
+		elif _joystick_active:
+			var delta := (event.position - _joystick_origin).limit_length(50.0)
+			_joystick_dir = delta / 50.0
 			if _joystick_knob:
-				_joystick_knob.position = Vector2(30, 30)
-			if _joystick_base:
-				_joystick_base.visible = false
-	elif event is InputEventScreenDrag and _joystick_active:
-		var delta := (event.position - _joystick_origin).limit_length(50.0)
-		_joystick_dir = delta / 50.0
-		if _joystick_knob:
-			_joystick_knob.position = Vector2(30, 30) + delta
+				_joystick_knob.position = Vector2(30, 30) + delta
 
 func _physics_process(delta: float) -> void:
 	if _player == null or _camera == null:
@@ -70,5 +85,6 @@ func _physics_process(delta: float) -> void:
 	if move_dir.length() > 0.1:
 		_player.global_basis = _player.global_basis.slerp(Basis.looking_at(move_dir, Vector3.UP), delta * 8.0)
 
-	_camera.global_position = _camera.global_position.lerp(_player.global_position + Vector3(0, 6, 10), delta * 4.0)
+	var orbit_offset := Vector3(sin(_orbit_yaw) * 10.0, 6.0, cos(_orbit_yaw) * 10.0)
+	_camera.global_position = _camera.global_position.lerp(_player.global_position + orbit_offset, delta * 4.0)
 	_camera.look_at(_player.global_position + Vector3(0, 1, 0), Vector3.UP)

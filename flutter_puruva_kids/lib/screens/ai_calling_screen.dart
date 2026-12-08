@@ -7,6 +7,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import '../services/ai_call_service.dart';
 import '../services/godot_bridge_service.dart';
+import '../services/kids_sheet_coordinator.dart';
 import '../services/ringtone_service.dart';
 import '../widgets/dynamic_voice_waveform.dart';
 import '../widgets/call_summary_sheet.dart';
@@ -299,16 +300,9 @@ class _AiCallingScreenState extends State<AiCallingScreen> with SingleTickerProv
               final action = data['action']?.toString() ?? 'open';
               if (action == 'open') {
                 final sheetId = data['sheet_id']?.toString() ?? '';
-                if (_isInteractiveSheetOpen) {
-                  // If sheet is already open with the same sheet_id, forward as update to avoid stacking
-                  if (_activeInteractiveSheetId == sheetId && sheetId.isNotEmpty) {
-                    _interactiveSheetUpdateController.add(Map<String, dynamic>.from(data));
-                    return;
-                  }
-                  // If a previous sheet is open, pop it first so two sheets never overlap!
-                  if (mounted && Navigator.canPop(context)) {
-                    Navigator.pop(context);
-                  }
+                if (_isInteractiveSheetOpen && _activeInteractiveSheetId == sheetId && sheetId.isNotEmpty) {
+                  _interactiveSheetUpdateController.add(Map<String, dynamic>.from(data));
+                  return;
                 }
                 _isInteractiveSheetOpen = true;
                 _activeInteractiveSheetId = sheetId;
@@ -457,8 +451,9 @@ class _AiCallingScreenState extends State<AiCallingScreen> with SingleTickerProv
 
   void _showCategorySelector(BuildContext context) {
     HapticFeedback.mediumImpact();
-    showModalBottomSheet(
+    KidsSheetCoordinator.instance.show(
       context: context,
+      sheetId: 'category_selector',
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (ctx) {

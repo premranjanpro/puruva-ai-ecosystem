@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:rive/rive.dart' hide RadialGradient;
 import 'animated_lip_sync_character.dart';
 
 /// Buddy.ai-style 60 FPS Interactive Animated Character for Kids Calling.
@@ -32,41 +31,7 @@ class RiveAnimatedBuddy extends StatefulWidget {
   State<RiveAnimatedBuddy> createState() => _RiveAnimatedBuddyState();
 }
 
-class _RiveAnimatedBuddyState extends State<RiveAnimatedBuddy>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _floatController;
-  bool _hasRiveError = false;
-  StateMachineController? _stateMachineController;
-
-  @override
-  void initState() {
-    super.initState();
-    _floatController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 2200),
-    )..repeat(reverse: true);
-  }
-
-  @override
-  void dispose() {
-    _floatController.dispose();
-    _stateMachineController?.dispose();
-    super.dispose();
-  }
-
-  void _onRiveInit(Artboard artboard) {
-    try {
-      final controller = StateMachineController.fromArtboard(
-        artboard,
-        artboard.stateMachines.isNotEmpty ? artboard.stateMachines.first.name : 'State Machine 1',
-      );
-      if (controller != null) {
-        artboard.addController(controller);
-        _stateMachineController = controller;
-      }
-    } catch (_) {}
-  }
-
+class _RiveAnimatedBuddyState extends State<RiveAnimatedBuddy> {
   @override
   Widget build(BuildContext context) {
     // Deliver the high-fidelity AI Character with blinking eyes, glowing headphones, and lip sync!
