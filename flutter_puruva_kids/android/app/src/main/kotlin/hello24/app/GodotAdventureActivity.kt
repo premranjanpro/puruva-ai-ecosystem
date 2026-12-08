@@ -28,6 +28,11 @@ class GodotAdventureActivity : GodotActivity() {
         super.onCreate(savedInstanceState)
     }
 
+    override fun getCommandLine(): List<String> {
+        // Tell Godot 4.3 Android runtime to boot from bundled main.pck in assets
+        return listOf("--main-pack", "assets://main.pck")
+    }
+
     override fun onGodotSetupCompleted() {
         super.onGodotSetupCompleted()
         Log.d(TAG, "Godot setup completed ✓ — launching adventure: $adventureId")

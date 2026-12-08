@@ -14,12 +14,12 @@ class _AllGamesScreenState extends State<AllGamesScreen> {
   @override
   Widget build(BuildContext context) {
     final allGames = GameRegistry.allGames;
-    final categories = ['All', 'Couple Romance 💖', 'Brain Blitz', 'Reflex Arcade'];
+    final dynamicCats = allGames.map((g) => g.category).toSet().toList();
+    final categories = ['All', ...dynamicCats];
 
     final filteredGames = allGames.where((g) {
       if (_selectedCategory == 'All') return true;
-      if (_selectedCategory.contains('Couple')) return g.category.contains('Couple') || g.category.contains('Flirty');
-      return g.category.toLowerCase().contains(_selectedCategory.toLowerCase());
+      return g.category.toLowerCase() == _selectedCategory.toLowerCase();
     }).toList();
 
     return Scaffold(
@@ -32,12 +32,15 @@ class _AllGamesScreenState extends State<AllGamesScreen> {
           icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white70),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Row(
+        title: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.sports_esports_rounded, color: Colors.cyanAccent, size: 22),
-            SizedBox(width: 8),
-            Text('Game Arcade (8 Games)', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 18)),
+            const Icon(Icons.sports_esports_rounded, color: Colors.cyanAccent, size: 22),
+            const SizedBox(width: 8),
+            Text(
+              'Kids Game Arcade (${allGames.length} Games)',
+              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 18),
+            ),
           ],
         ),
       ),

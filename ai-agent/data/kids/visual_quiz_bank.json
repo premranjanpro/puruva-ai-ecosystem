@@ -1,0 +1,82 @@
+{
+  "elephant": {
+    "image_url": "https://images.unsplash.com/photo-1557050543-4d5f4e07ef46?w=600",
+    "question": "Ye kiska photo hai? Badi si soond aur bade bade kaan!",
+    "options": ["Haathi (Elephant)", "Ghoda (Horse)", "Sher (Lion)"],
+    "correct": "Haathi (Elephant)",
+    "clue": "Iski lambi si soond hoti hai aur ye zameen ka sabse bada janwar hai!",
+    "fact": "Haathi apni soond se 8 se 9 liter paani ek baar me pee sakta hai!"
+  },
+  "lion": {
+    "image_url": "https://images.unsplash.com/photo-1546182990-dffeafbe841d?w=600",
+    "question": "Ye kiska photo hai? Jungle ka raja jo tez dahaad maarta hai!",
+    "options": ["Sher (Lion)", "Billi (Cat)", "Kutta (Dog)"],
+    "correct": "Sher (Lion)",
+    "clue": "Ye jungle ka raja hai aur iski gardan par lambe baal hote hain!",
+    "fact": "Sher ki dahaad 8 kilometer door tak sunai deti hai!"
+  },
+  "tiger": {
+    "image_url": "https://images.unsplash.com/photo-1561731216-c3a4d99437d5?w=600",
+    "question": "Ye kaun sa janwar hai? Peeli aur kaali dhaariyon wala hamara rashtriya pashu!",
+    "options": ["Baagh (Tiger)", "Cheetah", "Billi (Cat)"],
+    "correct": "Baagh (Tiger)",
+    "clue": "Iske shareer par kaali stripes hoti hain aur ye hamara National Animal hai!",
+    "fact": "Baagh ko paani me tairna bohot pasand hota hai!"
+  },
+  "dog": {
+    "image_url": "https://images.unsplash.com/photo-1543466835-00a7907e9de1?w=600",
+    "question": "Ye kaun sa wafadaar janwar hai? Wuff-wuff karta hai aur pooch hilata hai!",
+    "options": ["Kutta (Dog)", "Billi (Cat)", "Khargosh (Rabbit)"],
+    "correct": "Kutta (Dog)",
+    "clue": "Ye hamare ghar ki rakhwali karta hai aur wuff-wuff bhaunkta hai!",
+    "fact": "Dogs ki soonghne ki shakti insano se 40 guna zyada hoti hai!"
+  },
+  "cat": {
+    "image_url": "https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?w=600",
+    "question": "Ye kaun sa pyara janwar hai? Meow-meow karti hai aur doodh peeti hai!",
+    "options": ["Billi (Cat)", "Kutta (Dog)", "Chuha (Mouse)"],
+    "correct": "Billi (Cat)",
+    "clue": "Ye chuhe pakadti hai aur meow-meow karti hai!",
+    "fact": "Billiyan andhere me bhi bilkul saaf dekh sakti hain!"
+  },
+  "cow": {
+    "image_url": "https://images.unsplash.com/photo-1546445317-29f4545e9d53?w=600",
+    "question": "Ye kaun sa janwar hai? Humein meetha doodh deti hai aur Moo-moo karti hai!",
+    "options": ["Gaaye (Cow)", "Bakri (Goat)", "Bhains (Buffalo)"],
+    "correct": "Gaaye (Cow)",
+    "clue": "Gaaye humein swasth doodh deti hai aur ghaas khati hai!",
+    "fact": "Gaaye din bhar me lagbhag 40 kilogram ghaas aur chaara kha sakti hai!"
+  },
+  "monkey": {
+    "image_url": "https://images.unsplash.com/photo-1540573133985-87b6da6d54a9?w=600",
+    "question": "Ye kaun sa natkhat janwar hai? Pedon par koodta hai aur kela khata hai!",
+    "options": ["Bandar (Monkey)", "Bhalu (Bear)", "Khargosh (Rabbit)"],
+    "correct": "Bandar (Monkey)",
+    "clue": "Ye ek ped se doosre ped par chhalang lagata hai aur kela khata hai!",
+    "fact": "Bandar insano ki tarah kela chheel kar hi khate hain!"
+  },
+  "rabbit": {
+    "image_url": "https://images.unsplash.com/photo-1585110396000-c9ffd4e4b308?w=600",
+    "question": "Ye kaun sa pyara janwar hai? Lambe kaan aur laal gajar khata hai!",
+    "options": ["Khargosh (Rabbit)", "Billi (Cat)", "Chuha (Rat)"],
+    "correct": "Khargosh (Rabbit)",
+    "clue": "Iske lambe kaan hote hain aur ye gajar bohot shauk se khata hai!",
+    "fact": "Khargosh ek baar me 3 feet oonchi chhalang laga sakta hai!"
+  },
+  "apple": {
+    "image_url": "https://images.unsplash.com/photo-1560806887-1e4cd0b6cbd6?w=600",
+    "question": "Ye kaun sa laal meetha phal hai? A for ...!",
+    "options": ["Seb (Apple)", "Aam (Mango)", "Kela (Banana)"],
+    "correct": "Seb (Apple)",
+    "clue": "An apple a day keeps the doctor away!",
+    "fact": "Seb paani me tairta hai kyunki isme 25% hawa hoti hai!"
+  },
+  "mango": {
+    "image_url": "https://images.unsplash.com/photo-1553279768-865429fa0078?w=600",
+    "question": "Ye kaun sa phal hai jise Phalon ka Raja kehte hain?",
+    "options": ["Aam (Mango)", "Seb (Apple)", "Santra (Orange)"],
+    "correct": "Aam (Mango)",
+    "clue": "Ye peele rang ka hota hai aur garmiyon me aata hai!",
+    "fact": "Aam Bharat ka rashtriya phal (National Fruit) hai!"
+  }
+}

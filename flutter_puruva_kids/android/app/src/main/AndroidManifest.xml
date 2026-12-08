@@ -43,15 +43,16 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
-            <!-- Godot 4.3: register GodotBridgePlugin so AIBridge.gd can call sendEventToFlutter() -->
-            <meta-data
-                android:name="org.godotengine.plugin.v2.GodotBridgePlugin"
-                android:value="hello24.app.GodotBridgePlugin"/>
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+
+        <!-- Godot 4.3: register GodotBridgePlugin at application scope so GodotAdventureActivity discovers it -->
+        <meta-data
+            android:name="org.godotengine.plugin.v2.GodotBridgePlugin"
+            android:value="hello24.app.GodotBridgePlugin"/>
 
         <!-- Godot 4.3 Adventure Activity — full-screen Godot runtime.
              Implements GodotHost so GodotFragment can properly start the engine.

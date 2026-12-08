@@ -2178,7 +2178,9 @@ class KidsGamesToolsMixin:
         self.record_tool_invocation("start_visual_image_quiz", {"topic": topic, "question": question})
         self._ensure_game_state()
 
-        library = {
+        # Load verified 1-to-1 matched visual quiz bank from JSON (falls back to built-in)
+        loaded_bank = _load_kids_dict("visual_quiz_bank.json")
+        library = loaded_bank if isinstance(loaded_bank, dict) and len(loaded_bank) >= 5 else {
             "elephant": {
                 "image_url": "https://images.unsplash.com/photo-1557050543-4d5f4e07ef46?w=600",
                 "question": "Ye kiska photo hai? Badi si soond aur bade bade kaan!",
@@ -2331,7 +2333,11 @@ class KidsGamesToolsMixin:
             if clean_topic not in library:
                 clean_topic = random.choice(list(library.keys()))
 
-        raw_opts = list(options if options else data["options"])
+        data = library[clean_topic]
+
+        # ALWAYS use the exact matched question, options, correct answer & image from the selected topic
+        # so the displayed image NEVER mismatches what Puruva AI speaks!
+        raw_opts = list(data["options"])
         random.shuffle(raw_opts)
         final_options = raw_opts
 
@@ -2349,9 +2355,9 @@ class KidsGamesToolsMixin:
         q_count = st["question_count"]
         target = st.get("target_streak", 5)
 
-        base_q = question if question and question != "Ye kiska photo hai?" else data["question"]
+        base_q = data["question"]
         final_question = f"Sawaal {q_count} of {target}: {base_q}"
-        final_correct = correct_answer if correct_answer not in ["Haathi (Elephant)", ""] else data["correct"]
+        final_correct = data["correct"]
         final_img = data["image_url"]
         clue = data.get("clue", "Isko dhyan se dekho!")
         fact = data.get("fact", "Ye bohot hi anokha aur pyara hai!")
