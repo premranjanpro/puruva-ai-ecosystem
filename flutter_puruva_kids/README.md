@@ -28,7 +28,7 @@ Children never switch between confusing AI bots. They always talk to **Puruva** 
 | **Safe Kids Social** | `lib/screens/kids_social_lobby_screen.dart` + `kids_buddy_call_screen.dart` | Age-band matched random/friend Audio+Video calls & online games |
 | **Godot Bridge** | `lib/services/godot_bridge_service.dart` | `MethodChannel('puruva/godot_bridge')` & `EventChannel('puruva/godot_events')` |
 | **Android Native** | `android/app/src/main/kotlin/hello24/app/` | `GodotAdventureActivity.kt`, `GodotBridgePlugin.kt`, `GodotHostPlugin.kt` + `libs/godot-lib.aar` |
-| **Educational Games** | `lib/games/game_registry.dart` | Kid-safe brain & quiz games (`MemoryMatchGame`, `TriviaRushGame`) |
+| **Educational Games** | `lib/games/game_registry.dart` | 6 age-graded kid-safe games (`MemoryMatch`, `TriviaRush`, `SpeakShine` Hindi/English, `MathBalloon`, `AnimalSound`, `WordBuilder`) with real-time `LiveKitGameSyncService` |
 | **Skill Bridge** | `lib/services/agent_skill_bridge.dart` | Dispatches structured UI & learning events from Python AI Agent |
 
 ---

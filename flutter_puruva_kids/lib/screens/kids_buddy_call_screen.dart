@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:livekit_client/livekit_client.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../games/game_registry.dart';
 import '../services/kids_social_service.dart';
+import '../services/livekit_game_sync_service.dart';
 
 /// Safe Kids Audio/Video Buddy Call + Online Game Room powered by LiveKit.
 class KidsBuddyCallScreen extends StatefulWidget {
@@ -17,12 +19,15 @@ class KidsBuddyCallScreen extends StatefulWidget {
 class _KidsBuddyCallScreenState extends State<KidsBuddyCallScreen> {
   Room? _room;
   EventsListener<RoomEvent>? _listener;
+  StreamSubscription<Map<String, dynamic>>? _gameSyncSub;
   bool _isConnecting = true;
   bool _hasError = false;
   bool _isMuted = false;
   bool _isVideoOn = false;
   bool _isSpeakerOn = true;
   String _status = 'Connecting to buddy room...';
+  String? _invitedGameId;
+  String? _invitedGameTitle;
 
   @override
   void initState() {
@@ -49,10 +54,23 @@ class _KidsBuddyCallScreenState extends State<KidsBuddyCallScreen> {
       _listener!.on<TrackUnsubscribedEvent>((_) {
         if (mounted) setState(() {});
       });
+      _listener!.on<DataReceivedEvent>((event) {
+        LiveKitGameSyncService.instance.handleRawPacket(event.data);
+      });
 
       await room.connect(widget.session.liveKitUrl, widget.session.token).timeout(
         const Duration(seconds: 12),
       );
+      LiveKitGameSyncService.instance.attachRoom(room, buddyName: widget.session.peerName);
+      _gameSyncSub?.cancel();
+      _gameSyncSub = LiveKitGameSyncService.instance.incomingEvents.listen((evt) {
+        if (evt['type'] == 'game_invite' && mounted) {
+          setState(() {
+            _invitedGameId = evt['game_id']?.toString();
+            _invitedGameTitle = evt['title']?.toString() ?? 'Online Game';
+          });
+        }
+      });
       await Hardware.instance.setSpeakerphoneOn(_isSpeakerOn);
       await room.localParticipant?.setMicrophoneEnabled(true);
       if (_isVideoOn) {
@@ -99,9 +117,11 @@ class _KidsBuddyCallScreenState extends State<KidsBuddyCallScreen> {
     return null;
   }
 
-  void _launchSharedGame() {
-    final matches = GameRegistry.allGames.where((g) => g.id == widget.session.gameId).toList();
+  void _launchSharedGame([String? overrideGameId]) {
+    final targetId = overrideGameId ?? widget.session.gameId;
+    final matches = GameRegistry.allGames.where((g) => g.id == targetId).toList();
     final game = matches.isNotEmpty ? matches.first : GameRegistry.allGames.first;
+    LiveKitGameSyncService.instance.sendGameInvite(game.id, game.title);
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => game.buildGameScreen(context)),
@@ -110,6 +130,8 @@ class _KidsBuddyCallScreenState extends State<KidsBuddyCallScreen> {
 
   @override
   void dispose() {
+    _gameSyncSub?.cancel();
+    LiveKitGameSyncService.instance.detach();
     _listener?.dispose();
     _room?.disconnect();
     super.dispose();
@@ -159,6 +181,32 @@ class _KidsBuddyCallScreenState extends State<KidsBuddyCallScreen> {
                     },
                     icon: const Icon(Icons.refresh_rounded),
                     label: const Text('Retry Connection'),
+                  ),
+                ValueListenableBuilder<int>(
+                  valueListenable: LiveKitGameSyncService.instance.remoteScore,
+                  builder: (_, score, __) {
+                    if (score <= 0) return const SizedBox.shrink();
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        '${widget.session.peerName} Score: $score ⭐',
+                        style: const TextStyle(color: Colors.amberAccent, fontSize: 13, fontWeight: FontWeight.bold),
+                      ),
+                    );
+                  },
+                ),
+                if (_invitedGameId != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: ElevatedButton.icon(
+                      onPressed: () {
+                        final id = _invitedGameId!;
+                        setState(() => _invitedGameId = null);
+                        _launchSharedGame(id);
+                      },
+                      icon: const Icon(Icons.sports_esports_rounded, size: 16),
+                      label: Text('Join $_invitedGameTitle'),
+                    ),
                   ),
               ],
             ),

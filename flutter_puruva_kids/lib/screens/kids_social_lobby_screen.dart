@@ -162,18 +162,21 @@ class _KidsSocialLobbyScreenState extends State<KidsSocialLobbyScreen>
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
-                children: [
-                  ChoiceChip(
-                    label: const Text('Memory Match'),
-                    selected: _gameId == 'memory_match',
-                    onSelected: (_) => setState(() => _gameId = 'memory_match'),
-                  ),
-                  ChoiceChip(
-                    label: const Text('Trivia Rush'),
-                    selected: _gameId == 'trivia_rush',
-                    onSelected: (_) => setState(() => _gameId = 'trivia_rush'),
-                  ),
-                ],
+                runSpacing: 8,
+                children: const [
+                  ('memory_match', 'Memory Match'),
+                  ('trivia_rush', 'Trivia Rush'),
+                  ('speak_shine', 'Speak & Shine'),
+                  ('math_balloon', 'Math Balloon'),
+                  ('animal_sound', 'Animal Sound'),
+                  ('word_builder', 'Word Builder'),
+                ].map((pair) {
+                  return ChoiceChip(
+                    label: Text(pair.$2),
+                    selected: _gameId == pair.$1,
+                    onSelected: (_) => setState(() => _gameId = pair.$1),
+                  );
+                }).toList(),
               ),
               const SizedBox(height: 24),
               ElevatedButton.icon(

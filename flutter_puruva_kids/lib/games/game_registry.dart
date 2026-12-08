@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'memory_match/memory_match_game.dart';
 import 'trivia_rush/trivia_rush_game.dart';
+import 'speak_shine/speak_shine_game.dart';
+import 'math_balloon/math_balloon_game.dart';
+import 'animal_sound/animal_sound_game.dart';
+import 'word_builder/word_builder_game.dart';
 
 abstract class BaseGame {
   String get id;
@@ -16,6 +20,10 @@ class GameRegistry {
   static final List<BaseGame> _registeredGames = [
     MemoryMatchGame(),
     TriviaRushGame(),
+    SpeakShineGame(),
+    MathBalloonGame(),
+    AnimalSoundGame(),
+    WordBuilderGame(),
   ];
 
   /// Register a new game dynamically at runtime
