@@ -1,0 +1,88 @@
+{
+  "schema_version": "1.0",
+  "adventure_id": "hill_station",
+  "title": "3D Hill Station",
+  "title_hi": "पहाड़ी सैर",
+  "age_group": "5-8",
+  "languages": [
+    "hindi",
+    "hinglish",
+    "english"
+  ],
+  "difficulty": "adaptive",
+  "world": {
+    "environment": "mountain_hills",
+    "weather": "sunny",
+    "time": "morning",
+    "scene": "res://scenes/HillStationAdventure.tscn",
+    "ambient_sound": "gentle_nature"
+  },
+  "characters": [
+    {
+      "id": "puruva",
+      "role": "guide",
+      "animations": [
+        "puruva_idle",
+        "puruva_walk",
+        "puruva_talk",
+        "puruva_celebrate"
+      ]
+    }
+  ],
+  "audio": {
+    "background_music": "jungle_exploration",
+    "victory": "victory"
+  },
+  "story": {
+    "chapters": [
+      {
+        "id": "chapter_01",
+        "title": "Ride Toy Train",
+        "opening_dialogue": "Chalo 3D Hill Station mein 'Ride Toy Train' complete karte hain!",
+        "objectives": [
+          "ride_toy_train"
+        ],
+        "puzzle_ids": [
+          "hill_station_chapter_01_puzzle"
+        ],
+        "music_cue": "jungle_exploration",
+        "hints": [
+          "Ride Toy Train ke paas jao aur tap karo!"
+        ],
+        "next_chapter": "chapter_02"
+      },
+      {
+        "id": "chapter_02",
+        "title": "Spot Clouds & Peaks",
+        "opening_dialogue": "Chalo 3D Hill Station mein 'Spot Clouds & Peaks' complete karte hain!",
+        "objectives": [
+          "spot_clouds_&_peaks"
+        ],
+        "puzzle_ids": [
+          "hill_station_chapter_02_puzzle"
+        ],
+        "music_cue": "jungle_exploration",
+        "hints": [
+          "Spot Clouds & Peaks ke paas jao aur tap karo!"
+        ],
+        "next_chapter": "chapter_03"
+      },
+      {
+        "id": "chapter_03",
+        "title": "Open Mountain Box",
+        "opening_dialogue": "Chalo 3D Hill Station mein 'Open Mountain Box' complete karte hain!",
+        "objectives": [
+          "open_mountain_box"
+        ],
+        "puzzle_ids": [
+          "hill_station_chapter_03_puzzle"
+        ],
+        "music_cue": "victory",
+        "hints": [
+          "Open Mountain Box ke paas jao aur tap karo!"
+        ],
+        "next_chapter": ""
+      }
+    ]
+  }
+}

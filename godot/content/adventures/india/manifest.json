@@ -1,0 +1,88 @@
+{
+  "schema_version": "1.0",
+  "adventure_id": "india",
+  "title": "India Adventure",
+  "title_hi": "भारत यात्रा",
+  "age_group": "5-8",
+  "languages": [
+    "hindi",
+    "hinglish",
+    "english"
+  ],
+  "difficulty": "adaptive",
+  "world": {
+    "environment": "india_landmarks",
+    "weather": "sunny",
+    "time": "morning",
+    "scene": "res://scenes/IndiaAdventure.tscn",
+    "ambient_sound": "gentle_nature"
+  },
+  "characters": [
+    {
+      "id": "puruva",
+      "role": "guide",
+      "animations": [
+        "puruva_idle",
+        "puruva_walk",
+        "puruva_talk",
+        "puruva_celebrate"
+      ]
+    }
+  ],
+  "audio": {
+    "background_music": "jungle_exploration",
+    "victory": "victory"
+  },
+  "story": {
+    "chapters": [
+      {
+        "id": "chapter_01",
+        "title": "Visit India Gate",
+        "opening_dialogue": "Chalo India Adventure mein 'Visit India Gate' complete karte hain!",
+        "objectives": [
+          "visit_india_gate"
+        ],
+        "puzzle_ids": [
+          "india_chapter_01_puzzle"
+        ],
+        "music_cue": "jungle_exploration",
+        "hints": [
+          "Visit India Gate ke paas jao aur tap karo!"
+        ],
+        "next_chapter": "chapter_02"
+      },
+      {
+        "id": "chapter_02",
+        "title": "Explore Red Fort",
+        "opening_dialogue": "Chalo India Adventure mein 'Explore Red Fort' complete karte hain!",
+        "objectives": [
+          "explore_red_fort"
+        ],
+        "puzzle_ids": [
+          "india_chapter_02_puzzle"
+        ],
+        "music_cue": "jungle_exploration",
+        "hints": [
+          "Explore Red Fort ke paas jao aur tap karo!"
+        ],
+        "next_chapter": "chapter_03"
+      },
+      {
+        "id": "chapter_03",
+        "title": "Marvel at Taj Mahal",
+        "opening_dialogue": "Chalo India Adventure mein 'Marvel at Taj Mahal' complete karte hain!",
+        "objectives": [
+          "marvel_at_taj_mahal"
+        ],
+        "puzzle_ids": [
+          "india_chapter_03_puzzle"
+        ],
+        "music_cue": "victory",
+        "hints": [
+          "Marvel at Taj Mahal ke paas jao aur tap karo!"
+        ],
+        "next_chapter": ""
+      }
+    ]
+  }
+}

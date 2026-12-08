@@ -1,0 +1,88 @@
+{
+  "schema_version": "1.0",
+  "adventure_id": "city",
+  "title": "3D Smart City",
+  "title_hi": "3D शहर",
+  "age_group": "5-8",
+  "languages": [
+    "hindi",
+    "hinglish",
+    "english"
+  ],
+  "difficulty": "adaptive",
+  "world": {
+    "environment": "smart_city",
+    "weather": "sunny",
+    "time": "morning",
+    "scene": "res://scenes/CityAdventure.tscn",
+    "ambient_sound": "gentle_nature"
+  },
+  "characters": [
+    {
+      "id": "puruva",
+      "role": "guide",
+      "animations": [
+        "puruva_idle",
+        "puruva_walk",
+        "puruva_talk",
+        "puruva_celebrate"
+      ]
+    }
+  ],
+  "audio": {
+    "background_music": "jungle_exploration",
+    "victory": "victory"
+  },
+  "story": {
+    "chapters": [
+      {
+        "id": "chapter_01",
+        "title": "Learn Traffic Signal",
+        "opening_dialogue": "Chalo 3D Smart City mein 'Learn Traffic Signal' complete karte hain!",
+        "objectives": [
+          "learn_traffic_signal"
+        ],
+        "puzzle_ids": [
+          "city_chapter_01_puzzle"
+        ],
+        "music_cue": "jungle_exploration",
+        "hints": [
+          "Learn Traffic Signal ke paas jao aur tap karo!"
+        ],
+        "next_chapter": "chapter_02"
+      },
+      {
+        "id": "chapter_02",
+        "title": "Meet City Helpers",
+        "opening_dialogue": "Chalo 3D Smart City mein 'Meet City Helpers' complete karte hain!",
+        "objectives": [
+          "meet_city_helpers"
+        ],
+        "puzzle_ids": [
+          "city_chapter_02_puzzle"
+        ],
+        "music_cue": "jungle_exploration",
+        "hints": [
+          "Meet City Helpers ke paas jao aur tap karo!"
+        ],
+        "next_chapter": "chapter_03"
+      },
+      {
+        "id": "chapter_03",
+        "title": "Solve City Puzzle",
+        "opening_dialogue": "Chalo 3D Smart City mein 'Solve City Puzzle' complete karte hain!",
+        "objectives": [
+          "solve_city_puzzle"
+        ],
+        "puzzle_ids": [
+          "city_chapter_03_puzzle"
+        ],
+        "music_cue": "victory",
+        "hints": [
+          "Solve City Puzzle ke paas jao aur tap karo!"
+        ],
+        "next_chapter": ""
+      }
+    ]
+  }
+}

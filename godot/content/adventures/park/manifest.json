@@ -1,0 +1,88 @@
+{
+  "schema_version": "1.0",
+  "adventure_id": "park",
+  "title": "3D Nature Park",
+  "title_hi": "3D पार्क",
+  "age_group": "5-8",
+  "languages": [
+    "hindi",
+    "hinglish",
+    "english"
+  ],
+  "difficulty": "adaptive",
+  "world": {
+    "environment": "city_park",
+    "weather": "sunny",
+    "time": "morning",
+    "scene": "res://scenes/ParkAdventure.tscn",
+    "ambient_sound": "gentle_nature"
+  },
+  "characters": [
+    {
+      "id": "puruva",
+      "role": "guide",
+      "animations": [
+        "puruva_idle",
+        "puruva_walk",
+        "puruva_talk",
+        "puruva_celebrate"
+      ]
+    }
+  ],
+  "audio": {
+    "background_music": "jungle_exploration",
+    "victory": "victory"
+  },
+  "story": {
+    "chapters": [
+      {
+        "id": "chapter_01",
+        "title": "Feed Ducks at Pond",
+        "opening_dialogue": "Chalo 3D Nature Park mein 'Feed Ducks at Pond' complete karte hain!",
+        "objectives": [
+          "feed_ducks_at_pond"
+        ],
+        "puzzle_ids": [
+          "park_chapter_01_puzzle"
+        ],
+        "music_cue": "jungle_exploration",
+        "hints": [
+          "Feed Ducks at Pond ke paas jao aur tap karo!"
+        ],
+        "next_chapter": "chapter_02"
+      },
+      {
+        "id": "chapter_02",
+        "title": "Count Green Trees",
+        "opening_dialogue": "Chalo 3D Nature Park mein 'Count Green Trees' complete karte hain!",
+        "objectives": [
+          "count_green_trees"
+        ],
+        "puzzle_ids": [
+          "park_chapter_02_puzzle"
+        ],
+        "music_cue": "jungle_exploration",
+        "hints": [
+          "Count Green Trees ke paas jao aur tap karo!"
+        ],
+        "next_chapter": "chapter_03"
+      },
+      {
+        "id": "chapter_03",
+        "title": "Open Park Mystery Box",
+        "opening_dialogue": "Chalo 3D Nature Park mein 'Open Park Mystery Box' complete karte hain!",
+        "objectives": [
+          "open_park_mystery_box"
+        ],
+        "puzzle_ids": [
+          "park_chapter_03_puzzle"
+        ],
+        "music_cue": "victory",
+        "hints": [
+          "Open Park Mystery Box ke paas jao aur tap karo!"
+        ],
+        "next_chapter": ""
+      }
+    ]
+  }
+}

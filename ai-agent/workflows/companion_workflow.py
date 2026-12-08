@@ -21,6 +21,7 @@ from orchestrator.kids_memory_service import KidsMemoryService
 from personas.registry import get_persona
 from pipeline.stt import KidsPhoneticNormalizer
 from rag.retriever import RagRetriever
+from workflows.adventure_director import AdventureDirector
 
 logger = logging.getLogger("workflows.companion")
 
@@ -251,6 +252,12 @@ async def generate_reply(state: CompanionState) -> CompanionState:
     ]
     if memory_summary:
         system_parts.append(f"USER LONG-TERM MEMORY:\n{memory_summary}")
+    if state.get("app_type") == "puruva_kids":
+        active_world = state.get("world_slot") or (mcp_action.get("world") if isinstance(mcp_action, dict) else None)
+        if active_world:
+            story_ctx = AdventureDirector.build_story_context(str(active_world))
+            if story_ctx:
+                system_parts.append(f"ADVENTURE BRAIN CONTEXT:\n{story_ctx}")
     if rag_context:
         system_parts.append(f"RELEVANT KNOWLEDGE (RAG):\n{rag_context}")
     if mcp_action:

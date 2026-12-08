@@ -1,0 +1,88 @@
+{
+  "schema_version": "1.0",
+  "adventure_id": "school",
+  "title": "Puruva 3D School",
+  "title_hi": "पुरुवा स्कूल",
+  "age_group": "5-8",
+  "languages": [
+    "hindi",
+    "hinglish",
+    "english"
+  ],
+  "difficulty": "adaptive",
+  "world": {
+    "environment": "kids_school",
+    "weather": "sunny",
+    "time": "morning",
+    "scene": "res://scenes/SchoolAdventure.tscn",
+    "ambient_sound": "gentle_nature"
+  },
+  "characters": [
+    {
+      "id": "puruva",
+      "role": "guide",
+      "animations": [
+        "puruva_idle",
+        "puruva_walk",
+        "puruva_talk",
+        "puruva_celebrate"
+      ]
+    }
+  ],
+  "audio": {
+    "background_music": "jungle_exploration",
+    "victory": "victory"
+  },
+  "story": {
+    "chapters": [
+      {
+        "id": "chapter_01",
+        "title": "Alphabet Board",
+        "opening_dialogue": "Chalo Puruva 3D School mein 'Alphabet Board' complete karte hain!",
+        "objectives": [
+          "alphabet_board"
+        ],
+        "puzzle_ids": [
+          "school_chapter_01_puzzle"
+        ],
+        "music_cue": "jungle_exploration",
+        "hints": [
+          "Alphabet Board ke paas jao aur tap karo!"
+        ],
+        "next_chapter": "chapter_02"
+      },
+      {
+        "id": "chapter_02",
+        "title": "Hindi Varnamala",
+        "opening_dialogue": "Chalo Puruva 3D School mein 'Hindi Varnamala' complete karte hain!",
+        "objectives": [
+          "hindi_varnamala"
+        ],
+        "puzzle_ids": [
+          "school_chapter_02_puzzle"
+        ],
+        "music_cue": "jungle_exploration",
+        "hints": [
+          "Hindi Varnamala ke paas jao aur tap karo!"
+        ],
+        "next_chapter": "chapter_03"
+      },
+      {
+        "id": "chapter_03",
+        "title": "Maths Table Quiz",
+        "opening_dialogue": "Chalo Puruva 3D School mein 'Maths Table Quiz' complete karte hain!",
+        "objectives": [
+          "maths_table_quiz"
+        ],
+        "puzzle_ids": [
+          "school_chapter_03_puzzle"
+        ],
+        "music_cue": "victory",
+        "hints": [
+          "Maths Table Quiz ke paas jao aur tap karo!"
+        ],
+        "next_chapter": ""
+      }
+    ]
+  }
+}

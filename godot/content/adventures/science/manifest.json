@@ -1,0 +1,88 @@
+{
+  "schema_version": "1.0",
+  "adventure_id": "science",
+  "title": "Science World",
+  "title_hi": "विज्ञान जगत",
+  "age_group": "5-8",
+  "languages": [
+    "hindi",
+    "hinglish",
+    "english"
+  ],
+  "difficulty": "adaptive",
+  "world": {
+    "environment": "science_lab",
+    "weather": "sunny",
+    "time": "morning",
+    "scene": "res://scenes/ScienceWorld.tscn",
+    "ambient_sound": "gentle_nature"
+  },
+  "characters": [
+    {
+      "id": "puruva",
+      "role": "guide",
+      "animations": [
+        "puruva_idle",
+        "puruva_walk",
+        "puruva_talk",
+        "puruva_celebrate"
+      ]
+    }
+  ],
+  "audio": {
+    "background_music": "jungle_exploration",
+    "victory": "victory"
+  },
+  "story": {
+    "chapters": [
+      {
+        "id": "chapter_01",
+        "title": "Inspect Microscope",
+        "opening_dialogue": "Chalo Science World mein 'Inspect Microscope' complete karte hain!",
+        "objectives": [
+          "inspect_microscope"
+        ],
+        "puzzle_ids": [
+          "science_chapter_01_puzzle"
+        ],
+        "music_cue": "jungle_exploration",
+        "hints": [
+          "Inspect Microscope ke paas jao aur tap karo!"
+        ],
+        "next_chapter": "chapter_02"
+      },
+      {
+        "id": "chapter_02",
+        "title": "Mix Safe Colors",
+        "opening_dialogue": "Chalo Science World mein 'Mix Safe Colors' complete karte hain!",
+        "objectives": [
+          "mix_safe_colors"
+        ],
+        "puzzle_ids": [
+          "science_chapter_02_puzzle"
+        ],
+        "music_cue": "jungle_exploration",
+        "hints": [
+          "Mix Safe Colors ke paas jao aur tap karo!"
+        ],
+        "next_chapter": "chapter_03"
+      },
+      {
+        "id": "chapter_03",
+        "title": "Robot Buddy Quiz",
+        "opening_dialogue": "Chalo Science World mein 'Robot Buddy Quiz' complete karte hain!",
+        "objectives": [
+          "robot_buddy_quiz"
+        ],
+        "puzzle_ids": [
+          "science_chapter_03_puzzle"
+        ],
+        "music_cue": "victory",
+        "hints": [
+          "Robot Buddy Quiz ke paas jao aur tap karo!"
+        ],
+        "next_chapter": ""
+      }
+    ]
+  }
+}

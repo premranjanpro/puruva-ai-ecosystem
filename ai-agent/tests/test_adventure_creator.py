@@ -48,3 +48,24 @@ def test_adventure_creator_api_endpoints():
         assert body["success"] is True
         assert body["manifest"]["adventure_id"] == "dino_island"
         assert "res://scenes/JungleMystery.tscn" in body["asset_audit"]["present"]
+
+
+def test_all_eleven_world_manifests_and_adventure_director():
+    from workflows.adventure_director import AdventureDirector
+
+    worlds = [
+        "jungle_mystery", "zoo", "school", "space", "science",
+        "museum", "water_park", "india", "park", "city", "hill_station",
+    ]
+    for wid in worlds:
+        m = load_adventure_manifest(wid)
+        assert m is not None, f"Missing manifest for {wid}"
+        assert len(m.story["chapters"]) >= 3
+        audit = audit_manifest_assets(m)
+        assert len(audit["missing"]) == 0, f"Missing assets for {wid}: {audit['missing']}"
+
+    ctx = AdventureDirector.build_story_context("jungle_mystery", "chapter_02_missing_elephant")
+    assert "Missing Baby Elephant" in ctx
+    reaction = AdventureDirector.react_to_godot_event({"event": "child_stuck", "world": "jungle_mystery"}, correlation_id="cid-1")
+    assert reaction["mcp_action"]["type"] == "show_hint"
+    assert reaction["mcp_action"]["correlation_id"] == "cid-1"

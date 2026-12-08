@@ -190,11 +190,17 @@ func _collect_clue(idx: int, message: String) -> void:
 		return
 	clue_nodes[idx].visible = false
 	clues_found += 1
+	AudioManager.play_sfx("res://assets/audio/sfx_animal.wav")
+	AIBridge.send_object_interacted("clue_%d" % (idx + 1), "jungle")
 	_show_dialogue("Puruva", message, 3.5)
 	_update_progress()
 	_clue_label.text = "Sookhe: %d / %d 🔍" % [clues_found, CLUES_NEEDED]
+	if clues_found == 1:
+		ChapterManager.complete_objective("meet_momo_monkey")
 	if clues_found >= CLUES_NEEDED:
 		phase = GamePhase.BRIDGE
+		ChapterManager.complete_objective("find_footprints")
+		AudioManager.play_profile("mystery_suspense")
 		_show_dialogue("Puruva", "Teen sookhe mil gaye! Ab pul ke paas jaao aur sandook dhundo! 🌉", 4.0)
 
 func _show_chest_puzzle() -> void:
@@ -206,12 +212,19 @@ func _on_chest_btn_pressed(idx: int) -> void:
 	# Correct answer is idx == 1 (elephant totem)
 	if idx == 1:
 		chest_opened = true
+		phase = GamePhase.BRIDGE
 		_chest_puzzle.visible = false
 		_golden_path.visible = true
+		AudioManager.play_sfx("res://assets/audio/sfx_star.wav")
+		AIBridge.send_puzzle_completed("mystery_chest_01", 10)
+		ChapterManager.complete_objective("cross_wooden_bridge")
+		ChapterManager.complete_objective("talk_to_parrot")
+		ChapterManager.complete_objective("open_mystery_chest")
 		_show_dialogue("Puruva", "Shabash! Sandook khul gayi! Sone ke raaste ke saath cave dhundo! ✨", 4.0)
 		_update_progress()
 	else:
-		_show_dialogue("Puruva", "Galat! Phir se try karo 🙏", 2.0)
+		AIBridge.send_puzzle_failed("mystery_chest_01", 1)
+		_show_dialogue("Puruva", "Galat! Hint: Sabse bade aur pyare janwar ko chuno! 🙏", 2.5)
 
 func _enter_cave() -> void:
 	phase = GamePhase.CRYSTAL_PUZZLE
@@ -252,8 +265,12 @@ func _trigger_victory() -> void:
 	phase = GamePhase.VICTORY
 	_particles_victory.emitting = true
 	_elephant.visible = true
+	AudioManager.play_profile("victory")
+	ChapterManager.complete_objective("activate_three_crystals")
+	ChapterManager.complete_objective("rescue_baby_elephant")
+	ChapterManager.complete_objective("celebrate_rescue")
 	SaveManager.save_adventure_progress("jungle_mystery_01")
-	AIBridge.send_adventure_completed("jungle_mystery_01", 3)
+	AIBridge.send_adventure_completed("jungle_mystery_01", 30)
 	_show_dialogue("Puruva", "Tum ne kar diya! Haathi ka bachcha mil gaya! Tum asli Jungle Explorer ho! 🎉🐘", 5.0)
 	await get_tree().create_timer(3.0).timeout
 	_victory_panel.visible = true

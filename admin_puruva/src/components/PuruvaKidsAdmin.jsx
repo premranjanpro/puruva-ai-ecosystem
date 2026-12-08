@@ -14,6 +14,39 @@ export default function PuruvaKidsAdmin() {
   const [messages, setMessages] = useState([]);
   const [messagesLoading, setMessagesLoading] = useState(false);
 
+  // AI Adventure Creator Studio
+  const [advIdInput, setAdvIdInput] = useState('dino_island');
+  const [advTitleInput, setAdvTitleInput] = useState('Dinosaur Island');
+  const [advAgeBand, setAdvAgeBand] = useState('6-8');
+  const [advEnv, setAdvEnv] = useState('tropical_jungle');
+  const [createdManifest, setCreatedManifest] = useState(null);
+  const [creatingAdv, setCreatingAdv] = useState(false);
+
+  const generateAdventureManifest = async (e) => {
+    e.preventDefault();
+    setCreatingAdv(true);
+    try {
+      const res = await fetch('http://localhost:8090/adventure/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          adventure_id: advIdInput.trim() || 'custom_adventure',
+          title: advTitleInput.trim() || 'Custom Adventure',
+          age_group: advAgeBand,
+          environment: advEnv,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setCreatedManifest(data);
+      }
+    } catch {
+      // ignore if AI Brain is offline
+    } finally {
+      setCreatingAdv(false);
+    }
+  };
+
   const loadSessions = async () => {
     setSessionsLoading(true);
     try {
@@ -234,6 +267,39 @@ export default function PuruvaKidsAdmin() {
             <div><span style={{ color: '#94a3b8', fontSize: '12px' }}>Age Group:</span> <strong>{progress.age_group ?? '5-8'}</strong></div>
             <div><span style={{ color: '#94a3b8', fontSize: '12px' }}>Favorite World:</span> <strong>{progress.favorite_world ?? 'zoo'}</strong></div>
             <div><span style={{ color: '#94a3b8', fontSize: '12px' }}>Next Recommendation:</span> <strong>{progress.next_recommendation || 'zoo_lion_safari'}</strong></div>
+          </div>
+        )}
+      </div>
+
+      {/* AI Adventure Creator Studio */}
+      <div style={{ background: '#111827', borderRadius: '12px', border: '1px solid #1f2937', padding: '20px', marginTop: '24px' }}>
+        <h3 style={{ margin: '0 0 12px', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '16px' }}>
+          <Sparkles size={18} color="#a78bfa" />
+          AI Adventure Creator Studio (Manifest & Asset Audit)
+        </h3>
+        <form onSubmit={generateAdventureManifest} style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginBottom: '12px' }}>
+          <input value={advIdInput} onChange={(e) => setAdvIdInput(e.target.value)} placeholder="adventure_id" style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #334155', background: '#0f172a', color: '#fff', fontSize: '13px' }} />
+          <input value={advTitleInput} onChange={(e) => setAdvTitleInput(e.target.value)} placeholder="Adventure Title" style={{ flex: 1, minWidth: '180px', padding: '8px 10px', borderRadius: '8px', border: '1px solid #334155', background: '#0f172a', color: '#fff', fontSize: '13px' }} />
+          <select value={advAgeBand} onChange={(e) => setAdvAgeBand(e.target.value)} style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #334155', background: '#0f172a', color: '#fff', fontSize: '13px' }}>
+            <option value="3-5">Age 3-5</option>
+            <option value="5-8">Age 5-8</option>
+            <option value="9-12">Age 9-12</option>
+          </select>
+          <select value={advEnv} onChange={(e) => setAdvEnv(e.target.value)} style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #334155', background: '#0f172a', color: '#fff', fontSize: '13px' }}>
+            <option value="tropical_jungle">Tropical Jungle</option>
+            <option value="safari_zoo">Safari Zoo</option>
+            <option value="outer_space">Outer Space</option>
+            <option value="kids_school">Kids School</option>
+            <option value="city_park">City Park</option>
+          </select>
+          <button type="submit" disabled={creatingAdv} className="btn-primary" style={{ padding: '8px 16px', borderRadius: '8px' }}>
+            {creatingAdv ? 'Generating...' : 'Generate Manifest'}
+          </button>
+        </form>
+        {createdManifest?.manifest && (
+          <div style={{ padding: '12px', borderRadius: '10px', background: '#0f172a', border: '1px solid #1e293b', fontSize: '12.5px', color: '#cbd5e1' }}>
+            <div><strong>{createdManifest.manifest.title}</strong> ({createdManifest.manifest.story?.chapters?.length || 0} chapters) • Scene: <code>{createdManifest.manifest.world?.scene}</code></div>
+            <div style={{ marginTop: '6px', color: '#34d399' }}>Verified Present Assets: {(createdManifest.asset_audit?.present || []).join(', ')}</div>
           </div>
         )}
       </div>

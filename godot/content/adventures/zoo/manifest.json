@@ -1,0 +1,88 @@
+{
+  "schema_version": "1.0",
+  "adventure_id": "zoo",
+  "title": "3D Zoo Safari",
+  "title_hi": "3D चिड़ियाघर सफारी",
+  "age_group": "5-8",
+  "languages": [
+    "hindi",
+    "hinglish",
+    "english"
+  ],
+  "difficulty": "adaptive",
+  "world": {
+    "environment": "safari_zoo",
+    "weather": "sunny",
+    "time": "morning",
+    "scene": "res://scenes/ZooAdventure.tscn",
+    "ambient_sound": "gentle_nature"
+  },
+  "characters": [
+    {
+      "id": "puruva",
+      "role": "guide",
+      "animations": [
+        "puruva_idle",
+        "puruva_walk",
+        "puruva_talk",
+        "puruva_celebrate"
+      ]
+    }
+  ],
+  "audio": {
+    "background_music": "jungle_exploration",
+    "victory": "victory"
+  },
+  "story": {
+    "chapters": [
+      {
+        "id": "chapter_01",
+        "title": "Meet Lion",
+        "opening_dialogue": "Chalo 3D Zoo Safari mein 'Meet Lion' complete karte hain!",
+        "objectives": [
+          "meet_lion"
+        ],
+        "puzzle_ids": [
+          "zoo_chapter_01_puzzle"
+        ],
+        "music_cue": "zoo",
+        "hints": [
+          "Meet Lion ke paas jao aur tap karo!"
+        ],
+        "next_chapter": "chapter_02"
+      },
+      {
+        "id": "chapter_02",
+        "title": "Meet Elephant",
+        "opening_dialogue": "Chalo 3D Zoo Safari mein 'Meet Elephant' complete karte hain!",
+        "objectives": [
+          "meet_elephant"
+        ],
+        "puzzle_ids": [
+          "zoo_chapter_02_puzzle"
+        ],
+        "music_cue": "zoo",
+        "hints": [
+          "Meet Elephant ke paas jao aur tap karo!"
+        ],
+        "next_chapter": "chapter_03"
+      },
+      {
+        "id": "chapter_03",
+        "title": "Meet Deer",
+        "opening_dialogue": "Chalo 3D Zoo Safari mein 'Meet Deer' complete karte hain!",
+        "objectives": [
+          "meet_deer"
+        ],
+        "puzzle_ids": [
+          "zoo_chapter_03_puzzle"
+        ],
+        "music_cue": "victory",
+        "hints": [
+          "Meet Deer ke paas jao aur tap karo!"
+        ],
+        "next_chapter": ""
+      }
+    ]
+  }
+}

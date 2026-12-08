@@ -1,0 +1,88 @@
+{
+  "schema_version": "1.0",
+  "adventure_id": "museum",
+  "title": "Museum Adventure",
+  "title_hi": "संग्रहालय यात्रा",
+  "age_group": "5-8",
+  "languages": [
+    "hindi",
+    "hinglish",
+    "english"
+  ],
+  "difficulty": "adaptive",
+  "world": {
+    "environment": "history_museum",
+    "weather": "sunny",
+    "time": "morning",
+    "scene": "res://scenes/MuseumAdventure.tscn",
+    "ambient_sound": "gentle_nature"
+  },
+  "characters": [
+    {
+      "id": "puruva",
+      "role": "guide",
+      "animations": [
+        "puruva_idle",
+        "puruva_walk",
+        "puruva_talk",
+        "puruva_celebrate"
+      ]
+    }
+  ],
+  "audio": {
+    "background_music": "jungle_exploration",
+    "victory": "victory"
+  },
+  "story": {
+    "chapters": [
+      {
+        "id": "chapter_01",
+        "title": "Explore Dino Skull",
+        "opening_dialogue": "Chalo Museum Adventure mein 'Explore Dino Skull' complete karte hain!",
+        "objectives": [
+          "explore_dino_skull"
+        ],
+        "puzzle_ids": [
+          "museum_chapter_01_puzzle"
+        ],
+        "music_cue": "jungle_exploration",
+        "hints": [
+          "Explore Dino Skull ke paas jao aur tap karo!"
+        ],
+        "next_chapter": "chapter_02"
+      },
+      {
+        "id": "chapter_02",
+        "title": "Check Ancient Urn",
+        "opening_dialogue": "Chalo Museum Adventure mein 'Check Ancient Urn' complete karte hain!",
+        "objectives": [
+          "check_ancient_urn"
+        ],
+        "puzzle_ids": [
+          "museum_chapter_02_puzzle"
+        ],
+        "music_cue": "jungle_exploration",
+        "hints": [
+          "Check Ancient Urn ke paas jao aur tap karo!"
+        ],
+        "next_chapter": "chapter_03"
+      },
+      {
+        "id": "chapter_03",
+        "title": "Solve Fossil Riddle",
+        "opening_dialogue": "Chalo Museum Adventure mein 'Solve Fossil Riddle' complete karte hain!",
+        "objectives": [
+          "solve_fossil_riddle"
+        ],
+        "puzzle_ids": [
+          "museum_chapter_03_puzzle"
+        ],
+        "music_cue": "victory",
+        "hints": [
+          "Solve Fossil Riddle ke paas jao aur tap karo!"
+        ],
+        "next_chapter": ""
+      }
+    ]
+  }
+}
