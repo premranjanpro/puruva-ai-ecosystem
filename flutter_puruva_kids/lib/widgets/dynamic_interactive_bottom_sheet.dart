@@ -118,7 +118,6 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
         _isQuizAnswered = false;
         _selectedPuzzleTileIndex = null;
         _isPuzzleSolved = false;
-        _firstFlippedPhotoIndex = null;
         _isPaintingSubmitted = false;
         _paintPoints.clear();
         _paintColors.clear();

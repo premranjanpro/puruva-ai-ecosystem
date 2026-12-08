@@ -68,7 +68,6 @@ class _WalletScreenState extends State<WalletScreen> with SingleTickerProviderSt
             if (earningsRes != null && mounted) {
               setState(() {
                 _hostAvailableEarnings = double.tryParse(earningsRes['available']?.toString() ?? '0') ?? 0.0;
-                _hostTotalEarned = double.tryParse(earningsRes['total']?.toString() ?? '0') ?? 0.0;
                 _hostPendingWithdrawals = double.tryParse(earningsRes['pendingWithdrawals']?.toString() ?? '0') ?? 0.0;
               });
             }

@@ -223,7 +223,6 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
     try {
       setState(() {
         _isConnecting = true;
-        _statusText = 'Calling Puruva AI...';
       });
 
       // Request runtime mic permission
@@ -300,7 +299,6 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
         _room = room;
         _isConnected = true;
         _isConnecting = false;
-        _statusText = 'Connected • Speak anytime';
       });
 
       _startTimer();
@@ -310,7 +308,6 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
       if (!mounted) return;
       setState(() {
         _isConnecting = false;
-        _statusText = 'Tap to reconnect';
       });
     }
   }
@@ -324,7 +321,6 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
         if (!mounted) return;
         setState(() {
           _isConnected = false;
-          _statusText = 'Call ended.';
         });
       })
       ..on<ActiveSpeakersChangedEvent>((event) {
@@ -348,12 +344,9 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
           _currentAudioLevel = maxLevel;
           if (remoteSpeaking) {
             _activeSpeakerRole = 'assistant';
-            _statusText = 'Puruva AI is speaking...';
           } else if (localSpeaking) {
             _activeSpeakerRole = 'user';
-            _statusText = 'Aap bol rahe ho...';
           } else if (_isConnected) {
-            _statusText = 'Listening to you...';
           }
         });
       })
@@ -992,7 +985,6 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
       }
       setState(() {
         _isConnected = false;
-        _statusText = 'Call ended • Tap back to exit';
       });
     }
   }
@@ -1872,7 +1864,6 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
       _activeQuizQuestionData = null;
       _liveSubtitle = explanation;
       _updateKaraokeWords(explanation);
-      _statusText = 'Puruva AI batati hai... 🌟';
     });
 
     // Speak aloud (via LiveKit remote agent or fallback TTS)
@@ -2903,7 +2894,6 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
         _isMenuOpen = false;
         _liveSubtitle = 'Namaste superstar! Main AI Mode mein hoon, mujhse kuch bhi pooch sakte ho!';
         _updateKaraokeWords(_liveSubtitle);
-        _statusText = 'AI Mode • Ask Anything!';
       });
       _speakText('Main AI Mode mein hoon! Chalo baatein karte hain, sawaal poocho ya koi bhi kahani suno!');
       return;
@@ -2940,7 +2930,6 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
       }
       _liveSubtitle = dialogue;
       _updateKaraokeWords(dialogue);
-      _statusText = 'Puruva AI is ready • Enjoy learning!';
     });
 
     // Universally vocalize the question / full story using TTS & LiveKit

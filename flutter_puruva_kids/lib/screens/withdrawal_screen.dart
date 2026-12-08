@@ -94,7 +94,6 @@ class _WithdrawalScreenState extends State<WithdrawalScreen> with SingleTickerPr
       try {
         final methodsRes = await ApiClient.get('/api/host/payout-methods');
         if (methodsRes is List && methodsRes.isNotEmpty && mounted) {
-          _savedPayoutMethods = methodsRes;
           final first = methodsRes.first;
           if (_upiController.text.isEmpty && first['upi_id'] != null) {
             _upiController.text = first['upi_id'].toString();
