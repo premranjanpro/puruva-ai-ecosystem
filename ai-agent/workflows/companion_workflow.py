@@ -93,7 +93,7 @@ def route_mode_and_intent(state: CompanionState) -> CompanionState:
     return {"mode": mode}
 
 
-def enrich_with_rag_and_mcp(state: CompanionState) -> CompanionState:
+async def enrich_with_rag_and_mcp(state: CompanionState) -> CompanionState:
     if state.get("safety_flagged"):
         return {}
 
@@ -112,7 +112,7 @@ def enrich_with_rag_and_mcp(state: CompanionState) -> CompanionState:
             world_hint = "park" if "park" in msg.lower() else ("city" if "city" in msg.lower() else ("hill_station" if "hill" in msg.lower() else ("school" if "school" in msg.lower() else ("jungle" if "jungle" in msg.lower() else "zoo"))))
             target = "lion_area" if any(k in msg.lower() for k in ("lion", "sher")) else "main_plaza"
             mcp_action = json.loads(emit_godot_world_command(world=world_hint, action="enter_world", target=target, emotion="excited"))
-        KidsMemoryService.update_short_term(
+        await KidsMemoryService.update_short_term_async(
             user_id=state.get("user_id") or "",
             world=world_hint,
             last_topic=mode,

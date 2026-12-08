@@ -1,28 +1,62 @@
 """
-orchestrator/kids_memory_service.py - Dual-Tier Kids Memory (Short-Term + Long-Term).
+orchestrator/kids_memory_service.py - Dual-Tier Kids Memory (Redis Short-Term + PostgreSQL Long-Term).
 
 Short-Term Memory:
-  - In-session sliding window (recent turns, active 3D world, last object, active puzzle).
+  - Stored in Redis (`kids:st:{user_id}`, 30-minute TTL) so multiple AI Voice & Text workers
+    share the exact same live child session state (active 3D world, last object, recent topics).
+  - Falls back gracefully to an in-process dict when Redis is not running locally.
+
 Long-Term Memory:
   - Persistent PostgreSQL profile via api_puruva (/api/kids/progress/{userId} & /api/ai/memory).
 """
 
+import json
 import logging
 import os
 from typing import Any, Dict, List, Optional
 
 import aiohttp
 
+try:
+    import redis.asyncio as aioredis
+except ImportError:
+    aioredis = None  # type: ignore
+
 logger = logging.getLogger("orchestrator.kids_memory")
 
 API_BASE_URL = os.getenv("HELLO_API_URL", "http://localhost:5063").rstrip("/")
+REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0").strip()
+SHORT_TERM_TTL_SECONDS = 1800  # 30 minutes
 
-# In-process short-term session cache keyed by user_id (fast O(1) lookup)
+# In-process fallback cache if Redis is offline
 _SHORT_TERM_SESSIONS: Dict[str, Dict[str, Any]] = {}
 
 
 class KidsMemoryService:
-    """Manages short-term session context and long-term persistent child learning memory."""
+    """Manages Redis-backed short-term session context and PostgreSQL long-term child learning memory."""
+
+    @staticmethod
+    def _merge_state(
+        state: Dict[str, Any],
+        world: Optional[str] = None,
+        last_object: Optional[str] = None,
+        last_topic: Optional[str] = None,
+        puzzle_state: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        if world:
+            state["world"] = world
+        if last_object:
+            state["last_object"] = last_object
+        if last_topic:
+            state["last_topic"] = last_topic
+            topics: List[str] = state.setdefault("recent_topics", [])
+            if last_topic not in topics:
+                topics.append(last_topic)
+                if len(topics) > 10:
+                    topics.pop(0)
+        if puzzle_state:
+            state["puzzle_state"] = puzzle_state
+        return state
 
     @staticmethod
     def update_short_term(
@@ -38,24 +72,60 @@ class KidsMemoryService:
             user_id,
             {"world": "", "last_object": "", "last_topic": "", "puzzle_state": "", "recent_topics": []},
         )
-        if world:
-            state["world"] = world
-        if last_object:
-            state["last_object"] = last_object
-        if last_topic:
-            state["last_topic"] = last_topic
-            topics: List[str] = state["recent_topics"]
-            if last_topic not in topics:
-                topics.append(last_topic)
-                if len(topics) > 10:
-                    topics.pop(0)
-        if puzzle_state:
-            state["puzzle_state"] = puzzle_state
-        return state
+        return KidsMemoryService._merge_state(state, world, last_object, last_topic, puzzle_state)
 
     @staticmethod
     def get_short_term(user_id: str) -> Dict[str, Any]:
         return dict(_SHORT_TERM_SESSIONS.get(user_id, {}))
+
+    @classmethod
+    async def update_short_term_async(
+        cls,
+        user_id: str,
+        world: Optional[str] = None,
+        last_object: Optional[str] = None,
+        last_topic: Optional[str] = None,
+        puzzle_state: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        if not user_id:
+            return {}
+
+        local_state = cls.update_short_term(user_id, world, last_object, last_topic, puzzle_state)
+        if aioredis is None or not REDIS_URL:
+            return local_state
+
+        key = f"kids:st:{user_id}"
+        try:
+            client = aioredis.from_url(REDIS_URL, decode_responses=True, socket_connect_timeout=0.5, socket_timeout=0.5)
+            try:
+                raw = await client.get(key)
+                state = json.loads(raw) if raw else dict(local_state)
+                state = cls._merge_state(state, world, last_object, last_topic, puzzle_state)
+                await client.set(key, json.dumps(state), ex=SHORT_TERM_TTL_SECONDS)
+                _SHORT_TERM_SESSIONS[user_id] = state
+                return state
+            finally:
+                await client.aclose()
+        except Exception:
+            return local_state
+
+    @classmethod
+    async def get_short_term_async(cls, user_id: str) -> Dict[str, Any]:
+        if not user_id:
+            return {}
+        if aioredis is not None and REDIS_URL:
+            key = f"kids:st:{user_id}"
+            try:
+                client = aioredis.from_url(REDIS_URL, decode_responses=True, socket_connect_timeout=0.5, socket_timeout=0.5)
+                try:
+                    raw = await client.get(key)
+                    if raw:
+                        return json.loads(raw)
+                finally:
+                    await client.aclose()
+            except Exception:
+                pass
+        return cls.get_short_term(user_id)
 
     @staticmethod
     async def fetch_long_term(user_id: str) -> Dict[str, Any]:
@@ -105,12 +175,12 @@ class KidsMemoryService:
 
     @classmethod
     async def build_memory_context(cls, user_id: str, base_memory_summary: str = "") -> str:
-        """Combines short-term session state + long-term PostgreSQL child progress."""
+        """Combines Redis short-term session state + PostgreSQL long-term child progress."""
         parts: List[str] = []
         if base_memory_summary:
             parts.append(f"Long-Term Summary: {base_memory_summary}")
 
-        short_term = cls.get_short_term(user_id)
+        short_term = await cls.get_short_term_async(user_id)
         if short_term:
             parts.append(
                 f"Short-Term Session: world={short_term.get('world') or 'hub'}, "

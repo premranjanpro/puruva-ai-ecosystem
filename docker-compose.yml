@@ -78,10 +78,12 @@ services:
     environment:
       HELLO_API_URL: http://api:8080
       AI_TEXT_CHAT_PORT: "8090"
+      REDIS_URL: redis://redis:6379/0
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       GROQ_MODEL: ${GROQ_MODEL:-llama-3.3-70b-versatile}
     depends_on:
       - api
+      - redis
     ports:
       - "8090:8090"
 
@@ -97,11 +99,13 @@ services:
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-devkey}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-devsecretkeyshouldbe48characterslongforsecurity!}
       HELLO_API_URL: http://api:8080
+      REDIS_URL: redis://redis:6379/0
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       GROQ_MODEL: ${GROQ_MODEL:-llama-3.3-70b-versatile}
     depends_on:
       - livekit
       - api
+      - redis
 
   admin:
     build:
