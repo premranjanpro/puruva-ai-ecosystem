@@ -9,7 +9,8 @@ using PruvaVoice.Api.Endpoints;
 using PruvaVoice.Api.Hubs;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.WebHost.UseUrls("http://0.0.0.0:5063");
+var urls = Environment.GetEnvironmentVariable("ASPNETCORE_URLS") ?? Environment.GetEnvironmentVariable("URLS") ?? "http://0.0.0.0:5063";
+builder.WebHost.UseUrls(urls);
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
@@ -81,6 +82,86 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<IDbConnection>();
     db.Execute(@"
+        CREATE TABLE IF NOT EXISTS app_user (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            phone VARCHAR(30) UNIQUE,
+            username VARCHAR(100),
+            role VARCHAR(30) DEFAULT 'user',
+            gender VARCHAR(20),
+            language VARCHAR(30) DEFAULT 'hinglish',
+            is_18_plus BOOLEAN DEFAULT TRUE,
+            is_blocked BOOLEAN DEFAULT FALSE,
+            assigned_persona_id VARCHAR(100),
+            age INT,
+            city VARCHAR(100),
+            languages VARCHAR(255),
+            created_at TIMESTAMPTZ DEFAULT NOW()
+        );
+        CREATE TABLE IF NOT EXISTS user_presence (
+            user_id UUID PRIMARY KEY,
+            status VARCHAR(30) DEFAULT 'offline',
+            schedule_online_at TIMESTAMPTZ,
+            schedule_offline_at TIMESTAMPTZ,
+            updated_at TIMESTAMPTZ DEFAULT NOW()
+        );
+        ALTER TABLE user_presence ADD COLUMN IF NOT EXISTS schedule_online_at TIMESTAMPTZ;
+        ALTER TABLE user_presence ADD COLUMN IF NOT EXISTS schedule_offline_at TIMESTAMPTZ;
+        CREATE TABLE IF NOT EXISTS call_session (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            caller_user_id UUID,
+            host_user_id UUID,
+            room_name VARCHAR(200),
+            status VARCHAR(40) DEFAULT 'ringing',
+            call_type VARCHAR(40) DEFAULT 'audio',
+            is_outbound_ai BOOLEAN DEFAULT FALSE,
+            telephony_provider VARCHAR(50) DEFAULT 'livekit',
+            end_reason TEXT,
+            started_at TIMESTAMPTZ DEFAULT NOW(),
+            ended_at TIMESTAMPTZ
+        );
+        CREATE TABLE IF NOT EXISTS app_setting (
+            key VARCHAR(120) PRIMARY KEY,
+            value TEXT,
+            updated_at TIMESTAMPTZ DEFAULT NOW()
+        );
+        CREATE TABLE IF NOT EXISTS wallet_account (
+            user_id UUID PRIMARY KEY,
+            balance NUMERIC(12,2) DEFAULT 0,
+            currency VARCHAR(10) DEFAULT 'INR',
+            updated_at TIMESTAMPTZ DEFAULT NOW()
+        );
+        CREATE TABLE IF NOT EXISTS wallet_transaction (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            user_id UUID NOT NULL,
+            amount NUMERIC(12,2) NOT NULL,
+            type VARCHAR(40),
+            description TEXT,
+            created_at TIMESTAMPTZ DEFAULT NOW()
+        );
+        CREATE TABLE IF NOT EXISTS telephony_provider_credential (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            tenant_id UUID,
+            provider_type VARCHAR(50) NOT NULL,
+            name VARCHAR(120),
+            display_name VARCHAR(120),
+            encrypted_credentials TEXT,
+            encrypted_config TEXT,
+            masked_config JSONB,
+            status VARCHAR(40),
+            priority INT DEFAULT 1,
+            is_active BOOLEAN DEFAULT TRUE,
+            is_default BOOLEAN DEFAULT FALSE,
+            created_at TIMESTAMPTZ DEFAULT NOW(),
+            updated_at TIMESTAMPTZ DEFAULT NOW()
+        );
+        ALTER TABLE telephony_provider_credential ADD COLUMN IF NOT EXISTS tenant_id UUID;
+        ALTER TABLE telephony_provider_credential ADD COLUMN IF NOT EXISTS name VARCHAR(120);
+        ALTER TABLE telephony_provider_credential ADD COLUMN IF NOT EXISTS encrypted_credentials TEXT;
+        ALTER TABLE telephony_provider_credential ADD COLUMN IF NOT EXISTS masked_config JSONB;
+        ALTER TABLE telephony_provider_credential ADD COLUMN IF NOT EXISTS status VARCHAR(40);
+        ALTER TABLE telephony_provider_credential ADD COLUMN IF NOT EXISTS priority INT DEFAULT 1;
+        ALTER TABLE telephony_provider_credential ADD COLUMN IF NOT EXISTS is_default BOOLEAN DEFAULT FALSE;
+        ALTER TABLE telephony_provider_credential ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
         ALTER TABLE app_user ADD COLUMN IF NOT EXISTS age INT;
         ALTER TABLE app_user ADD COLUMN IF NOT EXISTS city VARCHAR(100);
         ALTER TABLE app_user ADD COLUMN IF NOT EXISTS languages VARCHAR(255);

@@ -50,6 +50,7 @@ services:
     restart: unless-stopped
     environment:
       ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://0.0.0.0:8080
       ConnectionStrings__Default: Host=postgres;Port=5432;Database=${POSTGRES_DB:-pruva_voice};Username=${POSTGRES_USER:-pruva};Password=${POSTGRES_PASSWORD:-change_this_password}
       Jwt__Secret: ${JWT_SECRET:-change_this_very_long_secret_32_chars_minimum}
       LiveKit__Url: ws://livekit:7880

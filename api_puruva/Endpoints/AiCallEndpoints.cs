@@ -14,6 +14,19 @@ public static class AiCallEndpoints
     private static async Task EnsureTablesAsync(IDbConnection db)
     {
         await db.ExecuteAsync(@"
+            CREATE TABLE IF NOT EXISTS ai_campaign (
+                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                name VARCHAR(200),
+                status VARCHAR(40) DEFAULT 'draft',
+                telephony_provider VARCHAR(50) DEFAULT 'livekit',
+                created_at TIMESTAMPTZ DEFAULT NOW()
+            );
+            CREATE TABLE IF NOT EXISTS task_campaign (
+                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                name VARCHAR(200),
+                status VARCHAR(40) DEFAULT 'draft',
+                created_at TIMESTAMPTZ DEFAULT NOW()
+            );
             ALTER TABLE call_session ADD COLUMN IF NOT EXISTS telephony_provider VARCHAR(50) DEFAULT 'livekit';
             ALTER TABLE ai_campaign ADD COLUMN IF NOT EXISTS telephony_provider VARCHAR(50) DEFAULT 'livekit';
 
