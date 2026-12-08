@@ -150,6 +150,39 @@ const ADVENTURES: Dictionary = {
 		"default_scene": "school_main",
 	},
 
+	# ── 3D Park ─────────────────────────────────────────────────────────────
+	"park_adventure": {
+		"title": "3D Park",
+		"title_hi": "3D पार्क",
+		"scenes": {
+			"park_main": "res://scenes/ParkAdventure.tscn",
+		},
+		"scene_order": ["park_main"],
+		"default_scene": "park_main",
+	},
+
+	# ── 3D City ─────────────────────────────────────────────────────────────
+	"city_adventure": {
+		"title": "3D City",
+		"title_hi": "3D शहर",
+		"scenes": {
+			"city_main": "res://scenes/CityAdventure.tscn",
+		},
+		"scene_order": ["city_main"],
+		"default_scene": "city_main",
+	},
+
+	# ── 3D Hill Station ─────────────────────────────────────────────────────
+	"hill_station_adventure": {
+		"title": "3D Hill Station",
+		"title_hi": "पहाड़ी सैर",
+		"scenes": {
+			"hill_main": "res://scenes/HillStationAdventure.tscn",
+		},
+		"scene_order": ["hill_main"],
+		"default_scene": "hill_main",
+	},
+
 	# ── India Adventure ─────────────────────────────────────────────────────
 	"india_adventure": {
 		"title": "India Adventure",

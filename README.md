@@ -110,6 +110,7 @@ puruva-ai-ecosystem/
 | **[`docs/API_AND_ADMIN_GUIDE.md`](./docs/API_AND_ADMIN_GUIDE.md)** | `.NET 9` endpoints, `app_type` isolation, SignalR + LiveKit flow, & DB schema |
 | **[`docs/GODOT_3D_BRIDGE_GUIDE.md`](./docs/GODOT_3D_BRIDGE_GUIDE.md)** | Godot 4.3 AAR + Kotlin `MethodChannel`/`EventChannel` + `AIBridge.gd` JSON contract |
 | **[`docs/AI_AGENT_AND_STUDY_MATERIAL.md`](./docs/AI_AGENT_AND_STUDY_MATERIAL.md)** | Unified Puruva agent, Lovable Companion AI, RAG curriculum, & fine-tuning |
+| **[`docs/KIDS_E2E_PRODUCT_PLAN.md`](./docs/KIDS_E2E_PRODUCT_PLAN.md)** | E2E Kids Social Audio/Video Calling, CC0 3D & Study Resources, Mystery/Puzzle Box & Dual-Tier Memory Plan |
 
 ---
 

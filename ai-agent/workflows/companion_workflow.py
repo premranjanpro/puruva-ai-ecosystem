@@ -15,6 +15,7 @@ from langgraph.graph import END, StateGraph
 from openai import AsyncOpenAI
 
 from mcp_server.puruva_mcp import emit_godot_world_command, suggest_companion_activity
+from orchestrator.kids_memory_service import KidsMemoryService
 from personas.registry import get_persona
 from rag.retriever import RagRetriever
 
@@ -69,7 +70,7 @@ def route_mode_and_intent(state: CompanionState) -> CompanionState:
     app_type = (state.get("app_type") or "calling_adult").lower()
 
     if app_type == "puruva_kids":
-        if any(w in msg for w in ("zoo", "lion", "sher", "elephant", "hathi", "school", "jungle", "space", "world", "3d")):
+        if any(w in msg for w in ("zoo", "lion", "sher", "elephant", "hathi", "school", "jungle", "space", "park", "city", "hill", "world", "3d")):
             mode = "explorer"
         elif any(w in msg for w in ("game", "quiz", "puzzle", "riddle", "paheli", "khel", "tic tac", "memory")):
             mode = "game"
@@ -105,10 +106,17 @@ def enrich_with_rag_and_mcp(state: CompanionState) -> CompanionState:
     rag_context = retriever.retrieve_context_str(query=msg, category=rag_category, top_k=2)
 
     mcp_action: Optional[Dict[str, Any]] = None
-    if app_type == "puruva_kids" and mode == "explorer":
-        world = "school" if "school" in msg.lower() else ("jungle" if "jungle" in msg.lower() else "zoo")
-        target = "lion_area" if any(k in msg.lower() for k in ("lion", "sher")) else "main_plaza"
-        mcp_action = json.loads(emit_godot_world_command(world=world, action="enter_world", target=target, emotion="excited"))
+    if app_type == "puruva_kids":
+        world_hint = None
+        if mode == "explorer":
+            world_hint = "park" if "park" in msg.lower() else ("city" if "city" in msg.lower() else ("hill_station" if "hill" in msg.lower() else ("school" if "school" in msg.lower() else ("jungle" if "jungle" in msg.lower() else "zoo"))))
+            target = "lion_area" if any(k in msg.lower() for k in ("lion", "sher")) else "main_plaza"
+            mcp_action = json.loads(emit_godot_world_command(world=world_hint, action="enter_world", target=target, emotion="excited"))
+        KidsMemoryService.update_short_term(
+            user_id=state.get("user_id") or "",
+            world=world_hint,
+            last_topic=mode,
+        )
     elif app_type == "calling_adult" and mode in ("game_invite", "music_shayari"):
         pref = "shayari" if mode == "music_shayari" else "game"
         mcp_action = json.loads(suggest_companion_activity(mood="playful", preference=pref))
@@ -126,6 +134,11 @@ async def generate_reply(state: CompanionState) -> CompanionState:
     mode = state.get("mode") or "talk"
     rag_context = state.get("rag_context") or ""
     memory_summary = state.get("memory_summary") or ""
+    if state.get("app_type") == "puruva_kids" and state.get("user_id"):
+        memory_summary = await KidsMemoryService.build_memory_context(
+            user_id=state.get("user_id") or "",
+            base_memory_summary=memory_summary,
+        )
     mcp_action = state.get("mcp_action")
 
     system_parts = [

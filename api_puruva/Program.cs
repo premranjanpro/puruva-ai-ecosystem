@@ -121,6 +121,7 @@ app.MapUserEndpoints();
 app.MapHostEndpoints();
 app.MapCallEndpoints();
 app.MapAiCallEndpoints();
+app.MapKidsSocialEndpoints();
 app.MapWalletEndpoints();
 app.MapAdminEndpoints();
 app.MapAdminSettingsEndpoints();
