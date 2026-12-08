@@ -68,8 +68,11 @@ func _ready() -> void:
 	_golden_path.visible = false
 	_elephant.visible = false
 	_particles_victory.emitting = false
-	# Welcome message
-	_show_dialogue("Puruva", "Jungle mein khoye hue haathi ke bachche ki talash karo! Teen sookhe raaste dhundho. 🌿", 5.0)
+	# Start manifest-driven 7-chapter story
+	ChapterManager.load_manifest("jungle_mystery")
+	var ch := ChapterManager.start_chapter("chapter_01_jungle_entry")
+	var opening := str(ch.get("opening_dialogue", "Jungle mein khoye hue haathi ke bachche ki talash karo! 🌿"))
+	_show_dialogue("Puruva", opening, 5.0)
 	_update_progress()
 
 # ── Input ──────────────────────────────────────────────────────────────────────

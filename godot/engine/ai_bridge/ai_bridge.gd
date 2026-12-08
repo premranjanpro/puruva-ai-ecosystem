@@ -143,6 +143,39 @@ func send_action_ack(correlation_id: String, action_type: String, status: String
 		"reason": reason,
 	})
 
+const WORLD_TO_ADVENTURE_ID: Dictionary = {
+	"zoo": "zoo_explorer_01",
+	"zoo_explorer_01": "zoo_explorer_01",
+	"zoo_adventure": "zoo_explorer_01",
+	"jungle": "jungle_mystery_01",
+	"jungle_mystery": "jungle_mystery_01",
+	"jungle_mystery_01": "jungle_mystery_01",
+	"jungle_adventure": "jungle_mystery_01",
+	"space": "solar_system_01",
+	"solar_system_01": "solar_system_01",
+	"space_adventure": "solar_system_01",
+	"science": "science_museum_01",
+	"science_museum_01": "science_museum_01",
+	"museum": "museum_adventure",
+	"museum_adventure": "museum_adventure",
+	"water_park": "water_park",
+	"india": "india_adventure",
+	"india_adventure": "india_adventure",
+	"school": "puruva_school",
+	"puruva_school": "puruva_school",
+	"park": "park_adventure",
+	"park_adventure": "park_adventure",
+	"city": "city_adventure",
+	"city_adventure": "city_adventure",
+	"hill_station": "hill_station_adventure",
+	"hill_station_adventure": "hill_station_adventure",
+	"adventure_world": "adventure_world",
+}
+
+func resolve_adventure_id(world_or_id: String) -> String:
+	var key := world_or_id.strip_edges().to_lower()
+	return WORLD_TO_ADVENTURE_ID.get(key, world_or_id)
+
 func _dispatch_action(action: Dictionary) -> bool:
 	var action_type: String = action.get("type", "")
 	match action_type:
@@ -176,10 +209,26 @@ func _dispatch_action(action: Dictionary) -> bool:
 				action.get("dialogue", ""),
 				action.get("puruva_action", "")
 			)
-		"launch_adventure":
-			var adv_id: String = action.get("adventure_id", "jungle_adventure")
-			var scene_id: String = action.get("scene_id", "")
+		"enter_world", "launch_adventure":
+			var raw_id: String = str(action.get("adventure_id", action.get("world", "jungle_mystery_01")))
+			var adv_id: String = resolve_adventure_id(raw_id)
+			var scene_id: String = str(action.get("scene_id", ""))
 			WorldManager.load_adventure(adv_id, scene_id)
+			var dest: String = str(action.get("destination", ""))
+			if not dest.is_empty():
+				EventBus.focus_character.emit(dest)
+		"load_chapter":
+			var chapter_id: String = str(action.get("chapter_id", "chapter_01"))
+			if has_node("/root/ChapterManager"):
+				get_node("/root/ChapterManager").start_chapter(chapter_id)
+		"play_music":
+			var track: String = str(action.get("track", "res://assets/audio/bgm_adventure.wav"))
+			if has_node("/root/AudioManager"):
+				get_node("/root/AudioManager").play_bgm(track)
+		"play_sound":
+			var sfx: String = str(action.get("sound", "res://assets/audio/sfx_star.wav"))
+			if has_node("/root/AudioManager"):
+				get_node("/root/AudioManager").play_sfx(sfx)
 		"submit_puzzle_answer":
 			# Flutter AI sends the answer directly (voice recognition result)
 			var puzzle_id: String = action.get("puzzle_id", "")

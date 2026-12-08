@@ -1,0 +1,118 @@
+{
+  "schema_version": "1.0",
+  "adventure_id": "jungle_mystery",
+  "title": "The Lost Baby Elephant",
+  "title_hi": "खोए हुए हाथी के बच्चे की खोज",
+  "age_group": "5-8",
+  "languages": ["hindi", "hinglish", "english"],
+  "difficulty": "adaptive",
+  "world": {
+    "environment": "tropical_jungle",
+    "weather": "sunny",
+    "time": "morning",
+    "scene": "res://scenes/JungleMystery.tscn",
+    "ambient_sound": "forest_morning"
+  },
+  "characters": [
+    {
+      "id": "puruva",
+      "role": "guide",
+      "animations": ["puruva_idle", "puruva_walk", "puruva_talk", "puruva_point", "puruva_celebrate"]
+    },
+    {
+      "id": "momo_monkey",
+      "role": "helper",
+      "personality": "funny_and_helpful",
+      "asset": "res://assets/3d/jungle/monkey.glb"
+    },
+    {
+      "id": "mithu_parrot",
+      "role": "clue_giver",
+      "personality": "wise_and_playful"
+    },
+    {
+      "id": "chhotu_elephant",
+      "role": "rescue_character",
+      "asset": "res://assets/3d/jungle/elephant_calf.glb"
+    }
+  ],
+  "audio": {
+    "background_music": "jungle_exploration",
+    "mystery_music": "mystery_suspense",
+    "victory": "jungle_celebration"
+  },
+  "story": {
+    "chapters": [
+      {
+        "id": "chapter_01_jungle_entry",
+        "title": "Jungle Entry",
+        "opening_dialogue": "Namaste champ! Main Puruva hoon. Dekho Momo bandar madad maang raha hai!",
+        "objectives": ["meet_momo_monkey"],
+        "puzzle_ids": [],
+        "music_cue": "jungle_exploration",
+        "hints": ["Momo bandar ke paas jao aur usse baat karo!"],
+        "next_chapter": "chapter_02_missing_elephant"
+      },
+      {
+        "id": "chapter_02_missing_elephant",
+        "title": "Missing Baby Elephant",
+        "opening_dialogue": "Chhotu haathi kho gaya hai! Chalo mitti par uske bade-bade footprints dhoondhte hain!",
+        "objectives": ["find_footprints"],
+        "puzzle_ids": ["footprint_match"],
+        "music_cue": "jungle_exploration",
+        "hints": ["Zameen par gol bade footprints par tap karo!"],
+        "next_chapter": "chapter_03_river_mystery"
+      },
+      {
+        "id": "chapter_03_river_mystery",
+        "title": "River & Bridge Mystery",
+        "opening_dialogue": "Nadi ke paar lakdi ka pul hai! Aur dekho Mithu tota humein rasta batayega!",
+        "objectives": ["cross_wooden_bridge", "talk_to_parrot"],
+        "puzzle_ids": ["direction_clue"],
+        "music_cue": "mystery_suspense",
+        "hints": ["Bridge paar karke Mithu tote ki paheli suno!"],
+        "next_chapter": "chapter_04_mystery_chest"
+      },
+      {
+        "id": "chapter_04_mystery_chest",
+        "title": "Mystery Chest",
+        "opening_dialogue": "Ek purana Mystery Box mila! Sahi rangon ka pattern lagakar ise kholo!",
+        "objectives": ["open_mystery_chest"],
+        "puzzle_ids": ["color_sequence"],
+        "music_cue": "mystery_suspense",
+        "hints": ["Mithu ke bataye 3 rang yaad rakho!"],
+        "next_chapter": "chapter_05_crystal_cave"
+      },
+      {
+        "id": "chapter_05_crystal_cave",
+        "title": "Crystal Cave",
+        "opening_dialogue": "Gufa mein 3 chamakdar crystals hain! Har crystal ka sawal solve karo!",
+        "objectives": ["activate_three_crystals"],
+        "puzzle_ids": ["crystal_riddle_1", "crystal_riddle_2", "crystal_riddle_3"],
+        "music_cue": "mystery_suspense",
+        "hints": ["Har crystal par tap karke uska hint suno!"],
+        "next_chapter": "chapter_06_elephant_rescue"
+      },
+      {
+        "id": "chapter_06_elephant_rescue",
+        "title": "Baby Elephant Rescue",
+        "opening_dialogue": "Dekho! Chhotu haathi mil gaya! Chalo use uski mummy ke paas le chalein!",
+        "objectives": ["rescue_baby_elephant"],
+        "puzzle_ids": [],
+        "music_cue": "jungle_exploration",
+        "hints": ["Chhotu haathi par tap karke use hug karo!"],
+        "next_chapter": "chapter_07_celebration"
+      },
+      {
+        "id": "chapter_07_celebration",
+        "title": "Jungle Celebration",
+        "opening_dialogue": "Shabash champ! Tumne Chhotu haathi ko bacha liya! Tum ho Jungle Explorer Hero!",
+        "objectives": ["celebrate_rescue"],
+        "puzzle_ids": [],
+        "music_cue": "victory",
+        "hints": [],
+        "next_chapter": ""
+      }
+    ]
+  }
+}

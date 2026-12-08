@@ -17,6 +17,11 @@ from pydantic import BaseModel, Field
 from mcp_server.tool_client import get_default_tool_client
 from rag.curriculum_loader import CurriculumLoader
 from rag.retriever import RagRetriever
+from workflows.adventure_creator import (
+    audit_manifest_assets,
+    create_adventure_blueprint,
+    load_adventure_manifest,
+)
 from workflows.companion_workflow import run_companion_workflow
 
 load_dotenv()
@@ -60,6 +65,14 @@ class RecommendActivityRequest(BaseModel):
     user_id: str = ""
     age_band: str = "6-8"
     topic_mastery: Dict[str, float] = Field(default_factory=dict)
+
+
+class CreateAdventureRequest(BaseModel):
+    adventure_id: str
+    title: str
+    age_group: str = "5-8"
+    environment: str = "tropical_jungle"
+    chapters: Optional[List[Dict[str, Any]]] = None
 
 
 @app.get("/health")
@@ -133,6 +146,34 @@ async def recommend_next_activity(req: RecommendActivityRequest) -> Dict[str, An
         "recommended_world": world_by_subject.get(target_subject, "school"),
         "mastery_score": float(req.topic_mastery.get(target_subject, 0.0)),
         "lessons": lessons,
+    }
+
+
+@app.get("/adventure/{adventure_id}/manifest")
+async def get_adventure_manifest(adventure_id: str) -> Dict[str, Any]:
+    manifest = load_adventure_manifest(adventure_id)
+    if manifest is None:
+        return {"success": False, "error": f"Manifest not found for {adventure_id}"}
+    return {
+        "success": True,
+        "manifest": manifest.model_dump(),
+        "asset_audit": audit_manifest_assets(manifest),
+    }
+
+
+@app.post("/adventure/create")
+async def create_adventure(req: CreateAdventureRequest) -> Dict[str, Any]:
+    manifest = create_adventure_blueprint(
+        adventure_id=req.adventure_id,
+        title=req.title,
+        age_group=req.age_group,
+        environment=req.environment,
+        chapters=req.chapters,
+    )
+    return {
+        "success": True,
+        "manifest": manifest.model_dump(),
+        "asset_audit": audit_manifest_assets(manifest),
     }
 
 

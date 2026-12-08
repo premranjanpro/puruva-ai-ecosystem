@@ -31,6 +31,7 @@ InteractionSystem="*res://engine/interaction/interaction_system.gd"
 AdventureRegistry="*res://engine/core/adventure_registry.gd"
 AudioManager="*res://engine/audio/audio_manager.gd"
 WorldBootstrap="*res://engine/core/world_bootstrap.gd"
+ChapterManager="*res://engine/story/chapter_manager.gd"
 
 [debug]
 

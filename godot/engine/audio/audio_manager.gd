@@ -31,6 +31,20 @@ func play_sfx(path: String = "res://assets/audio/sfx_star.wav") -> void:
 	_sfx_player.stream = stream
 	_sfx_player.play()
 
+const MUSIC_PROFILES: Dictionary = {
+	"jungle_exploration": "res://assets/audio/bgm_adventure.wav",
+	"mystery_suspense": "res://assets/audio/bgm_adventure.wav",
+	"victory": "res://assets/audio/sfx_star.wav",
+	"zoo": "res://assets/audio/bgm_adventure.wav",
+}
+
+func play_profile(profile_name: String) -> void:
+	var path: String = MUSIC_PROFILES.get(profile_name, "res://assets/audio/bgm_adventure.wav")
+	if profile_name == "victory":
+		play_sfx(path)
+	else:
+		play_bgm(path)
+
 func toggle_mute() -> bool:
 	muted = not muted
 	_bgm_player.stream_paused = muted

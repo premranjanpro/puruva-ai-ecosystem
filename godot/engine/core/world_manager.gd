@@ -23,9 +23,10 @@ func _ready() -> void:
 	call_deferred("_load_hub")
 
 func _load_hub() -> void:
-	"""Load the Adventure World hub on startup."""
+	"""Load the Adventure World hub on startup only if no adventure was launched."""
 	await get_tree().process_frame
-	load_adventure("adventure_world", "hub")
+	if _current_adventure_id.is_empty() and not _is_transitioning:
+		load_adventure("adventure_world", "hub")
 
 func load_adventure(adventure_id: String, first_scene: String = "") -> void:
 	"""Loads the specified adventure. Called by AIBridge on launch_adventure action."""
@@ -48,6 +49,10 @@ func load_adventure(adventure_id: String, first_scene: String = "") -> void:
 
 	await _fade_and_swap(scene_path, adventure_id, target_scene_id)
 	SaveManager.load_adventure_progress(adventure_id)
+	if has_node("/root/ChapterManager"):
+		var manifest = get_node("/root/ChapterManager").load_manifest(adventure_id)
+		if manifest is Dictionary and not manifest.is_empty():
+			get_node("/root/ChapterManager").start_chapter()
 	AIBridge.send_world_loaded(adventure_id, target_scene_id)
 	world_loading_complete.emit(adventure_id)
 
@@ -68,6 +73,15 @@ func transition_to_scene(scene_id: String) -> void:
 
 func advance_to_next_scene() -> void:
 	"""Called after a scene's puzzles are all complete."""
+	if has_node("/root/ChapterManager"):
+		var cm = get_node("/root/ChapterManager")
+		var cur_ch: Dictionary = cm.get_current_chapter()
+		if not cur_ch.is_empty():
+			var next_ch := str(cur_ch.get("next_chapter", ""))
+			if not next_ch.is_empty():
+				cm.start_chapter(next_ch)
+				return
+
 	var next_id: String = AdventureRegistry.get_next_scene_id(_current_adventure_id, _current_scene_id)
 	if next_id.is_empty():
 		AIBridge.send_event_to_flutter({

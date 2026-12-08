@@ -1,6 +1,5 @@
-[gd_scene load_steps=5 format=3 uid="uid://main_scene"]
+[gd_scene load_steps=4 format=3 uid="uid://main_scene"]
 
-[ext_resource type="Script" path="res://engine/core/world_manager.gd" id="1_worldmgr"]
 [ext_resource type="Script" path="res://engine/ui/fade_overlay.gd" id="2_fade"]
 [ext_resource type="Script" path="res://engine/ui/adventure_complete_screen.gd" id="3_complete"]
 [ext_resource type="Script" path="res://engine/ui/dialogue_ui.gd" id="4_dialogue"]
@@ -11,7 +10,6 @@
 ; WorldManager drives scene loading; FadeOverlay provides black-screen transitions.
 
 [node name="Main" type="Node"]
-script = ExtResource("1_worldmgr")
 
 ; Container where adventure world scenes are injected by WorldManager
 [node name="WorldContainer" type="Node3D" parent="."]
