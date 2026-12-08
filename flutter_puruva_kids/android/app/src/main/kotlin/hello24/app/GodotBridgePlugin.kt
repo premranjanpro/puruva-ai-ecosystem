@@ -36,8 +36,6 @@ class GodotBridgePlugin(godot: Godot) : GodotPlugin(godot) {
 
     override fun getPluginName(): String = "GodotBridgePlugin"
 
-    override fun getPluginGDScriptClasses(): Set<String> = setOf()
-
     override fun getPluginSignals(): Set<org.godotengine.godot.plugin.SignalInfo> = setOf(
         // Signal emitted toward GDScript when Flutter sends an action
         org.godotengine.godot.plugin.SignalInfo("flutter_action_received", String::class.java)
@@ -61,9 +59,9 @@ class GodotBridgePlugin(godot: Godot) : GodotPlugin(godot) {
         Log.d(TAG, "Godot main loop started")
     }
 
-    override fun onGodotForceQuit() {
+    override fun onMainDestroy() {
         instance = null
-        super.onGodotForceQuit()
+        super.onMainDestroy()
     }
 
     // ── Called by Kotlin (GodotHostPlugin) → forwards action to GDScript ──────
