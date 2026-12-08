@@ -280,11 +280,16 @@ class _AiCallingScreenState extends State<AiCallingScreen> with SingleTickerProv
                   });
                 }
               } else {
-                GodotBridgeService.instance.sendAction(cmd);
-                _room?.localParticipant?.publishData(
-                  utf8.encode(jsonEncode({'type': 'action_ack', 'correlation_id': cid, 'action': type, 'status': 'ok'})),
-                  reliable: true,
-                );
+                GodotBridgeService.instance.isGodotRunning().then((running) {
+                  if (!running) {
+                    _room?.localParticipant?.publishData(
+                      utf8.encode(jsonEncode({'type': 'action_ack', 'correlation_id': cid, 'action': type, 'status': 'error', 'reason': 'godot_not_running'})),
+                      reliable: true,
+                    );
+                  } else {
+                    GodotBridgeService.instance.sendAction(cmd);
+                  }
+                });
               }
             } else if (type == 'call_ended') {
               // Real disconnect commanded by user to AI agent

@@ -468,6 +468,16 @@ async def _run_godot_event_listener(
             return _aiohttp_web.json_response({"error": "invalid json"}, status=400)
 
         try:
+            # Handle Godot execution acknowledgement first so we never fake success
+            if event.get("event") == "action_ack":
+                cid = event.get("correlation_id", "")
+                status = event.get("status", "")
+                reason = event.get("reason", "")
+                logger.info(f"[GodotActionAck] cid={cid} action={event.get('action')} status={status} reason={reason}")
+                if status != "ok":
+                    return _aiohttp_web.json_response({"status": "ack_error", "correlation_id": cid, "reason": reason})
+                return _aiohttp_web.json_response({"status": "ack_ok", "correlation_id": cid})
+
             # 1. Update PuruvaContext from the incoming Godot event
             ctx_manager.update_from_godot_event(event, puruva_ctx)
 
