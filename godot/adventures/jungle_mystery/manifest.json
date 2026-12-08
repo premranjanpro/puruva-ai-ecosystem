@@ -1,0 +1,22 @@
+{
+  "adventure_id": "jungle_mystery_01",
+  "version": "1.0.0",
+  "size": 41943040,
+  "content_hash": "PLACEHOLDER_SHA256_HASH_REPLACE_WHEN_PACKAGE_IS_BUILT",
+  "minimum_engine_version": "4.3",
+  "download_url": "/api/adventures/packages/jungle_mystery_01_v1.0.0.zip",
+  "title": "Jungle Mystery",
+  "title_hindi": "जंगल रहस्य",
+  "thumbnail_url": "/api/adventures/thumbnails/jungle_mystery.jpg",
+  "assets": [
+    { "path": "scenes/jungle_entrance.tscn", "size": 5242880 },
+    { "path": "scenes/river_area.tscn",      "size": 5242880 },
+    { "path": "scenes/mystery_box_area.tscn","size": 4194304 },
+    { "path": "audio/jungle_ambient.ogg",    "size": 3145728 },
+    { "path": "assets/environment/",         "size": 20971520 },
+    { "path": "assets/animals/",             "size": 3145728 }
+  ],
+  "changelog": {
+    "1.0.0": "Initial MVP release — Jungle Mystery Adventure"
+  }
+}

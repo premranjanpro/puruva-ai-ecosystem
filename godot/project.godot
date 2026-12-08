@@ -1,0 +1,93 @@
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; but the manual editing is also supported.
+; Godot 4.3 — Puruva Kids Adventure Engine
+
+config_version=5
+
+[application]
+
+config/name="Puruva Adventure Engine"
+config/name_localized={
+"en": "Puruva Adventure Engine",
+"hi": "पुरुवा एडवेंचर इंजन"
+}
+config/description="Puruva AI Kids Adventure Engine — Jungle, Zoo, Solar System and more"
+run/main_scene="res://engine/core/main.tscn"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="puruva_adventure"
+config/features=PackedStringArray("4.3", "Mobile")
+config/icon="res://assets/ui/app_icon.png"
+
+[autoload]
+
+EventBus="*res://engine/events/event_bus.gd"
+GameState="*res://engine/core/game_state.gd"
+AIBridge="*res://engine/ai_bridge/ai_bridge.gd"
+InventoryManager="*res://engine/inventory/inventory_manager.gd"
+SaveManager="*res://engine/save/save_manager.gd"
+WorldManager="*res://engine/core/world_manager.gd"
+InteractionSystem="*res://engine/interaction/interaction_system.gd"
+AdventureRegistry="*res://engine/core/adventure_registry.gd"
+
+[debug]
+
+gdscript/warnings/return_value_discarded=false
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation="landscape"
+
+[input]
+
+touch_tap={
+"deadzone": 0.5,
+"events": [Object(InputEventScreenTouch,"resource_local_to_scene":false,"resource_name":"","position":Vector2(0, 0),"index":0,"pressed":true,"canceled":false,"double_tap":false,"script":null)
+]
+}
+
+[physics]
+
+common/physics_ticks_per_second=60
+3d/run_on_separate_thread=true
+
+[rendering]
+
+; Mobile renderer — Godot 4.3 Mobile (Vulkan on Android 9+ / Metal on iOS)
+; Compatible renderer fallback supported for older devices
+renderer/rendering_method="mobile"
+renderer/rendering_method.mobile="mobile"
+textures/vram_compression/import_etc2_astc=true
+anti_aliasing/quality/msaa_3d=1
+environment/defaults/default_clear_color=Color(0.2, 0.25, 0.15, 1)
+shading/overrides/force_vertex_shading=false
+lights_and_shadows/directional_shadow/size=2048
+lights_and_shadows/directional_shadow/16_bits=true
+global_illumination/gi/use_half_resolution=true
+
+[shader_globals]
+
+; Performance: No global illumination probe by default in mobile renderer
+
+[layer_names]
+
+3d_render/layer_1="World"
+3d_render/layer_2="Characters"
+3d_render/layer_3="Interactables"
+3d_render/layer_4="UI"
+3d_render/layer_5="Effects"
+
+3d_physics/layer_1="Environment"
+3d_physics/layer_2="Player"
+3d_physics/layer_3="NPCs"
+3d_physics/layer_4="Interactables"
+3d_physics/layer_5="Triggers"
+
+[network]
+
+limits/debugger/max_errors_per_second=100
+limits/debugger/max_warnings_per_second=100

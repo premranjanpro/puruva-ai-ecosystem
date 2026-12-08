@@ -1,0 +1,130 @@
+{
+  "id": "jungle_mystery_01",
+  "title": "Jungle Mystery",
+  "title_hindi": "जंगल रहस्य",
+  "description": "Help find the missing baby elephant in the magical jungle!",
+  "description_hindi": "जादुई जंगल में खोये हुए छोटे हाथी को ढूंढने में मदद करो!",
+  "world": "jungle",
+  "age_range": [5, 10],
+  "difficulty": "easy",
+  "estimated_minutes": 15,
+  "thumbnail": "res://adventures/jungle_mystery/assets/thumbnail.png",
+
+  "scenes": [
+    { "id": "jungle_entrance", "title": "Jungle Entrance", "file": "scenes/jungle_entrance.tscn" },
+    { "id": "river_area",     "title": "River Area",      "file": "scenes/river_area.tscn" },
+    { "id": "mystery_box_area","title": "Mystery Box",    "file": "scenes/mystery_box_area.tscn" }
+  ],
+
+  "objectives": [
+    { "id": "find_footprints",   "scene": "jungle_entrance",  "trigger": "object_interacted:footprints" },
+    { "id": "solve_footprints",  "scene": "jungle_entrance",  "trigger": "puzzle_completed:footprint_match" },
+    { "id": "cross_river",       "scene": "river_area",       "trigger": "puzzle_completed:color_sequence" },
+    { "id": "open_mystery_box",  "scene": "mystery_box_area", "trigger": "puzzle_completed:mystery_box" },
+    { "id": "find_baby_elephant","scene": "mystery_box_area", "trigger": "object_interacted:baby_elephant" }
+  ],
+
+  "collectibles": [
+    { "id": "map",  "scene": "jungle_entrance",  "description": "Jungle map", "description_hindi": "जंगल का नक्शा" },
+    { "id": "key",  "scene": "river_area",        "description": "Mysterious key", "description_hindi": "रहस्यमय चाबी" },
+    { "id": "gem",  "scene": "mystery_box_area",  "description": "Shiny gem",    "description_hindi": "चमकता हीरा" }
+  ],
+
+  "npcs": [
+    { "id": "monkey_npc",  "scene": "river_area",       "asset": "res://assets/animals/monkey/monkey.glb" },
+    { "id": "parrot_npc",  "scene": "jungle_entrance",   "asset": "res://assets/animals/parrot/parrot.glb" }
+  ],
+
+  "animals": [
+    { "id": "elephant", "scene": "jungle_entrance", "asset": "res://assets/animals/elephant/elephant.glb" },
+    { "id": "tiger",    "scene": "river_area",       "asset": "res://assets/animals/tiger/tiger.glb" },
+    { "id": "peacock",  "scene": "jungle_entrance",  "asset": "res://assets/animals/peacock/peacock.glb" },
+    { "id": "deer",     "scene": "river_area",        "asset": "res://assets/animals/deer/deer.glb" },
+    { "id": "rabbit",   "scene": "mystery_box_area",  "asset": "res://assets/animals/rabbit/rabbit.glb" }
+  ],
+
+  "puzzles": {
+    "footprint_match": {
+      "type": "matching",
+      "description": "Match the footprints to the correct animal",
+      "description_hindi": "पैरों के निशान को सही जानवर से मिलाओ",
+      "hint_0": "Har janwar ke paon ka alag shape hota hai!",
+      "hint_1": "Footprints ka shape dhyan se dekho. Gol ya tinkona?",
+      "hint_2": "Haathi ke paon gol aur bade hote hain, Sher ke paon mein nakhoon dikhayi dete hain.",
+      "hint_3": "Ye bade gol nishaan — Haathi ke hi hain! Haathi select karo!",
+      "reward_stars": 10,
+      "options": [
+        { "id": "elephant_print", "correct": true,  "animal": "elephant" },
+        { "id": "tiger_print",    "correct": false, "animal": "tiger" },
+        { "id": "deer_print",     "correct": false, "animal": "deer" }
+      ]
+    },
+
+    "color_sequence": {
+      "type": "sequence",
+      "description": "Complete the color pattern to open the bridge",
+      "description_hindi": "पुल खोलने के लिए रंगों का क्रम पूरा करो",
+      "hint_0": "Colors mein ek pattern chhupa hai!",
+      "hint_1": "Colors ka pattern dekho. Ek order hai.",
+      "hint_2": "Pehle Red, phir Blue, phir Red, phir Blue... agle kya hoga?",
+      "hint_3": "Blue aana chahiye! Neela rang dabao aur bridge khulega!",
+      "reward_stars": 10,
+      "sequence": ["red", "blue", "red", "blue", "?"],
+      "answer": "blue"
+    },
+
+    "mystery_box": {
+      "type": "symbol_order",
+      "description": "Press the symbols in the correct order",
+      "description_hindi": "सही क्रम में प्रतीकों को दबाओ",
+      "hint_0": "Box ke upar kuch symbols hain — dhyan se dekho!",
+      "hint_1": "Box ke upar teen sundar symbols hain. Inhe dhyan se dekho.",
+      "hint_2": "Symbols mein ek order hai — Sun se din shuru, Chand se raat, Tara se asman.",
+      "hint_3": "Sahi order hai: Sooraj → Chand → Tara. Isi order mein dabao!",
+      "reward_stars": 20,
+      "symbols": ["sun", "moon", "star"],
+      "correct_order": ["sun", "moon", "star"]
+    }
+  },
+
+  "npc_dialogues": {
+    "monkey_npc": {
+      "greeting": "Namaste dost! Kya tum jungle mein ek bada rahasya suljhana chahte ho? Mere paas ek tip hai!",
+      "hint": "Ek clue deta hoon — bridge ke paas kuch khas rang ke patthar hain!",
+      "farewell": "Bahut achha kiya champ! Tum sacche Jungle Explorer ho!"
+    },
+    "parrot_npc": {
+      "greeting": "Squawk! Color pattern! Color pattern! Main jaanta hoon! Squawk!",
+      "hint": "Red Blue Red Blue! Isi tarah dabao! Squawk!",
+      "farewell": "Squawk! Tum champion ho! Kya adventure tha!"
+    }
+  },
+
+  "puruva_scripts": {
+    "world_start": "Wah champ! Jungle aa gaya! Dekho kitna sundar jungle hai! Chalo chhote haathi ko dhundh te hain!",
+    "jungle_entrance_enter": "Jungle entrance! Yahan se hamare adventure ki shuruaat hoti hai. Dekho — footprints hain! Kiska ho sakta hai?",
+    "river_area_enter": "Nadi aa gayi! Par bridge band hai. Color puzzle solve karke bridge kholo!",
+    "mystery_box_area_enter": "Yahan ek bada rahasya box hai! Agar ye khul gaya toh baby haathi ka pata chal sakta hai!",
+    "adventure_complete": "WAAAH SUPERSTAR! Tumne Jungle Mystery Adventure poori kar li! Chota haathi mil gaya! Tum sacche Jungle Explorer ho!"
+  },
+
+  "completion_reward": {
+    "stars": 50,
+    "badge": "Jungle Explorer",
+    "badge_icon": "res://assets/ui/badges/jungle_explorer.png",
+    "certificate_text": "Has completed Jungle Mystery Adventure!"
+  },
+
+  "asset_references": {
+    "player_character": "res://assets/characters/player/player.glb",
+    "puruva_character": "res://assets/characters/puruva/puruva.glb",
+    "jungle_environment": "res://assets/environment/jungle/",
+    "ui_joystick": "res://assets/ui/joystick.png",
+    "ui_hint_button": "res://assets/ui/hint_button.png",
+    "audio_ambient": "res://adventures/jungle_mystery/audio/jungle_ambient.ogg",
+    "audio_puzzle_success": "res://assets/audio/sfx/puzzle_success.ogg",
+    "audio_puzzle_fail": "res://assets/audio/sfx/puzzle_fail.ogg",
+    "audio_item_collect": "res://assets/audio/sfx/item_collect.ogg",
+    "audio_adventure_complete": "res://assets/audio/sfx/adventure_complete.ogg"
+  }
+}

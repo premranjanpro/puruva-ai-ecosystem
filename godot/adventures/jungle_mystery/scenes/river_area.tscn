@@ -1,0 +1,284 @@
+[gd_scene load_steps=10 format=3 uid="uid://river_area"]
+
+[ext_resource type="Script" path="res://engine/character/player_controller.gd" id="1_player"]
+[ext_resource type="Script" path="res://engine/character/puruva_controller.gd" id="2_puruva"]
+[ext_resource type="Script" path="res://engine/character/camera_controller.gd" id="3_cam"]
+[ext_resource type="Script" path="res://engine/npc/npc_controller.gd" id="4_npc"]
+[ext_resource type="Script" path="res://engine/puzzle/color_sequence.gd" id="5_puzzle"]
+[ext_resource type="Script" path="res://engine/interaction/interactable.gd" id="6_interactable"]
+[ext_resource type="Script" path="res://engine/ui/hud.gd" id="7_hud"]
+[ext_resource type="Script" path="res://engine/ui/joystick.gd" id="8_joystick"]
+[ext_resource type="Script" path="res://engine/ui/dialogue_ui.gd" id="9_dialogue"]
+
+; ── River Area Scene ──────────────────────────────────────────────────────────
+; World: Jungle Adventure (Adventure ID: jungle_adventure)
+; Scene ID: river_area
+; Puzzle: ColorSequence — tap 4 glowing stones in the correct colour order
+; NPC: Tota (Parrot) — gives colour hints when approached
+; Assets: Quaternius Nature pack
+;         - river_terrain.glb  → environment/river_terrain.glb
+;         - parrot.glb         → animals/parrot.glb
+
+[node name="RiverArea" type="Node3D"]
+metadata/scene_id = "river_area"
+metadata/adventure_id = "jungle_adventure"
+metadata/display_name = "Magical River"
+
+; ── Environment ────────────────────────────────────────────────────────────────
+[node name="Environment" type="Node3D" parent="."]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="Environment"]
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="Environment"]
+transform = Transform3D(0.866, -0.5, 0.0, 0.0, 0.0, 1.0, -0.5, -0.866, 0.0, 0, 12, 0)
+light_energy = 1.1
+shadow_enabled = true
+
+[node name="RiverWaterPlane" type="MeshInstance3D" parent="Environment"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, -8)
+mesh = SubResource("PlaneMesh_river")
+metadata/asset_slot = "environment/river_water.glb"
+metadata/note = "Attach water shader material for river effect"
+
+; ── Terrain ────────────────────────────────────────────────────────────────────
+[node name="Terrain" type="StaticBody3D" parent="."]
+metadata/asset_slot = "environment/river_terrain.glb"
+
+[node name="GroundMesh" type="MeshInstance3D" parent="Terrain"]
+mesh = SubResource("PlaneMesh_ground")
+
+[node name="GroundCollision" type="CollisionShape3D" parent="Terrain"]
+shape = SubResource("BoxShape3D_ground")
+
+; ── Player ─────────────────────────────────────────────────────────────────────
+[node name="Player" type="CharacterBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 4)
+collision_layer = 2
+collision_mask = 1
+script = ExtResource("1_player")
+
+[node name="PlayerMesh" type="MeshInstance3D" parent="Player"]
+mesh = SubResource("CapsuleMesh")
+metadata/replace_with = "characters/player.glb"
+
+[node name="PlayerCollision" type="CollisionShape3D" parent="Player"]
+shape = SubResource("CapsuleShape3D")
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Player"]
+
+; ── Puruva ─────────────────────────────────────────────────────────────────────
+[node name="Puruva" type="CharacterBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 0.5, 3)
+collision_layer = 2
+collision_mask = 1
+script = ExtResource("2_puruva")
+
+[node name="PuruvaMesh" type="MeshInstance3D" parent="Puruva"]
+mesh = SubResource("CapsuleMesh")
+metadata/replace_with = "characters/puruva.glb"
+
+[node name="PuruvaCollision" type="CollisionShape3D" parent="Puruva"]
+shape = SubResource("CapsuleShape3D")
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Puruva"]
+
+[node name="NavigationAgent3D" type="NavigationAgent3D" parent="Puruva"]
+path_desired_distance = 0.5
+target_desired_distance = 0.5
+
+; ── Camera ─────────────────────────────────────────────────────────────────────
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.94, 0.342, 0, -0.342, 0.94, 0, 5, 10)
+script = ExtResource("3_cam")
+target_path = NodePath("../Player")
+
+; ── NPC: Tota (Parrot) ────────────────────────────────────────────────────────
+[node name="TotaParrot" type="CharacterBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 2.0, -1)
+collision_layer = 4
+collision_mask = 1
+script = ExtResource("4_npc")
+npc_id = "parrot_npc"
+interaction_radius = 3.0
+metadata/asset_slot = "animals/parrot.glb"
+
+[node name="ParrotMesh" type="MeshInstance3D" parent="TotaParrot"]
+mesh = SubResource("SphereMesh")
+metadata/replace_with = "animals/parrot.glb"
+
+[node name="ParrotCollision" type="CollisionShape3D" parent="TotaParrot"]
+shape = SubResource("SphereShape3D_npc")
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="TotaParrot"]
+
+; ── Color Sequence Puzzle — 4 Glowing River Stones ────────────────────────────
+[node name="ColorSequencePuzzle" type="Node3D" parent="."]
+script = ExtResource("5_puzzle")
+puzzle_id = "river_colors"
+sequence_length = 4
+
+[node name="Stone_Red" type="Area3D" parent="ColorSequencePuzzle"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 0.3, -5)
+collision_layer = 4
+collision_mask = 2
+script = ExtResource("6_interactable")
+item_id = "stone_red"
+interaction_label = "Laal Pathar! 🔴"
+
+[node name="StoneRedMesh" type="MeshInstance3D" parent="ColorSequencePuzzle/Stone_Red"]
+mesh = SubResource("SphereMesh_stone")
+
+[node name="StoneRedCollision" type="CollisionShape3D" parent="ColorSequencePuzzle/Stone_Red"]
+shape = SubResource("SphereShape3D_stone")
+
+[node name="Stone_Blue" type="Area3D" parent="ColorSequencePuzzle"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0.3, -6)
+collision_layer = 4
+collision_mask = 2
+script = ExtResource("6_interactable")
+item_id = "stone_blue"
+interaction_label = "Neela Pathar! 🔵"
+
+[node name="StoneBlueMesh" type="MeshInstance3D" parent="ColorSequencePuzzle/Stone_Blue"]
+mesh = SubResource("SphereMesh_stone")
+
+[node name="StoneBlueCollision" type="CollisionShape3D" parent="ColorSequencePuzzle/Stone_Blue"]
+shape = SubResource("SphereShape3D_stone")
+
+[node name="Stone_Yellow" type="Area3D" parent="ColorSequencePuzzle"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0.3, -7)
+collision_layer = 4
+collision_mask = 2
+script = ExtResource("6_interactable")
+item_id = "stone_yellow"
+interaction_label = "Peela Pathar! 🟡"
+
+[node name="StoneYellowMesh" type="MeshInstance3D" parent="ColorSequencePuzzle/Stone_Yellow"]
+mesh = SubResource("SphereMesh_stone")
+
+[node name="StoneYellowCollision" type="CollisionShape3D" parent="ColorSequencePuzzle/Stone_Yellow"]
+shape = SubResource("SphereShape3D_stone")
+
+[node name="Stone_Green" type="Area3D" parent="ColorSequencePuzzle"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0.3, -6)
+collision_layer = 4
+collision_mask = 2
+script = ExtResource("6_interactable")
+item_id = "stone_green"
+interaction_label = "Hara Pathar! 🟢"
+
+[node name="StoneGreenMesh" type="MeshInstance3D" parent="ColorSequencePuzzle/Stone_Green"]
+mesh = SubResource("SphereMesh_stone")
+
+[node name="StoneGreenCollision" type="CollisionShape3D" parent="ColorSequencePuzzle/Stone_Green"]
+shape = SubResource("SphereShape3D_stone")
+
+; ── NavigationRegion ───────────────────────────────────────────────────────────
+[node name="NavigationRegion3D" type="NavigationRegion3D" parent="."]
+
+; ── HUD, Joystick, DialogueUI (same structure as jungle_entrance.tscn) ─────────
+[node name="HUD" type="CanvasLayer" parent="."]
+layer = 5
+
+[node name="HudContainer" type="VBoxContainer" parent="HUD"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="TopBar" type="HBoxContainer" parent="HUD/HudContainer"]
+layout_mode = 2
+
+[node name="StarsLabel" type="Label" parent="HUD/HudContainer/TopBar"]
+text = "⭐ 0"
+
+[node name="HintButton" type="Button" parent="HUD/HudContainer"]
+text = "💡 Hint"
+anchor_left = 1.0
+anchor_right = 1.0
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = -90
+offset_top = -44
+offset_right = -10
+offset_bottom = -10
+
+[node name="BackButton" type="Button" parent="HUD/HudContainer"]
+text = "← Back"
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 10
+offset_top = -44
+offset_right = 80
+offset_bottom = -10
+
+[node name="HudScript" type="Node" parent="HUD"]
+script = ExtResource("7_hud")
+stars_label_path = NodePath("../HudContainer/TopBar/StarsLabel")
+hint_button_path = NodePath("../HudContainer/HintButton")
+back_button_path = NodePath("../HudContainer/BackButton")
+
+[node name="VirtualJoystick" type="Control" parent="HUD"]
+anchor_left = 0.0
+anchor_right = 0.25
+anchor_top = 0.65
+anchor_bottom = 1.0
+script = ExtResource("8_joystick")
+
+[node name="DialogueLayer" type="CanvasLayer" parent="."]
+layer = 8
+
+[node name="DialogueUINode" type="Node" parent="DialogueLayer"]
+script = ExtResource("9_dialogue")
+
+[node name="BubblePanel" type="PanelContainer" parent="DialogueLayer"]
+layout_mode = 1
+anchor_left = 0.05
+anchor_right = 0.95
+anchor_top = 0.72
+anchor_bottom = 0.92
+visible = false
+
+[node name="VBox" type="VBoxContainer" parent="DialogueLayer/BubblePanel"]
+layout_mode = 2
+
+[node name="SpeakerLabel" type="Label" parent="DialogueLayer/BubblePanel/VBox"]
+text = "Puruva"
+theme_override_font_sizes/font_size = 13
+
+[node name="TextLabel" type="Label" parent="DialogueLayer/BubblePanel/VBox"]
+text = ""
+theme_override_font_sizes/font_size = 14
+autowrap_mode = 3
+
+; ── Sub-resources ──────────────────────────────────────────────────────────────
+[sub_resource type="PlaneMesh" id="PlaneMesh_river"]
+size = Vector2(20, 40)
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_ground"]
+size = Vector2(80, 80)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ground"]
+size = Vector3(80, 0.2, 80)
+
+[sub_resource type="CapsuleMesh" id="CapsuleMesh"]
+radius = 0.3
+height = 1.8
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D"]
+radius = 0.3
+height = 1.6
+
+[sub_resource type="SphereMesh" id="SphereMesh"]
+radius = 0.4
+height = 0.8
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_npc"]
+radius = 0.4
+
+[sub_resource type="SphereMesh" id="SphereMesh_stone"]
+radius = 0.25
+height = 0.5
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_stone"]
+radius = 0.3

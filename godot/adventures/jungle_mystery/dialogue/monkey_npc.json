@@ -1,0 +1,27 @@
+{
+  "npc_id": "monkey_npc",
+  "name": "Bandar Mama",
+  "name_hindi": "बंदर मामा",
+  "default_animation": "idle",
+  "approach_animation": "wave",
+  "dialogues": {
+    "greeting": {
+      "text": "Namaste dost! Kya tum jungle mein ek bada rahasya suljhana chahte ho? Mere paas ek tip hai!",
+      "text_hindi": "नमस्ते दोस्त! क्या तुम जंगल में एक बड़ा रहस्य सुलझाना चाहते हो? मेरे पास एक टिप है!",
+      "animation": "talk",
+      "duration": 4.0
+    },
+    "hint": {
+      "text": "Ek clue deta hoon — bridge ke paas kuch khas rang ke patthar hain! Pattern pehchano!",
+      "text_hindi": "एक क्लू देता हूँ — ब्रिज के पास कुछ खास रंग के पत्थर हैं! पैटर्न पहचानो!",
+      "animation": "talk",
+      "duration": 3.5
+    },
+    "farewell": {
+      "text": "Bahut achha kiya champ! Tum sacche Jungle Explorer ho!",
+      "text_hindi": "बहुत अच्छा किया चैंप! तुम सच्चे जंगल एक्सप्लोरर हो!",
+      "animation": "wave",
+      "duration": 3.0
+    }
+  }
+}

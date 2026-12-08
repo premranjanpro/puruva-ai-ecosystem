@@ -1,0 +1,289 @@
+[gd_scene load_steps=12 format=3 uid="uid://jungle_entrance"]
+
+[ext_resource type="Script" path="res://engine/character/player_controller.gd" id="1_player"]
+[ext_resource type="Script" path="res://engine/character/puruva_controller.gd" id="2_puruva"]
+[ext_resource type="Script" path="res://engine/character/camera_controller.gd" id="3_cam"]
+[ext_resource type="Script" path="res://engine/npc/npc_controller.gd" id="4_npc"]
+[ext_resource type="Script" path="res://engine/puzzle/footprint_match.gd" id="5_puzzle"]
+[ext_resource type="Script" path="res://engine/interaction/interactable.gd" id="6_interactable"]
+[ext_resource type="Script" path="res://engine/ui/hud.gd" id="7_hud"]
+[ext_resource type="Script" path="res://engine/ui/joystick.gd" id="8_joystick"]
+[ext_resource type="Script" path="res://engine/ui/dialogue_ui.gd" id="9_dialogue"]
+
+; ── Jungle Entrance Scene ─────────────────────────────────────────────────────
+; World: Jungle Adventure (Adventure ID: jungle_adventure)
+; Scene ID: jungle_entrance
+; Puzzles: FootprintMatch (find 3 animal footprints, match them)
+; NPCs: Bandar (monkey) at jungle clearing
+; Assets: Replace placeholder MeshInstance3D with Quaternius jungle pack
+;         - Jungle_Terrain.glb  → environment/jungle_terrain.glb
+;         - Character_Monkey.glb → animals/monkey.glb
+;         - Character_Puruva.glb → characters/puruva.glb
+
+[node name="JungleEntrance" type="Node3D"]
+metadata/scene_id = "jungle_entrance"
+metadata/adventure_id = "jungle_adventure"
+metadata/display_name = "Jungle Entrance"
+
+; ── Environment ────────────────────────────────────────────────────────────────
+[node name="Environment" type="Node3D" parent="."]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="Environment"]
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="Environment"]
+transform = Transform3D(0.866, -0.354, 0.354, 0, 0.707, 0.707, -0.5, -0.612, 0.612, 0, 10, 0)
+light_energy = 1.2
+shadow_enabled = true
+directional_shadow_mode = 2
+directional_shadow_max_distance = 80.0
+
+[node name="FogVolume" type="FogVolume" parent="Environment"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3, 0)
+size = Vector3(80, 6, 80)
+material = null
+metadata/note = "Attach FogMaterial with density 0.01 for jungle atmosphere"
+
+; ── Terrain (Placeholder — replace with Quaternius Jungle Terrain.glb) ────────
+[node name="Terrain" type="StaticBody3D" parent="."]
+metadata/asset_slot = "environment/jungle_terrain.glb"
+
+[node name="GroundMesh" type="MeshInstance3D" parent="Terrain"]
+mesh = SubResource("PlaneMesh")
+cast_shadow = 0
+
+[node name="GroundCollision" type="CollisionShape3D" parent="Terrain"]
+shape = SubResource("BoxShape3D_ground")
+
+; ── Player ─────────────────────────────────────────────────────────────────────
+[node name="Player" type="CharacterBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 5)
+collision_layer = 2
+collision_mask = 1
+script = ExtResource("1_player")
+metadata/asset_slot = "characters/player.glb"
+
+[node name="PlayerMesh" type="MeshInstance3D" parent="Player"]
+mesh = SubResource("CapsuleMesh")
+metadata/replace_with = "characters/player.glb"
+
+[node name="PlayerCollision" type="CollisionShape3D" parent="Player"]
+shape = SubResource("CapsuleShape3D_player")
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Player"]
+metadata/note = "Add idle/walk/run animations from Quaternius character pack"
+
+; ── Puruva AI Character ────────────────────────────────────────────────────────
+[node name="Puruva" type="CharacterBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 0.5, 4)
+collision_layer = 2
+collision_mask = 1
+script = ExtResource("2_puruva")
+metadata/asset_slot = "characters/puruva.glb"
+
+[node name="PuruvaMesh" type="MeshInstance3D" parent="Puruva"]
+mesh = SubResource("CapsuleMesh")
+metadata/replace_with = "characters/puruva.glb"
+
+[node name="PuruvaCollision" type="CollisionShape3D" parent="Puruva"]
+shape = SubResource("CapsuleShape3D_player")
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Puruva"]
+metadata/note = "Add idle/walk/talk/celebrate animations"
+
+[node name="NavigationAgent3D" type="NavigationAgent3D" parent="Puruva"]
+path_desired_distance = 0.5
+target_desired_distance = 0.5
+
+; ── Camera ─────────────────────────────────────────────────────────────────────
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.94, 0.342, 0, -0.342, 0.94, 0, 5, 10)
+script = ExtResource("3_cam")
+target_path = NodePath("../Player")
+distance = 6.0
+height = 3.5
+
+; ── NPC: Bandar (Monkey) ───────────────────────────────────────────────────────
+[node name="BandarMonkey" type="CharacterBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 0.5, 2)
+collision_layer = 4
+collision_mask = 1
+script = ExtResource("4_npc")
+npc_id = "monkey_npc"
+interaction_radius = 3.5
+metadata/asset_slot = "animals/monkey.glb"
+
+[node name="MonkeyMesh" type="MeshInstance3D" parent="BandarMonkey"]
+mesh = SubResource("SphereMesh")
+metadata/replace_with = "animals/monkey.glb"
+
+[node name="MonkeyCollision" type="CollisionShape3D" parent="BandarMonkey"]
+shape = SubResource("SphereShape3D_npc")
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="BandarMonkey"]
+
+; ── Footprint Puzzle ────────────────────────────────────────────────────────────
+[node name="FootprintPuzzle" type="Node3D" parent="."]
+script = ExtResource("5_puzzle")
+puzzle_id = "jungle_footprints"
+required_matches = 3
+
+[node name="Footprint_Tiger" type="Area3D" parent="FootprintPuzzle"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0.05, -2)
+collision_layer = 4
+collision_mask = 2
+script = ExtResource("6_interactable")
+item_id = "footprint_tiger"
+interaction_label = "Tiger ka paanv! 🐅"
+
+[node name="TigerFootprintMesh" type="MeshInstance3D" parent="FootprintPuzzle/Footprint_Tiger"]
+mesh = SubResource("BoxMesh_fp")
+
+[node name="TigerCollision" type="CollisionShape3D" parent="FootprintPuzzle/Footprint_Tiger"]
+shape = SubResource("BoxShape3D_fp")
+
+[node name="Footprint_Elephant" type="Area3D" parent="FootprintPuzzle"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0.05, -4)
+collision_layer = 4
+collision_mask = 2
+script = ExtResource("6_interactable")
+item_id = "footprint_elephant"
+interaction_label = "Haathi ka paanv! 🐘"
+
+[node name="ElephantFootprintMesh" type="MeshInstance3D" parent="FootprintPuzzle/Footprint_Elephant"]
+mesh = SubResource("BoxMesh_fp")
+
+[node name="ElephantCollision" type="CollisionShape3D" parent="FootprintPuzzle/Footprint_Elephant"]
+shape = SubResource("BoxShape3D_fp")
+
+[node name="Footprint_Deer" type="Area3D" parent="FootprintPuzzle"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0.05, -6)
+collision_layer = 4
+collision_mask = 2
+script = ExtResource("6_interactable")
+item_id = "footprint_deer"
+interaction_label = "Hiran ka paanv! 🦌"
+
+[node name="DeerFootprintMesh" type="MeshInstance3D" parent="FootprintPuzzle/Footprint_Deer"]
+mesh = SubResource("BoxMesh_fp")
+
+[node name="DeerCollision" type="CollisionShape3D" parent="FootprintPuzzle/Footprint_Deer"]
+shape = SubResource("BoxShape3D_fp")
+
+; ── Navigation Region ──────────────────────────────────────────────────────────
+[node name="NavigationRegion3D" type="NavigationRegion3D" parent="."]
+metadata/note = "Bake NavMesh in Godot Editor: Project > Bake NavigationMesh"
+
+; ── HUD (Canvas Layer) ─────────────────────────────────────────────────────────
+[node name="HUD" type="CanvasLayer" parent="."]
+layer = 5
+
+[node name="HudContainer" type="VBoxContainer" parent="HUD"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_right = -10
+offset_top = 10
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="TopBar" type="HBoxContainer" parent="HUD/HudContainer"]
+layout_mode = 2
+
+[node name="StarsLabel" type="Label" parent="HUD/HudContainer/TopBar"]
+layout_mode = 2
+text = "⭐ 0"
+
+[node name="HintButton" type="Button" parent="HUD/HudContainer"]
+layout_mode = 2
+text = "💡 Hint"
+anchor_left = 1.0
+anchor_right = 1.0
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = -90
+offset_top = -44
+offset_right = -10
+offset_bottom = -10
+
+[node name="BackButton" type="Button" parent="HUD/HudContainer"]
+layout_mode = 2
+text = "← Back"
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 10
+offset_top = -44
+offset_right = 80
+offset_bottom = -10
+
+[node name="HudScript" type="Node" parent="HUD"]
+script = ExtResource("7_hud")
+stars_label_path = NodePath("../HudContainer/TopBar/StarsLabel")
+hint_button_path = NodePath("../HudContainer/HintButton")
+back_button_path = NodePath("../HudContainer/BackButton")
+
+[node name="VirtualJoystick" type="Control" parent="HUD"]
+layout_mode = 1
+anchor_left = 0.0
+anchor_right = 0.25
+anchor_top = 0.65
+anchor_bottom = 1.0
+script = ExtResource("8_joystick")
+
+; ── Dialogue UI ────────────────────────────────────────────────────────────────
+[node name="DialogueLayer" type="CanvasLayer" parent="."]
+layer = 8
+
+[node name="DialogueUINode" type="Node" parent="DialogueLayer"]
+script = ExtResource("9_dialogue")
+
+[node name="BubblePanel" type="PanelContainer" parent="DialogueLayer"]
+layout_mode = 1
+anchor_left = 0.05
+anchor_right = 0.95
+anchor_top = 0.72
+anchor_bottom = 0.92
+visible = false
+
+[node name="VBox" type="VBoxContainer" parent="DialogueLayer/BubblePanel"]
+layout_mode = 2
+
+[node name="SpeakerLabel" type="Label" parent="DialogueLayer/BubblePanel/VBox"]
+layout_mode = 2
+text = "Puruva"
+theme_override_font_sizes/font_size = 13
+
+[node name="TextLabel" type="Label" parent="DialogueLayer/BubblePanel/VBox"]
+layout_mode = 2
+text = ""
+theme_override_font_sizes/font_size = 14
+autowrap_mode = 3
+
+; ── Sub-resources (placeholder shapes — replaced by actual mesh/collision from GLB) ──
+
+[sub_resource type="PlaneMesh" id="PlaneMesh"]
+size = Vector2(80, 80)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ground"]
+size = Vector3(80, 0.2, 80)
+
+[sub_resource type="CapsuleMesh" id="CapsuleMesh"]
+radius = 0.3
+height = 1.8
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
+radius = 0.3
+height = 1.6
+
+[sub_resource type="SphereMesh" id="SphereMesh"]
+radius = 0.4
+height = 0.8
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_npc"]
+radius = 0.4
+
+[sub_resource type="BoxMesh" id="BoxMesh_fp"]
+size = Vector3(0.4, 0.05, 0.3)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_fp"]
+size = Vector3(0.4, 0.15, 0.3)

@@ -1,0 +1,275 @@
+[gd_scene load_steps=9 format=3 uid="uid://mystery_box_area"]
+
+[ext_resource type="Script" path="res://engine/character/player_controller.gd" id="1_player"]
+[ext_resource type="Script" path="res://engine/character/puruva_controller.gd" id="2_puruva"]
+[ext_resource type="Script" path="res://engine/character/camera_controller.gd" id="3_cam"]
+[ext_resource type="Script" path="res://engine/puzzle/mystery_box.gd" id="4_puzzle"]
+[ext_resource type="Script" path="res://engine/interaction/interactable.gd" id="5_interactable"]
+[ext_resource type="Script" path="res://engine/ui/hud.gd" id="6_hud"]
+[ext_resource type="Script" path="res://engine/ui/joystick.gd" id="7_joystick"]
+[ext_resource type="Script" path="res://engine/ui/dialogue_ui.gd" id="8_dialogue"]
+
+; ── Mystery Box Area Scene ────────────────────────────────────────────────────
+; World: Jungle Adventure (Adventure ID: jungle_adventure)
+; Scene ID: mystery_box_area
+; Puzzle: MysteryBox — open the chest by answering Puruva's question (symbol match)
+; Assets: Quaternius / Kenney crate/chest model
+;         - forest_clearing.glb → environment/forest_clearing.glb
+;         - chest.glb           → props/chest.glb
+
+[node name="MysteryBoxArea" type="Node3D"]
+metadata/scene_id = "mystery_box_area"
+metadata/adventure_id = "jungle_adventure"
+metadata/display_name = "Mystery Box Clearing"
+
+; ── Environment ────────────────────────────────────────────────────────────────
+[node name="Environment" type="Node3D" parent="."]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="Environment"]
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="Environment"]
+transform = Transform3D(1, 0, 0, 0, 0.866, 0.5, 0, -0.5, 0.866, 0, 10, 0)
+light_energy = 1.0
+shadow_enabled = true
+
+[node name="SpotLight3D" type="SpotLight3D" parent="Environment"]
+transform = Transform3D(1, 0, 0, 0, -0.707, 0.707, 0, -0.707, -0.707, 0, 5, 0)
+light_energy = 2.0
+light_color = Color(1, 0.95, 0.7, 1)
+spot_range = 8.0
+spot_angle = 35.0
+metadata/note = "Dramatic spotlight on the mystery box"
+
+; ── Terrain ────────────────────────────────────────────────────────────────────
+[node name="Terrain" type="StaticBody3D" parent="."]
+metadata/asset_slot = "environment/forest_clearing.glb"
+
+[node name="GroundMesh" type="MeshInstance3D" parent="Terrain"]
+mesh = SubResource("PlaneMesh_ground")
+
+[node name="GroundCollision" type="CollisionShape3D" parent="Terrain"]
+shape = SubResource("BoxShape3D_ground")
+
+; ── Stone Pillars (Decorative atmosphere — replace with Quaternius props) ──────
+[node name="Pillar_L" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.5, 1, -3)
+metadata/asset_slot = "props/stone_pillar.glb"
+
+[node name="PillarLMesh" type="MeshInstance3D" parent="Pillar_L"]
+mesh = SubResource("BoxMesh_pillar")
+
+[node name="PillarLCollision" type="CollisionShape3D" parent="Pillar_L"]
+shape = SubResource("BoxShape3D_pillar")
+
+[node name="Pillar_R" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 1, -3)
+metadata/asset_slot = "props/stone_pillar.glb"
+
+[node name="PillarRMesh" type="MeshInstance3D" parent="Pillar_R"]
+mesh = SubResource("BoxMesh_pillar")
+
+[node name="PillarRCollision" type="CollisionShape3D" parent="Pillar_R"]
+shape = SubResource("BoxShape3D_pillar")
+
+; ── Player ─────────────────────────────────────────────────────────────────────
+[node name="Player" type="CharacterBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 3)
+collision_layer = 2
+collision_mask = 1
+script = ExtResource("1_player")
+
+[node name="PlayerMesh" type="MeshInstance3D" parent="Player"]
+mesh = SubResource("CapsuleMesh")
+metadata/replace_with = "characters/player.glb"
+
+[node name="PlayerCollision" type="CollisionShape3D" parent="Player"]
+shape = SubResource("CapsuleShape3D")
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Player"]
+
+; ── Puruva ─────────────────────────────────────────────────────────────────────
+[node name="Puruva" type="CharacterBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.2, 0.5, 2)
+collision_layer = 2
+collision_mask = 1
+script = ExtResource("2_puruva")
+
+[node name="PuruvaMesh" type="MeshInstance3D" parent="Puruva"]
+mesh = SubResource("CapsuleMesh")
+metadata/replace_with = "characters/puruva.glb"
+
+[node name="PuruvaCollision" type="CollisionShape3D" parent="Puruva"]
+shape = SubResource("CapsuleShape3D")
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Puruva"]
+
+[node name="NavigationAgent3D" type="NavigationAgent3D" parent="Puruva"]
+path_desired_distance = 0.5
+target_desired_distance = 0.5
+
+; ── Camera ─────────────────────────────────────────────────────────────────────
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.94, 0.342, 0, -0.342, 0.94, 0, 5, 9)
+script = ExtResource("3_cam")
+target_path = NodePath("../Player")
+distance = 5.0
+height = 3.0
+
+; ── Mystery Box ────────────────────────────────────────────────────────────────
+[node name="MysteryBox" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4, -1)
+collision_layer = 4
+collision_mask = 2
+script = ExtResource("4_puzzle")
+puzzle_id = "mystery_chest"
+metadata/asset_slot = "props/chest.glb"
+
+[node name="BoxMesh" type="MeshInstance3D" parent="MysteryBox"]
+mesh = SubResource("BoxMesh_chest")
+metadata/replace_with = "props/chest.glb"
+metadata/note = "Replace with animated chest from Kenney or Quaternius props pack"
+
+[node name="BoxCollision" type="CollisionShape3D" parent="MysteryBox"]
+shape = SubResource("BoxShape3D_chest")
+
+[node name="OpenParticles" type="GPUParticles3D" parent="MysteryBox"]
+emitting = false
+amount = 24
+lifetime = 1.2
+one_shot = true
+metadata/note = "Particle burst on puzzle solved — stars/sparkles effect"
+
+[node name="InteractableProxy" type="Area3D" parent="MysteryBox"]
+collision_layer = 4
+collision_mask = 2
+script = ExtResource("5_interactable")
+item_id = "mystery_chest"
+interaction_label = "Rahasya ka Sanduk! 🎁"
+
+[node name="ProxyCollision" type="CollisionShape3D" parent="MysteryBox/InteractableProxy"]
+shape = SubResource("SphereShape3D_trigger")
+
+; ── Symbol Hint Panels (3 rune stones around the box) ─────────────────────────
+; These light up when the correct symbol is spoken to Puruva
+[node name="RuneStone_A" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.9, 0.3, -2)
+mesh = SubResource("BoxMesh_rune")
+
+[node name="RuneStone_B" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, -2.5)
+mesh = SubResource("BoxMesh_rune")
+
+[node name="RuneStone_C" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.9, 0.3, -2)
+mesh = SubResource("BoxMesh_rune")
+
+; ── Navigation Region ──────────────────────────────────────────────────────────
+[node name="NavigationRegion3D" type="NavigationRegion3D" parent="."]
+
+; ── HUD, Joystick, Dialogue ────────────────────────────────────────────────────
+[node name="HUD" type="CanvasLayer" parent="."]
+layer = 5
+
+[node name="HudContainer" type="VBoxContainer" parent="HUD"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="TopBar" type="HBoxContainer" parent="HUD/HudContainer"]
+layout_mode = 2
+
+[node name="StarsLabel" type="Label" parent="HUD/HudContainer/TopBar"]
+text = "⭐ 0"
+
+[node name="HintButton" type="Button" parent="HUD/HudContainer"]
+text = "💡 Hint"
+anchor_left = 1.0
+anchor_right = 1.0
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = -90
+offset_top = -44
+offset_right = -10
+offset_bottom = -10
+
+[node name="BackButton" type="Button" parent="HUD/HudContainer"]
+text = "← Back"
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 10
+offset_top = -44
+offset_right = 80
+offset_bottom = -10
+
+[node name="HudScript" type="Node" parent="HUD"]
+script = ExtResource("6_hud")
+stars_label_path = NodePath("../HudContainer/TopBar/StarsLabel")
+hint_button_path = NodePath("../HudContainer/HintButton")
+back_button_path = NodePath("../HudContainer/BackButton")
+
+[node name="VirtualJoystick" type="Control" parent="HUD"]
+anchor_left = 0.0
+anchor_right = 0.25
+anchor_top = 0.65
+anchor_bottom = 1.0
+script = ExtResource("7_joystick")
+
+[node name="DialogueLayer" type="CanvasLayer" parent="."]
+layer = 8
+
+[node name="DialogueUINode" type="Node" parent="DialogueLayer"]
+script = ExtResource("8_dialogue")
+
+[node name="BubblePanel" type="PanelContainer" parent="DialogueLayer"]
+layout_mode = 1
+anchor_left = 0.05
+anchor_right = 0.95
+anchor_top = 0.72
+anchor_bottom = 0.92
+visible = false
+
+[node name="VBox" type="VBoxContainer" parent="DialogueLayer/BubblePanel"]
+layout_mode = 2
+
+[node name="SpeakerLabel" type="Label" parent="DialogueLayer/BubblePanel/VBox"]
+text = "Puruva"
+theme_override_font_sizes/font_size = 13
+
+[node name="TextLabel" type="Label" parent="DialogueLayer/BubblePanel/VBox"]
+text = ""
+theme_override_font_sizes/font_size = 14
+autowrap_mode = 3
+
+; ── Sub-resources ──────────────────────────────────────────────────────────────
+[sub_resource type="PlaneMesh" id="PlaneMesh_ground"]
+size = Vector2(60, 60)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ground"]
+size = Vector3(60, 0.2, 60)
+
+[sub_resource type="CapsuleMesh" id="CapsuleMesh"]
+radius = 0.3
+height = 1.8
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D"]
+radius = 0.3
+height = 1.6
+
+[sub_resource type="BoxMesh" id="BoxMesh_pillar"]
+size = Vector3(0.4, 2.0, 0.4)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_pillar"]
+size = Vector3(0.4, 2.0, 0.4)
+
+[sub_resource type="BoxMesh" id="BoxMesh_chest"]
+size = Vector3(0.8, 0.6, 0.6)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_chest"]
+size = Vector3(0.8, 0.6, 0.6)
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_trigger"]
+radius = 1.5
+
+[sub_resource type="BoxMesh" id="BoxMesh_rune"]
+size = Vector3(0.3, 0.4, 0.08)

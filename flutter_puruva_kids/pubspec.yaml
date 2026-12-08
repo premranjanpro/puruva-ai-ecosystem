@@ -1,0 +1,47 @@
+name: pruva_voice
+description: Puruva AI Kids — Adventure + Learning companion app
+publish_to: 'none'
+version: 1.0.0+1
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # ── Existing (unchanged) ────────────────────────────────────────────────────
+  http: ^1.2.2
+  shared_preferences: ^2.3.2
+  livekit_client: ^2.3.6
+  firebase_core: ^3.6.0
+  firebase_messaging: ^15.1.3
+  signalr_netcore: ^1.3.5
+  flutter_widget_from_html: ^0.15.1
+  permission_handler: ^11.3.1
+  audioplayers: ^6.7.1
+  image_picker: ^1.2.3
+  wakelock_plus: ^1.2.8
+  video_player: ^2.9.2
+  rive: ^0.13.1
+  flutter_tts: ^4.2.5
+
+  # ── Adventure Engine additions ──────────────────────────────────────────────
+  crypto: ^3.0.3               # SHA-256 for adventure package integrity
+  path_provider: ^2.1.4        # Local package cache directory
+  google_fonts: ^6.2.1         # AdventureMapScreen typography
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/logo.png
+    - assets/pruva-ai.png
+    - assets/sounds/ringtone.mp3
+    - assets/sounds/ringback.mp3
+    - assets/sounds/call_connect.mp3
+    - assets/sounds/call_disconnect.mp3
+    - assets/sounds/call_reconnect.mp3
+    - assets/characters/

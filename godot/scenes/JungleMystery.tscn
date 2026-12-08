@@ -1,0 +1,568 @@
+[gd_scene load_steps=16 format=3 uid="uid://jungle_mystery_main"]
+
+[ext_resource type="Script" path="res://engine/adventure/jungle_mystery.gd" id="1_jm"]
+[ext_resource type="Script" path="res://engine/ui/fade_overlay.gd" id="2_fade"]
+[ext_resource type="Mesh" path="res://assets/3d/jungle/jungle_tree.glb" id="3_tree"]
+[ext_resource type="Mesh" path="res://assets/3d/jungle/jungle_rock.glb" id="4_rock"]
+[ext_resource type="Mesh" path="res://assets/3d/jungle/wooden_bridge.glb" id="5_bridge"]
+[ext_resource type="Mesh" path="res://assets/3d/jungle/mystery_box.glb" id="6_chest"]
+[ext_resource type="Mesh" path="res://assets/3d/jungle/cave_entrance.glb" id="7_cave"]
+[ext_resource type="Mesh" path="res://assets/3d/jungle/elephant_calf.glb" id="8_elephant"]
+[ext_resource type="Mesh" path="res://assets/3d/jungle/crystal_flower.glb" id="9_crystal"]
+[ext_resource type="Mesh" path="res://assets/3d/characters/player.glb" id="10_player"]
+[ext_resource type="Mesh" path="res://assets/3d/jungle/monkey.glb" id="11_monkey"]
+
+; ── Jungle Mystery Scene ───────────────────────────────────────────────────────
+; Full adventure scene: jungle, river, bridge, cave, elephant rescue.
+; All 3D assets are local GLB files. No external downloads.
+
+[node name="JungleMystery" type="Node3D"]
+script = ExtResource("1_jm")
+
+; ─────────────────────────── ENVIRONMENT ────────────────────────────────────────
+[node name="Environment" type="Node3D" parent="."]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="Environment"]
+
+[node name="Sun" type="DirectionalLight3D" parent="Environment"]
+transform = Transform3D(0.866, -0.354, 0.354, 0, 0.707, 0.707, -0.5, -0.612, 0.612, 0, 20, 5)
+light_energy = 1.3
+light_color = Color(1.0, 0.95, 0.82, 1)
+shadow_enabled = true
+directional_shadow_mode = 2
+directional_shadow_max_distance = 120.0
+
+; Ambient jungle fill light
+[node name="AmbientFill" type="OmniLight3D" parent="Environment"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5, 0)
+light_color = Color(0.3, 0.7, 0.3, 1)
+light_energy = 0.35
+omni_range = 60.0
+
+; Fog for jungle atmosphere
+[node name="FogVolume" type="FogVolume" parent="Environment"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, 0)
+size = Vector3(120, 8, 120)
+
+; ─────────────────────────── WORLD ──────────────────────────────────────────────
+[node name="World" type="Node3D" parent="."]
+
+; Ground terrain
+[node name="Terrain" type="StaticBody3D" parent="World"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="GroundMesh" type="MeshInstance3D" parent="World/Terrain"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+cast_shadow = 0
+
+[node name="GroundCol" type="CollisionShape3D" parent="World/Terrain"]
+
+; River (visual only — flat blue mesh)
+[node name="River" type="MeshInstance3D" parent="World"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0.05, 0)
+cast_shadow = 0
+
+; ── Trees scattered around jungle ──────────────────────────────────────────────
+[node name="Tree_A" type="MeshInstance3D" parent="World"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 0, -6)
+mesh = ExtResource("3_tree")
+
+[node name="Tree_B" type="MeshInstance3D" parent="World"]
+transform = Transform3D(0.9, 0, 0, 0, 0.9, 0, 0, 0, 0.9, -12, 0, -2)
+mesh = ExtResource("3_tree")
+
+[node name="Tree_C" type="MeshInstance3D" parent="World"]
+transform = Transform3D(1.1, 0, 0, 0, 1.1, 0, 0, 0, 1.1, 8, 0, -8)
+mesh = ExtResource("3_tree")
+
+[node name="Tree_D" type="MeshInstance3D" parent="World"]
+transform = Transform3D(0.85, 0, 0, 0, 0.85, 0, 0, 0, 0.85, 14, 0, -4)
+mesh = ExtResource("3_tree")
+
+[node name="Tree_E" type="MeshInstance3D" parent="World"]
+transform = Transform3D(1.0, 0, 0, 0, 1.0, 0, 0, 0, 1.0, -6, 0, 10)
+mesh = ExtResource("3_tree")
+
+[node name="Tree_F" type="MeshInstance3D" parent="World"]
+transform = Transform3D(1.2, 0, 0, 0, 1.2, 0, 0, 0, 1.2, 10, 0, 12)
+mesh = ExtResource("3_tree")
+
+[node name="Tree_G" type="MeshInstance3D" parent="World"]
+transform = Transform3D(0.95, 0, 0, 0, 0.95, 0, 0, 0, 0.95, -15, 0, 8)
+mesh = ExtResource("3_tree")
+
+; ── Rocks ────────────────────────────────────────────────────────────────────
+[node name="Rock_A" type="MeshInstance3D" parent="World"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 0, -4)
+mesh = ExtResource("4_rock")
+
+[node name="Rock_B" type="MeshInstance3D" parent="World"]
+transform = Transform3D(1.3, 0, 0, 0, 1.3, 0, 0, 0, 1.3, 7, 0, 3)
+mesh = ExtResource("4_rock")
+
+[node name="Rock_C" type="MeshInstance3D" parent="World"]
+transform = Transform3D(0.8, 0, 0, 0, 0.8, 0, 0, 0, 0.8, -8, 0, 6)
+mesh = ExtResource("4_rock")
+
+; ── Wooden Bridge ────────────────────────────────────────────────────────────
+[node name="Bridge" type="MeshInstance3D" parent="World"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0.12, -1)
+mesh = ExtResource("5_bridge")
+
+[node name="BridgeBody" type="StaticBody3D" parent="World"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0.12, -1)
+collision_layer = 1
+
+[node name="BridgeCol" type="CollisionShape3D" parent="World/BridgeBody"]
+
+; ── Footprint Clues ──────────────────────────────────────────────────────────
+[node name="Clue_Footprint1" type="Area3D" parent="World"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0.1, -3)
+collision_layer = 8
+collision_mask = 2
+
+[node name="Clue1Mesh" type="MeshInstance3D" parent="World/Clue_Footprint1"]
+
+[node name="Clue1Col" type="CollisionShape3D" parent="World/Clue_Footprint1"]
+
+[node name="Clue_Footprint2" type="Area3D" parent="World"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0.1, -5)
+collision_layer = 8
+collision_mask = 2
+
+[node name="Clue2Mesh" type="MeshInstance3D" parent="World/Clue_Footprint2"]
+
+[node name="Clue2Col" type="CollisionShape3D" parent="World/Clue_Footprint2"]
+
+[node name="Clue_Footprint3" type="Area3D" parent="World"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 0.1, 3)
+collision_layer = 8
+collision_mask = 2
+
+[node name="Clue3Mesh" type="MeshInstance3D" parent="World/Clue_Footprint3"]
+
+[node name="Clue3Col" type="CollisionShape3D" parent="World/Clue_Footprint3"]
+
+; ── Mystery Chest ────────────────────────────────────────────────────────────
+[node name="MysteryChest" type="Area3D" parent="World"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9, 0.05, -6)
+collision_layer = 8
+collision_mask = 2
+
+[node name="ChestMesh" type="MeshInstance3D" parent="World/MysteryChest"]
+mesh = ExtResource("6_chest")
+
+[node name="ChestCol" type="CollisionShape3D" parent="World/MysteryChest"]
+
+; Chest glow point light
+[node name="ChestGlow" type="OmniLight3D" parent="World/MysteryChest"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)
+light_color = Color(1.0, 0.8, 0.2, 1)
+light_energy = 2.0
+omni_range = 4.0
+
+; ── Golden Path (visible after chest opened) ─────────────────────────────────
+[node name="GoldenPath" type="Node3D" parent="World"]
+visible = false
+
+[node name="GoldenPathMesh" type="MeshInstance3D" parent="World/GoldenPath"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 0.05, -8)
+
+[node name="GoldenPathLight" type="OmniLight3D" parent="World/GoldenPath"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 1.5, -8)
+light_color = Color(1.0, 0.9, 0.2, 1)
+light_energy = 3.5
+omni_range = 10.0
+
+; ── Cave Area ────────────────────────────────────────────────────────────────
+[node name="CaveEntrance" type="Area3D" parent="World"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18, 0, -10)
+collision_layer = 8
+collision_mask = 2
+
+[node name="CaveMesh" type="MeshInstance3D" parent="World/CaveEntrance"]
+mesh = ExtResource("7_cave")
+
+[node name="CaveCol" type="CollisionShape3D" parent="World/CaveEntrance"]
+
+[node name="CaveLight" type="OmniLight3D" parent="World/CaveEntrance"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 1.5)
+light_color = Color(0.4, 0.8, 1.0, 1)
+light_energy = 2.5
+omni_range = 6.0
+
+; ── Cave Interior ────────────────────────────────────────────────────────────
+[node name="Cave" type="Node3D" parent="World"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20, 0, -14)
+
+; Crystal 1
+[node name="Crystal1" type="Area3D" parent="World/Cave"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0, 0)
+collision_layer = 8
+collision_mask = 2
+
+[node name="Mesh" type="MeshInstance3D" parent="World/Cave/Crystal1"]
+mesh = ExtResource("9_crystal")
+
+[node name="Col" type="CollisionShape3D" parent="World/Cave/Crystal1"]
+
+[node name="Light" type="OmniLight3D" parent="World/Cave/Crystal1"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0)
+light_color = Color(0.2, 0.8, 1.0, 1)
+light_energy = 1.5
+omni_range = 3.0
+
+; Crystal 2
+[node name="Crystal2" type="Area3D" parent="World/Cave"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 2)
+collision_layer = 8
+collision_mask = 2
+
+[node name="Mesh" type="MeshInstance3D" parent="World/Cave/Crystal2"]
+mesh = ExtResource("9_crystal")
+
+[node name="Col" type="CollisionShape3D" parent="World/Cave/Crystal2"]
+
+[node name="Light" type="OmniLight3D" parent="World/Cave/Crystal2"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0)
+light_color = Color(0.8, 0.3, 1.0, 1)
+light_energy = 1.5
+omni_range = 3.0
+
+; Crystal 3
+[node name="Crystal3" type="Area3D" parent="World/Cave"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 0)
+collision_layer = 8
+collision_mask = 2
+
+[node name="Mesh" type="MeshInstance3D" parent="World/Cave/Crystal3"]
+mesh = ExtResource("9_crystal")
+
+[node name="Col" type="CollisionShape3D" parent="World/Cave/Crystal3"]
+
+[node name="Light" type="OmniLight3D" parent="World/Cave/Crystal3"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0)
+light_color = Color(1.0, 0.85, 0.1, 1)
+light_energy = 1.5
+omni_range = 3.0
+
+; ── Baby Elephant ────────────────────────────────────────────────────────────
+[node name="BabyElephant" type="MeshInstance3D" parent="World"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22, 0, -15)
+mesh = ExtResource("8_elephant")
+visible = false
+
+; ── Monkey NPC ───────────────────────────────────────────────────────────────
+[node name="MonkeyNPC" type="MeshInstance3D" parent="World"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 2.5, -5)
+mesh = ExtResource("11_monkey")
+
+; ── Victory Particles ────────────────────────────────────────────────────────
+[node name="VictoryParticles" type="GPUParticles3D" parent="World"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22, 2, -15)
+emitting = false
+amount = 80
+lifetime = 3.0
+explosiveness = 0.6
+
+; ─────────────────────────── PLAYER ─────────────────────────────────────────────
+[node name="Player" type="CharacterBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+collision_layer = 2
+collision_mask = 1
+
+[node name="PlayerMesh" type="MeshInstance3D" parent="Player"]
+mesh = ExtResource("10_player")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.9, 0)
+
+[node name="PlayerCollision" type="CollisionShape3D" parent="Player"]
+
+; ─────────────────────────── CAMERA ─────────────────────────────────────────────
+[node name="CameraArm" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.87, 0.5, 0, -0.5, 0.87, 0, 5, 8)
+
+[node name="Camera3D" type="Camera3D" parent="CameraArm"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+fov = 65.0
+
+; ─────────────────────────── HUD ─────────────────────────────────────────────────
+[node name="HUD" type="CanvasLayer" parent="."]
+layer = 10
+
+; Progress bar (top center)
+[node name="ProgressBar" type="ProgressBar" parent="HUD"]
+layout_mode = 1
+anchor_left = 0.2
+anchor_right = 0.8
+anchor_top = 0.0
+anchor_bottom = 0.0
+offset_top = 8
+offset_bottom = 30
+show_percentage = false
+value = 0
+
+; Clue counter (top left)
+[node name="ClueLabel" type="Label" parent="HUD"]
+layout_mode = 1
+anchor_left = 0.0
+anchor_right = 0.4
+anchor_top = 0.0
+anchor_bottom = 0.0
+offset_top = 36
+offset_bottom = 64
+text = "Sookhe: 0 / 3 🔍"
+theme_override_font_sizes/font_size = 16
+
+; Back button (top right)
+[node name="BackButton" type="Button" parent="HUD"]
+layout_mode = 1
+anchor_left = 1.0
+anchor_right = 1.0
+anchor_top = 0.0
+anchor_bottom = 0.0
+offset_left = -100
+offset_right = -8
+offset_top = 8
+offset_bottom = 44
+text = "← Wapas"
+theme_override_font_sizes/font_size = 14
+
+; Hint panel (hidden by default)
+[node name="HintPanel" type="Panel" parent="HUD"]
+layout_mode = 1
+anchor_left = 0.1
+anchor_right = 0.9
+anchor_top = 0.05
+anchor_bottom = 0.18
+visible = false
+
+[node name="HintLabel" type="Label" parent="HUD/HintPanel"]
+layout_mode = 1
+anchor_left = 0.0
+anchor_right = 1.0
+anchor_top = 0.0
+anchor_bottom = 1.0
+offset_left = 12
+offset_right = -12
+autowrap_mode = 3
+horizontal_alignment = 1
+
+; Dialogue panel (bottom)
+[node name="DialoguePanel" type="Panel" parent="HUD"]
+layout_mode = 1
+anchor_left = 0.05
+anchor_right = 0.95
+anchor_top = 0.78
+anchor_bottom = 0.96
+visible = false
+
+[node name="SpeakerLabel" type="Label" parent="HUD/DialoguePanel"]
+layout_mode = 1
+anchor_left = 0.0
+anchor_right = 1.0
+anchor_top = 0.0
+anchor_bottom = 0.0
+offset_top = 6
+offset_bottom = 28
+text = "Puruva"
+theme_override_font_sizes/font_size = 13
+
+[node name="DialogueText" type="Label" parent="HUD/DialoguePanel"]
+layout_mode = 1
+anchor_left = 0.0
+anchor_right = 1.0
+anchor_top = 0.0
+anchor_bottom = 1.0
+offset_left = 10
+offset_right = -10
+offset_top = 30
+offset_bottom = -8
+autowrap_mode = 3
+theme_override_font_sizes/font_size = 15
+
+; Virtual Joystick Base (bottom-left)
+[node name="JoystickBase" type="Control" parent="HUD"]
+layout_mode = 1
+anchor_left = 0.0
+anchor_right = 0.0
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 30
+offset_right = 130
+offset_top = -130
+offset_bottom = -30
+visible = false
+
+[node name="BaseCircle" type="ColorRect" parent="HUD/JoystickBase"]
+layout_mode = 1
+anchor_left = 0.0
+anchor_right = 1.0
+anchor_top = 0.0
+anchor_bottom = 1.0
+color = Color(1, 1, 1, 0.2)
+
+[node name="Knob" type="ColorRect" parent="HUD/JoystickBase"]
+layout_mode = 1
+anchor_left = 0.0
+anchor_right = 0.0
+anchor_top = 0.0
+anchor_bottom = 0.0
+offset_left = 30
+offset_right = 70
+offset_top = 30
+offset_bottom = 70
+color = Color(1, 1, 1, 0.55)
+
+; ── Chest Puzzle Panel ────────────────────────────────────────────────────────
+[node name="ChestPuzzle" type="Panel" parent="HUD"]
+layout_mode = 1
+anchor_left = 0.15
+anchor_right = 0.85
+anchor_top = 0.2
+anchor_bottom = 0.75
+visible = false
+
+[node name="PuzzleTitle" type="Label" parent="HUD/ChestPuzzle"]
+layout_mode = 1
+anchor_left = 0.0
+anchor_right = 1.0
+anchor_top = 0.0
+anchor_bottom = 0.0
+offset_top = 10
+offset_bottom = 44
+text = "Sahi janwar ka totem chuno!"
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 18
+
+[node name="Btn0" type="Button" parent="HUD/ChestPuzzle"]
+layout_mode = 1
+anchor_left = 0.05
+anchor_right = 0.35
+anchor_top = 0.3
+anchor_bottom = 0.7
+text = "🐯 Sher"
+theme_override_font_sizes/font_size = 20
+
+[node name="Btn1" type="Button" parent="HUD/ChestPuzzle"]
+layout_mode = 1
+anchor_left = 0.37
+anchor_right = 0.63
+anchor_top = 0.3
+anchor_bottom = 0.7
+text = "🐘 Haathi"
+theme_override_font_sizes/font_size = 20
+
+[node name="Btn2" type="Button" parent="HUD/ChestPuzzle"]
+layout_mode = 1
+anchor_left = 0.65
+anchor_right = 0.95
+anchor_top = 0.3
+anchor_bottom = 0.7
+text = "🦁 Sher baadam"
+theme_override_font_sizes/font_size = 18
+
+; ── Crystal Puzzle Panel (informational, crystals are 3D interactables) ────────
+[node name="CrystalPuzzle" type="Panel" parent="HUD"]
+layout_mode = 1
+anchor_left = 0.1
+anchor_right = 0.9
+anchor_top = 0.05
+anchor_bottom = 0.2
+visible = false
+
+[node name="CrystalHint" type="Label" parent="HUD/CrystalPuzzle"]
+layout_mode = 1
+anchor_left = 0.0
+anchor_right = 1.0
+anchor_top = 0.0
+anchor_bottom = 1.0
+offset_left = 10
+offset_right = -10
+text = "Teen crystal activate karo: Neela → Peela → Gulaabi"
+horizontal_alignment = 1
+autowrap_mode = 3
+theme_override_font_sizes/font_size = 15
+
+; ── Victory Panel ────────────────────────────────────────────────────────────
+[node name="VictoryPanel" type="Panel" parent="HUD"]
+layout_mode = 1
+anchor_left = 0.1
+anchor_right = 0.9
+anchor_top = 0.15
+anchor_bottom = 0.85
+visible = false
+
+[node name="VictoryTitle" type="Label" parent="HUD/VictoryPanel"]
+layout_mode = 1
+anchor_left = 0.0
+anchor_right = 1.0
+anchor_top = 0.05
+anchor_bottom = 0.25
+text = "🎉 Shabash! Adventure Complete!"
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 26
+
+[node name="VictoryStars" type="Label" parent="HUD/VictoryPanel"]
+layout_mode = 1
+anchor_left = 0.0
+anchor_right = 1.0
+anchor_top = 0.3
+anchor_bottom = 0.5
+text = "⭐ ⭐ ⭐"
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 48
+
+[node name="VictoryBadge" type="Label" parent="HUD/VictoryPanel"]
+layout_mode = 1
+anchor_left = 0.0
+anchor_right = 1.0
+anchor_top = 0.52
+anchor_bottom = 0.68
+text = "🏅 Jungle Explorer Badge Mila!"
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 18
+
+[node name="ContinueBtn" type="Button" parent="HUD/VictoryPanel"]
+layout_mode = 1
+anchor_left = 0.25
+anchor_right = 0.75
+anchor_top = 0.72
+anchor_bottom = 0.9
+text = "Adventure World Wapas Jao"
+theme_override_font_sizes/font_size = 16
+
+; ── Fade Overlay ─────────────────────────────────────────────────────────────
+[node name="FadeLayer" type="CanvasLayer" parent="."]
+layer = 99
+script = ExtResource("2_fade")
+
+; ── Sub-resources ─────────────────────────────────────────────────────────────
+[sub_resource type="PlaneMesh" id="PlaneMesh_ground"]
+size = Vector2(60, 60)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ground"]
+size = Vector3(60, 0.2, 60)
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_river"]
+size = Vector2(3.5, 16)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_bridge"]
+size = Vector3(3.5, 0.25, 1.2)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_fp"]
+size = Vector3(0.8, 0.4, 0.8)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_chest"]
+size = Vector3(0.9, 0.7, 0.7)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_cave"]
+size = Vector3(3.0, 3.0, 3.0)
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_crystal"]
+radius = 0.4
+height = 1.8
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
+radius = 0.3
+height = 1.7

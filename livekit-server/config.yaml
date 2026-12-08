@@ -1,0 +1,14 @@
+port: 7880
+
+rtc:
+  tcp_port: 7881
+  port_range_start: 7882
+
+keys:
+  devkey: devsecretkeyshouldbe48characterslongforsecurity!
+
+# Restrict room codecs to Audio only (Opus & RED redundancy)
+room:
+  enabled_codecs:
+    - mime: audio/opus
+    - mime: audio/red

@@ -1,0 +1,53 @@
+# .NET / C#
+bin/
+obj/
+*.user
+*.suo
+
+# Node / React (admin_puruva)
+node_modules/
+dist/
+
+# Python (ai-agent)
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Flutter / Dart / Android
+.dart_tool/
+.packages
+.pub-cache/
+build/
+.gradle/
+**/android/.gradle/
+**/android/app/libs/godot-lib.aar
+*.apk
+*.aab
+*.ipa
+
+# Godot & Local Binaries (>100MB GitHub limit protection)
+.godot/
+godot/.godot/
+*.exe
+*.zip
+*.so
+godot_pck/*.exe
+godot_pck/*.zip
+
+# Secrets & Environment
+.env
+.env.*
+!.env.example
+
+# Runtime Logs, Recordings & Scratch
+logs/
+*.log
+recordings/
+*.wav
+scratch/
+scratch_*.ps1
+*.tmp
+.DS_Store
+Thumbs.db

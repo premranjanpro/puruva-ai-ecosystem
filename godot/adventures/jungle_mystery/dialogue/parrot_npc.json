@@ -1,0 +1,27 @@
+{
+  "npc_id": "parrot_npc",
+  "name": "Mithu Totey",
+  "name_hindi": "मिट्ठू तोता",
+  "default_animation": "idle",
+  "approach_animation": "wave",
+  "dialogues": {
+    "greeting": {
+      "text": "Squawk! Color pattern! Color pattern! Main jaanta hoon! Squawk!",
+      "text_hindi": "टैं-टैं! रंगों का पैटर्न! रंगों का पैटर्न! मैं जानता हूँ! टैं-टैं!",
+      "animation": "talk",
+      "duration": 3.5
+    },
+    "hint": {
+      "text": "Red Blue Red Blue! Isi tarah dabao! Squawk!",
+      "text_hindi": "लाल नीला लाल नीला! इसी तरह दबाओ! टैं-टैं!",
+      "animation": "talk",
+      "duration": 3.0
+    },
+    "farewell": {
+      "text": "Squawk! Tum champion ho! Kya adventure tha!",
+      "text_hindi": "टैं-टैं! तुम चैंपियन हो! क्या एडवेंचर था!",
+      "animation": "celebrate",
+      "duration": 3.0
+    }
+  }
+}

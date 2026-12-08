@@ -1,0 +1,93 @@
+[gd_scene load_steps=5 format=3 uid="uid://main_scene"]
+
+[ext_resource type="Script" path="res://engine/core/world_manager.gd" id="1_worldmgr"]
+[ext_resource type="Script" path="res://engine/ui/fade_overlay.gd" id="2_fade"]
+[ext_resource type="Script" path="res://engine/ui/adventure_complete_screen.gd" id="3_complete"]
+[ext_resource type="Script" path="res://engine/ui/dialogue_ui.gd" id="4_dialogue"]
+
+; ── Main Scene ────────────────────────────────────────────────────────────────
+; Entry point for the Puruva Adventure Engine.
+; All autoloads (EventBus, GameState, AIBridge, etc.) are registered in project.godot.
+; WorldManager drives scene loading; FadeOverlay provides black-screen transitions.
+
+[node name="Main" type="Node"]
+script = ExtResource("1_worldmgr")
+
+; Container where adventure world scenes are injected by WorldManager
+[node name="WorldContainer" type="Node3D" parent="."]
+
+; ── Global UI Layers ────────────────────────────────────────────────────────────
+
+; Fade overlay (layer 99 — always on top, handles scene transitions)
+[node name="FadeOverlay" type="CanvasLayer" parent="."]
+script = ExtResource("2_fade")
+
+; Adventure Complete screen (layer 20 — appears above HUD after all puzzles solved)
+[node name="AdventureCompleteScreen" type="CanvasLayer" parent="."]
+layer = 20
+script = ExtResource("3_complete")
+
+[node name="Panel" type="PanelContainer" parent="AdventureCompleteScreen"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.1
+anchor_right = 0.9
+anchor_top = 0.2
+anchor_bottom = 0.8
+visible = true
+
+[node name="VBox" type="VBoxContainer" parent="AdventureCompleteScreen/Panel"]
+layout_mode = 2
+alignment = 1
+
+[node name="StarsLabel" type="Label" parent="AdventureCompleteScreen/Panel/VBox"]
+layout_mode = 2
+text = "⭐ Stars Earned!"
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 28
+
+[node name="BadgeLabel" type="Label" parent="AdventureCompleteScreen/Panel/VBox"]
+layout_mode = 2
+text = "🏅 Badge"
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 20
+
+[node name="MessageLabel" type="Label" parent="AdventureCompleteScreen/Panel/VBox"]
+layout_mode = 2
+text = ""
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 15
+autowrap_mode = 3
+
+[node name="ContinueButton" type="Button" parent="AdventureCompleteScreen/Panel/VBox"]
+layout_mode = 2
+text = "Back to Puruva 🌸"
+theme_override_font_sizes/font_size = 16
+custom_minimum_size = Vector2(0, 44)
+
+; Global dialogue UI (persists across scene transitions — shown by EventBus signals)
+[node name="GlobalDialogueLayer" type="CanvasLayer" parent="."]
+layer = 15
+
+[node name="GlobalDialogueUI" type="Node" parent="GlobalDialogueLayer"]
+script = ExtResource("4_dialogue")
+
+[node name="BubblePanel" type="PanelContainer" parent="GlobalDialogueLayer"]
+layout_mode = 1
+anchor_left = 0.05
+anchor_right = 0.95
+anchor_top = 0.72
+anchor_bottom = 0.92
+visible = false
+
+[node name="VBox" type="VBoxContainer" parent="GlobalDialogueLayer/BubblePanel"]
+layout_mode = 2
+
+[node name="SpeakerLabel" type="Label" parent="GlobalDialogueLayer/BubblePanel/VBox"]
+text = "Puruva"
+theme_override_font_sizes/font_size = 13
+
+[node name="TextLabel" type="Label" parent="GlobalDialogueLayer/BubblePanel/VBox"]
+text = ""
+theme_override_font_sizes/font_size = 14
+autowrap_mode = 3

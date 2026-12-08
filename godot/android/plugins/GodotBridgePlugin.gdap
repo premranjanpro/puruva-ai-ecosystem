@@ -1,0 +1,9 @@
+[config]
+name="GodotBridgePlugin"
+binary_type="local"
+binary="GodotBridgePlugin.aar"
+
+[dependencies]
+local=[]
+remote=[]
+custom_maven_repos=[]

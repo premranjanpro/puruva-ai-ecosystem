@@ -1,0 +1,57 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: hello24_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: pruva_voice
+      POSTGRES_USER: pruva
+      POSTGRES_PASSWORD: change_this_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - hello24_pg:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    container_name: hello24_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+
+  livekit:
+    image: livekit/livekit-server:latest
+    container_name: hello24_livekit
+    restart: unless-stopped
+    command: --config /etc/livekit.yaml
+    ports:
+      - "7880:7880"
+      - "7881:7881"
+      - "50000-50100:50000-50100/udp"
+    volumes:
+      - ./infra/livekit.yaml:/etc/livekit.yaml
+
+  api:
+    build:
+      context: ./api_puruva
+      dockerfile: Dockerfile
+    container_name: hello24_api
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Default: Host=postgres;Port=5432;Database=pruva_voice;Username=pruva;Password=change_this_password
+      Jwt__Secret: change_this_very_long_secret_32_chars_minimum
+      LiveKit__Url: ws://livekit:7880
+      LiveKit__ApiKey: devkey
+      LiveKit__ApiSecret: devsecretkeyshouldbe48characterslongforsecurity!
+      Otp__Provider: Mock
+      Redis__Configuration: redis:6379
+    depends_on:
+      - postgres
+      - redis
+      - livekit
+    ports:
+      - "5063:8080"
+
+volumes:
+  hello24_pg:

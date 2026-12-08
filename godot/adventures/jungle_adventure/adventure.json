@@ -1,0 +1,54 @@
+{
+  "id": "jungle_adventure",
+  "version": "1.0.0",
+  "title": "Jungle Adventure",
+  "title_hi": "जंगल की सैर",
+  "description": "Explore the magical jungle with Puruva! Find animal footprints, solve colour puzzles at the river, and unlock the Mystery Box.",
+  "description_hi": "पुरुवा के साथ जादुई जंगल की खोज करो!",
+  "thumbnail": "res://adventures/jungle_adventure/thumbnail.png",
+  "age_range": [4, 10],
+  "curriculum_tier": "primary",
+  "language": ["hi", "en", "hinglish"],
+  "scenes": [
+    {
+      "id": "jungle_entrance",
+      "path": "res://adventures/jungle_adventure/scenes/jungle_entrance.tscn",
+      "display_name": "Jungle Entrance",
+      "display_name_hi": "जंगल का प्रवेश",
+      "order": 1,
+      "puzzle_ids": ["jungle_footprints"],
+      "npc_ids": ["monkey_npc"],
+      "unlock_condition": null
+    },
+    {
+      "id": "river_area",
+      "path": "res://adventures/jungle_adventure/scenes/river_area.tscn",
+      "display_name": "Magical River",
+      "display_name_hi": "जादुई नदी",
+      "order": 2,
+      "puzzle_ids": ["river_colors"],
+      "npc_ids": ["parrot_npc"],
+      "unlock_condition": "jungle_footprints_complete"
+    },
+    {
+      "id": "mystery_box_area",
+      "path": "res://adventures/jungle_adventure/scenes/mystery_box_area.tscn",
+      "display_name": "Mystery Box Clearing",
+      "display_name_hi": "रहस्य का संदूक",
+      "order": 3,
+      "puzzle_ids": ["mystery_chest"],
+      "npc_ids": [],
+      "unlock_condition": "river_colors_complete"
+    }
+  ],
+  "rewards": {
+    "completion_stars": 10,
+    "per_puzzle_stars": 3,
+    "speed_bonus_stars": 2
+  },
+  "assets": {
+    "bundled": true,
+    "size_mb": 45,
+    "note": "Replace placeholder meshes with Quaternius jungle pack assets before release"
+  }
+}
