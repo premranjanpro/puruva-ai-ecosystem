@@ -2480,6 +2480,12 @@ public static class AiCallEndpoints
                     next_recommendation TEXT DEFAULT '',
                     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
                     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+                CREATE TABLE IF NOT EXISTS kids_reward_idempotency (
+                    user_id UUID NOT NULL,
+                    idempotency_key TEXT NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    PRIMARY KEY (user_id, idempotency_key)
                 )");
 
             var row = await db.QueryFirstOrDefaultAsync<dynamic>(@"
@@ -2528,7 +2534,26 @@ public static class AiCallEndpoints
                     next_recommendation TEXT DEFAULT '',
                     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
                     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+                CREATE TABLE IF NOT EXISTS kids_reward_idempotency (
+                    user_id UUID NOT NULL,
+                    idempotency_key TEXT NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    PRIMARY KEY (user_id, idempotency_key)
                 )");
+
+            if (!string.IsNullOrWhiteSpace(dto.IdempotencyKey))
+            {
+                var inserted = await db.ExecuteAsync(@"
+                    INSERT INTO kids_reward_idempotency (user_id, idempotency_key)
+                    VALUES (@UserId, @Key)
+                    ON CONFLICT (user_id, idempotency_key) DO NOTHING",
+                    new { dto.UserId, Key = dto.IdempotencyKey.Trim() });
+                if (inserted == 0)
+                {
+                    return Results.Ok(new { success = true, user_id = dto.UserId, deduplicated = true });
+                }
+            }
 
             await db.ExecuteAsync(@"
                 INSERT INTO kids_learning_progress (
@@ -2578,5 +2603,5 @@ public record CreateAiCampaignDto(string Title, string PersonaId, string? Campai
 public record BridgeAiCallDto(string RoomName, string? DesiredGender = "female", string? Requirement = null, string? CallerUserId = null, string? City = null, string? Language = null, string? ConfirmedHostId = null, bool ForceConnectAlternate = false, string? TargetUsername = null);
 public record SendChatRestDto(Guid RecipientId, string Text, string? MessageType = "text");
 public record UpsertFamilyMemberDto(Guid? Id, string? UserId, string Relation, string Name, string? Nickname = null, int? Age = null, string? Birthday = null, string? FavoriteColor = null, string? FavoriteFood = null, string? Hobbies = null, string? HealthNotes = null, string? PreferencesJson = null);
-public record KidsProgressUpsertDto(Guid UserId, string? ChildName = null, string? AgeGroup = null, string? PreferredLanguage = null, int StarsDelta = 0, int CurrentLevel = 1, string? TopicsCompletedJson = null, string? TopicMasteryJson = null, string? FavoriteWorld = null, string? NextRecommendation = null);
+public record KidsProgressUpsertDto(Guid UserId, string? ChildName = null, string? AgeGroup = null, string? PreferredLanguage = null, int StarsDelta = 0, int CurrentLevel = 1, string? TopicsCompletedJson = null, string? TopicMasteryJson = null, string? FavoriteWorld = null, string? NextRecommendation = null, string? IdempotencyKey = null);
 

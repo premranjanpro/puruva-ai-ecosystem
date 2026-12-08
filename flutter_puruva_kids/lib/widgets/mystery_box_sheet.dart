@@ -31,7 +31,7 @@ class _MysteryBoxSheetState extends State<MysteryBoxSheet> {
 
   late MysteryChallenge _challenge;
   bool _boxOpened = false;
-  bool _showHint = false;
+  int _hintLevel = 0;
   bool _solved = false;
   String _feedback = '';
 
@@ -71,7 +71,7 @@ class _MysteryBoxSheetState extends State<MysteryBoxSheet> {
     setState(() {
       _challenge = _service.nextChallenge(excludeId: _challenge.id);
       _boxOpened = true;
-      _showHint = false;
+      _hintLevel = 0;
       _solved = false;
       _feedback = '';
       _answerController.clear();
@@ -171,9 +171,12 @@ class _MysteryBoxSheetState extends State<MysteryBoxSheet> {
                     style: const TextStyle(color: Color(0xfffbbf24), fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                   TextButton.icon(
-                    onPressed: () => setState(() => _showHint = !_showHint),
+                    onPressed: () => setState(() => _hintLevel = (_hintLevel + 1) % 3),
                     icon: const Icon(Icons.lightbulb_outline_rounded, size: 16, color: Color(0xff38bdf8)),
-                    label: const Text('Hint', style: TextStyle(color: Color(0xff38bdf8))),
+                    label: Text(
+                      _hintLevel == 0 ? 'Hint' : 'Hint ($_hintLevel/2)',
+                      style: const TextStyle(color: Color(0xff38bdf8)),
+                    ),
                   ),
                 ],
               ),
@@ -182,7 +185,7 @@ class _MysteryBoxSheetState extends State<MysteryBoxSheet> {
                 _challenge.question,
                 style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w600),
               ),
-              if (_showHint) ...[
+              if (_hintLevel > 0) ...[
                 const SizedBox(height: 8),
                 Container(
                   width: double.infinity,
@@ -192,7 +195,7 @@ class _MysteryBoxSheetState extends State<MysteryBoxSheet> {
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
-                    '💡 ${_challenge.hint}',
+                    '💡 ${_challenge.hintForLevel(_hintLevel)}',
                     style: const TextStyle(color: Color(0xff7dd3fc), fontSize: 13),
                   ),
                 ),

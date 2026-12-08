@@ -127,11 +127,23 @@ func receive_flutter_action(json_str: String) -> void:
 	var action = JSON.parse_string(json_str)
 	if action == null:
 		push_error("[AIBridge] Failed to parse Flutter action: " + json_str)
+		send_action_ack("", "", "error", "invalid_json")
 		return
 	action_received.emit(action)
-	_dispatch_action(action)
+	var cid: String = str(action.get("correlation_id", ""))
+	var ok := _dispatch_action(action)
+	send_action_ack(cid, str(action.get("type", "")), "ok" if ok else "error", "" if ok else "unknown_action")
 
-func _dispatch_action(action: Dictionary) -> void:
+func send_action_ack(correlation_id: String, action_type: String, status: String, reason: String = "") -> void:
+	send_event_to_flutter({
+		"event": "action_ack",
+		"correlation_id": correlation_id,
+		"action": action_type,
+		"status": status,
+		"reason": reason,
+	})
+
+func _dispatch_action(action: Dictionary) -> bool:
 	var action_type: String = action.get("type", "")
 	match action_type:
 		"highlight_object":
@@ -184,6 +196,8 @@ func _dispatch_action(action: Dictionary) -> void:
 			EventBus.return_to_flutter.emit()
 		_:
 			push_warning("[AIBridge] Unknown action type: " + action_type)
+			return false
+	return true
 
 func _dispatch_puruva_sequence(actions: Array) -> void:
 	"""Dispatches a sequence of Puruva actions with small delays between them."""

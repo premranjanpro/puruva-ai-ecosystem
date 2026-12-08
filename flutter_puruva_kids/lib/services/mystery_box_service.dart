@@ -8,6 +8,7 @@ class MysteryChallenge {
   final List<String> options;
   final List<String> acceptedAnswers;
   final String hint;
+  final String extraHint;
   final int rewardStars;
   final String worldTag;
 
@@ -18,9 +19,15 @@ class MysteryChallenge {
     required this.options,
     required this.acceptedAnswers,
     required this.hint,
+    this.extraHint = '',
     required this.rewardStars,
     required this.worldTag,
   });
+
+  String hintForLevel(int level) {
+    if (level <= 1 || extraHint.isEmpty) return hint;
+    return '$hint\nExtra Clue: $extraHint';
+  }
 }
 
 /// Decoupled Mystery Box service supporting both tap-to-answer (MCQ) and free-text typing.

@@ -36,12 +36,15 @@ void main() {
         options: ['Lion', 'Deer'],
         acceptedAnswers: ['lion', 'sher'],
         hint: 'Roar!',
+        extraHint: 'Starts with L!',
         rewardStars: 5,
         worldTag: 'zoo',
       );
       expect(service.evaluateAnswer(lion, '  SHER '), isTrue);
       expect(service.evaluateAnswer(lion, 'Lion'), isTrue);
       expect(service.evaluateAnswer(lion, 'Deer'), isFalse);
+      expect(lion.hintForLevel(1), 'Roar!');
+      expect(lion.hintForLevel(2), contains('Starts with L!'));
     });
   });
 }

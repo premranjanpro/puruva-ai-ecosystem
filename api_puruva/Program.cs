@@ -188,6 +188,21 @@ using (var scope = app.Services.CreateScope())
 }
 
 app.UseWebSockets();
+app.Use(async (context, next) =>
+{
+    var appType = (context.Request.Headers["X-App-Type"].FirstOrDefault() ?? "").Trim().ToLowerInvariant();
+    if (appType is "puruva_kids" or "kids")
+    {
+        var path = context.Request.Path.Value?.ToLowerInvariant() ?? "";
+        if (path.StartsWith("/api/wallet") || path.StartsWith("/api/hosts") || path.StartsWith("/api/payments") || path.StartsWith("/api/upi"))
+        {
+            context.Response.StatusCode = 403;
+            await context.Response.WriteAsJsonAsync(new { error = "Adult wallet, host, and payment endpoints are blocked for puruva_kids." });
+            return;
+        }
+    }
+    await next();
+});
 app.MapGet("/", () => Results.Ok(new { app = "Hello24", status = "running" }));
 app.MapHub<CallHub>("/hubs/calls");
 
