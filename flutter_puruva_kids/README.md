@@ -24,6 +24,8 @@ Children never switch between confusing AI bots. They always talk to **Puruva** 
 | **Voice Calling UI** | `lib/screens/ai_calling_screen.dart` | Live waveform, animated character, interactive bottom sheets, quiz & star overlays |
 | **Kids Dashboard** | `lib/screens/kids_interactive_dashboard_screen.dart` | Child-friendly hub for learning, stories, and 3D adventures |
 | **Godot 3D Screen** | `lib/screens/godot_adventure_screen.dart` | Launches full-screen `GodotAdventureActivity` |
+| **Mystery Box** | `lib/widgets/mystery_box_sheet.dart` + `lib/services/mystery_box_service.dart` | Interactive dashboard Mystery Box (MCQ + text typing + star celebration & DB sync) |
+| **Safe Kids Social** | `lib/screens/kids_social_lobby_screen.dart` + `kids_buddy_call_screen.dart` | Age-band matched random/friend Audio+Video calls & online games |
 | **Godot Bridge** | `lib/services/godot_bridge_service.dart` | `MethodChannel('puruva/godot_bridge')` & `EventChannel('puruva/godot_events')` |
 | **Android Native** | `android/app/src/main/kotlin/hello24/app/` | `GodotAdventureActivity.kt`, `GodotBridgePlugin.kt`, `GodotHostPlugin.kt` + `libs/godot-lib.aar` |
 | **Educational Games** | `lib/games/game_registry.dart` | Kid-safe brain & quiz games (`MemoryMatchGame`, `TriviaRushGame`) |

@@ -17,7 +17,9 @@ import '../widgets/dynamic_interactive_bottom_sheet.dart';
 import '../widgets/rive_animated_buddy.dart';
 import '../widgets/star_jar_celebration_overlay.dart';
 import '../widgets/call_summary_sheet.dart';
+import '../widgets/mystery_box_sheet.dart';
 import 'kids_profile_full_screen.dart';
+import 'kids_social_lobby_screen.dart';
 import 'adventure_map_screen.dart';
 import 'splash_screen.dart';
 
@@ -2999,9 +3001,31 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
     );
   }
 
+  void _openMysteryBox() {
+    HapticFeedback.mediumImpact();
+    setState(() => _isMenuOpen = false);
+    MysteryBoxSheet.show(
+      context,
+      onRewardEarned: (stars) {
+        _celebrationController.triggerReward(starsEarned: stars);
+      },
+    );
+  }
+
+  void _openSocialLobby() {
+    HapticFeedback.mediumImpact();
+    setState(() => _isMenuOpen = false);
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const KidsSocialLobbyScreen()),
+    );
+  }
+
   /// Glowing compact banner shown in the main listening view for instant discovery.
   Widget _buildAdventureWorldBanner({bool isCompact = false}) {
-    return GestureDetector(
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        GestureDetector(
       onTap: _openAdventureMap,
       child: Container(
         width: double.infinity,
@@ -3137,6 +3161,62 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
           ],
         ),
       ),
+    ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            Expanded(
+              child: GestureDetector(
+                onTap: _openMysteryBox,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(colors: [Color(0xff451a03), Color(0xff78350f)]),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0x88f59e0b)),
+                  ),
+                  child: const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text('🎁', style: TextStyle(fontSize: 14)),
+                      SizedBox(width: 6),
+                      Text(
+                        'Mystery Box',
+                        style: TextStyle(color: Color(0xfffde68a), fontSize: 11.5, fontWeight: FontWeight.w700),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: GestureDetector(
+                onTap: _openSocialLobby,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(colors: [Color(0xff1e1b4b), Color(0xff312e81)]),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0x88818cf8)),
+                  ),
+                  child: const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.videocam_rounded, size: 15, color: Color(0xffa5b4fc)),
+                      SizedBox(width: 6),
+                      Text(
+                        'Friends & Play',
+                        style: TextStyle(color: Color(0xffe0e7ff), fontSize: 11.5, fontWeight: FontWeight.w700),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
