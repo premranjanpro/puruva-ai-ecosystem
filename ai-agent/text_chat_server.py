@@ -5,6 +5,7 @@ Runs alongside the LiveKit Voice Agent (default port 8090) so api_puruva's
 /api/ai/text-chat routes through real LangGraph + MCP + RAG + Groq LLM.
 """
 
+from contextlib import asynccontextmanager
 import logging
 import os
 from typing import Any, Dict, List, Optional
@@ -13,6 +14,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
 
+from mcp_server.tool_client import get_default_tool_client
 from rag.curriculum_loader import CurriculumLoader
 from rag.retriever import RagRetriever
 from workflows.companion_workflow import run_companion_workflow
@@ -22,7 +24,15 @@ load_dotenv()
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("text_chat_server")
 
-app = FastAPI(title="Puruva AI Brain Service", version="2.0.0")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    RagRetriever.get_instance()
+    logger.info("Puruva AI Brain Service initialized (RAG + LangGraph + MCP ready).")
+    yield
+
+
+app = FastAPI(title="Puruva AI Brain Service", version="2.0.0", lifespan=lifespan)
 
 
 class ChatTurn(BaseModel):
@@ -46,19 +56,21 @@ class RagSearchRequest(BaseModel):
     top_k: int = 3
 
 
-@app.on_event("startup")
-async def startup_event() -> None:
-    RagRetriever.get_instance()
-    logger.info("Puruva AI Brain Service initialized (RAG + LangGraph + MCP ready).")
+class RecommendActivityRequest(BaseModel):
+    user_id: str = ""
+    age_band: str = "6-8"
+    topic_mastery: Dict[str, float] = Field(default_factory=dict)
 
 
 @app.get("/health")
 async def health() -> Dict[str, Any]:
     retriever = RagRetriever.get_instance()
+    tools = await get_default_tool_client().list_tools()
     return {
         "status": "ok",
         "rag_indexed": retriever.is_indexed,
         "rag_chunks": retriever.store.count(),
+        "mcp_tools": tools,
     }
 
 
@@ -92,6 +104,32 @@ async def get_curriculum(age_band: Optional[str] = None, subject: Optional[str] 
     loader = CurriculumLoader()
     lessons = loader.get_lessons(age_band=age_band, subject=subject, limit=limit)
     return {"success": True, "count": len(lessons), "lessons": lessons}
+
+
+@app.post("/curriculum/recommend")
+async def recommend_next_activity(req: RecommendActivityRequest) -> Dict[str, Any]:
+    """Recommend next lesson & world based on lowest demonstrated topic mastery."""
+    subjects = ["english_phonics", "hindi_varnamala", "maths", "science", "animals"]
+    world_by_subject = {
+        "english_phonics": "school",
+        "hindi_varnamala": "school",
+        "maths": "school",
+        "science": "science",
+        "animals": "zoo",
+    }
+    scored = sorted(subjects, key=lambda s: float(req.topic_mastery.get(s, 0.0)))
+    target_subject = scored[0]
+    loader = CurriculumLoader()
+    lessons = loader.get_lessons(age_band=req.age_band, subject=target_subject, limit=3)
+    if not lessons:
+        lessons = loader.get_lessons(age_band=req.age_band, limit=3)
+    return {
+        "success": True,
+        "recommended_subject": target_subject,
+        "recommended_world": world_by_subject.get(target_subject, "school"),
+        "mastery_score": float(req.topic_mastery.get(target_subject, 0.0)),
+        "lessons": lessons,
+    }
 
 
 if __name__ == "__main__":

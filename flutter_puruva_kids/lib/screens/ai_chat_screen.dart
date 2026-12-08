@@ -107,7 +107,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
         'userId': ApiClient.user?['id'],
       });
 
-      final reply = res?['reply']?.toString() ?? 'Main aapki baat samajh rahi hoon! Call history se wapas call bhi kar sakte hain.';
+      final reply = res['reply']?.toString() ?? 'Main aapki baat samajh rahi hoon! Call history se wapas call bhi kar sakte hain.';
       if (mounted) {
         setState(() {
           _messages.add(

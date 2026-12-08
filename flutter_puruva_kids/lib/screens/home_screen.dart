@@ -188,7 +188,7 @@ class _HomeScreenState extends State<HomeScreen> {
         final presence = h['presence'] ?? 'offline';
         final rawAge = h['age'];
         final parsedAge = rawAge != null ? int.tryParse(rawAge.toString()) : null;
-        final rawCity = h['city']?.toString()?.trim();
+        final rawCity = h['city']?.toString().trim();
         final usernameStr = (h['username'] ?? '').toString().toLowerCase();
         final city = (rawCity != null && rawCity.isNotEmpty)
             ? rawCity
