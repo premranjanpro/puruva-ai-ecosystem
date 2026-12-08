@@ -24,7 +24,7 @@ class SignalRService {
     if (_isConnecting) return;
 
     _isConnecting = true;
-    const serverUrl = '${ApiClient.baseUrl}/hubs/calls';
+    final serverUrl = '${ApiClient.baseUrl}/hubs/calls';
 
     try {
       _connection = HubConnectionBuilder()
