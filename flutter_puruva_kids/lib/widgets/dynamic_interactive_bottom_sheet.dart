@@ -100,9 +100,6 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
   int? _selectedPuzzleTileIndex;
   bool _isPuzzleSolved = false;
 
-  // Photo Memory Game State
-  int? _firstFlippedPhotoIndex;
-
   @override
   void didUpdateWidget(DynamicInteractiveBottomSheet oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -832,7 +829,6 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
   Widget _buildVideoPlayerView() {
     final videoData = (widget.sheetData['video'] as Map<String, dynamic>?) ??
         (widget.sheetData['media'] as Map<String, dynamic>?);
-    final title = videoData?['title']?.toString() ?? widget.sheetData['title']?.toString() ?? 'Educational Video';
     final posterUrl = videoData?['poster_url']?.toString() ?? widget.sheetData['poster_url']?.toString() ?? '';
     final duration = videoData?['duration']?.toString() ?? '';
     final moral = videoData?['moral']?.toString() ?? '';
@@ -5703,8 +5699,6 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
   // 🎨 Kids Interactive Painting & Drawing Canvas
   // ===========================================================================
   Widget _buildPaintingCanvasView() {
-    final title = widget.sheetData['title']?.toString() ?? '🎨 Chalo Draw Karein';
-    final subtitle = widget.sheetData['subtitle']?.toString() ?? 'Apne manpasand colors se screen par draw kijiye!';
     final topic = widget.sheetData['topic']?.toString() ?? 'house';
     final outline = widget.sheetData['outline_guide']?.toString() ?? topic;
     final targetText = widget.sheetData['target_text']?.toString() ?? '';

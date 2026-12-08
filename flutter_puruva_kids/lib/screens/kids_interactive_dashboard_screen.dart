@@ -56,7 +56,6 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
   bool _isAiSpeaking = false;
   bool _isUserSpeaking = false;
   double _currentAudioLevel = 0.0;
-  String _statusText = 'Connecting to Puruva AI...';
   String? _currentCallId;
 
   // Offline/Online universal Text-to-Speech Engine

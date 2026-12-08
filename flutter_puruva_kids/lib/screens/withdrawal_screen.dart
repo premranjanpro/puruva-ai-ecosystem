@@ -25,7 +25,6 @@ class _WithdrawalScreenState extends State<WithdrawalScreen> with SingleTickerPr
   double _totalEarned = 0.0;
 
   List<dynamic> _withdrawals = [];
-  List<dynamic> _savedPayoutMethods = [];
 
   @override
   void initState() {

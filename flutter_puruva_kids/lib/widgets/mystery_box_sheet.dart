@@ -60,7 +60,7 @@ class _MysteryBoxSheetState extends State<MysteryBoxSheet> {
       });
       widget.onRewardEarned?.call(_challenge.rewardStars);
       // Persist reward in background so celebration never blocks on network
-      _service.awardStars(_challenge).timeout(const Duration(seconds: 4)).catchError((_) {});
+      _service.awardStars(_challenge).timeout(const Duration(seconds: 4)).catchError((_) => false);
     } else {
       HapticFeedback.lightImpact();
       setState(() {

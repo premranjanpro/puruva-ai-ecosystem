@@ -21,7 +21,6 @@ class _WalletScreenState extends State<WalletScreen> with SingleTickerProviderSt
   // Strict Host Verification
   bool _isHost = false;
   double _hostAvailableEarnings = 0.0;
-  double _hostTotalEarned = 0.0;
   double _hostPendingWithdrawals = 0.0;
 
   @override

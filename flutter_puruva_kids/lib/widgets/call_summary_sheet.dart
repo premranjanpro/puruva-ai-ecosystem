@@ -344,7 +344,6 @@ class _CallSummarySheetState extends State<CallSummarySheet> {
   Widget _buildKidsCertificateCard() {
     final rep = widget.learningReport ?? {};
     final stars = rep['stars'] as int? ?? 3;
-    final level = rep['level'] as int? ?? 1;
     final levelTitle = rep['level_title']?.toString() ?? 'Junior Explorer 🥈';
     final tier = (rep['curriculum_tier']?.toString() ?? 'primary').toUpperCase();
     final topics = (rep['topics_explored'] as List?)?.map((e) => e.toString()).toList() ?? [];
