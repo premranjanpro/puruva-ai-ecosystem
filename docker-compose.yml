@@ -46,12 +46,31 @@ services:
       LiveKit__ApiSecret: devsecretkeyshouldbe48characterslongforsecurity!
       Otp__Provider: Mock
       Redis__Configuration: redis:6379
+      AI_AGENT_HTTP_URL: http://ai-brain:8090
     depends_on:
       - postgres
       - redis
       - livekit
     ports:
       - "5063:8080"
+
+  ai-brain:
+    image: python:3.12-slim
+    container_name: hello24_ai_brain
+    restart: unless-stopped
+    working_dir: /app
+    volumes:
+      - ./ai-agent:/app
+    command: sh -c "pip install --no-cache-dir -r requirements.txt && python text_chat_server.py"
+    environment:
+      HELLO_API_URL: http://api:8080
+      AI_TEXT_CHAT_PORT: "8090"
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-llama-3.3-70b-versatile}
+    depends_on:
+      - api
+    ports:
+      - "8090:8090"
 
 volumes:
   hello24_pg:

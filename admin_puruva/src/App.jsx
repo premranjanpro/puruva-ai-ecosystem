@@ -9,6 +9,7 @@ import TelephonyCredentialsManager from './components/TelephonyCredentialsManage
 import TaskCampaignWizard from './components/TaskCampaignWizard';
 import LiveCampaignDashboard from './components/LiveCampaignDashboard';
 import WebhookManager from './components/WebhookManager';
+import PuruvaKidsAdmin from './components/PuruvaKidsAdmin';
 import { 
   Users, PhoneCall, Wallet, IndianRupee, Radio, Ban, Star, Shield, 
   Settings, KeyRound, Sparkles, UserCheck, Clock, QrCode, 
@@ -1825,6 +1826,20 @@ function App() {
               </div>
             )}
           </div>
+
+          {/* Puruva Kids Workspace (Isolated Kids Admin) */}
+          <button
+            className={`nav-button ${tab === 'puruva_kids' ? 'active' : ''}`}
+            onClick={() => {
+              setTab('puruva_kids');
+              window.location.hash = '#/puruva_kids';
+              setActiveDropdown(null);
+            }}
+            style={{ background: tab === 'puruva_kids' ? 'rgba(245, 158, 11, 0.18)' : undefined, color: tab === 'puruva_kids' ? '#fbbf24' : undefined }}
+          >
+            <Sparkles size={14} />
+            Puruva Kids
+          </button>
 
           {/* AI Calling (with Dropdown - contains ALL AI Parts) */}
           <div 
@@ -4922,6 +4937,8 @@ function App() {
         )}
 
         {/* AI Calling Management Tab Pane */}
+        {tab === 'puruva_kids' && <PuruvaKidsAdmin />}
+
         {tab === 'ai_calling' && (() => {
           const totalCalls = aiCalls.length;
           const totalDurationSec = aiCalls.reduce((acc, c) => acc + (Number(c.durationSeconds) || 0), 0);
