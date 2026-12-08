@@ -11,6 +11,7 @@ class ApiClient {
 
   static Map<String, String> get headers => {
     'Content-Type': 'application/json',
+    'X-App-Type': 'puruva_kids',
     if (token != null) 'Authorization': 'Bearer $token',
   };
 

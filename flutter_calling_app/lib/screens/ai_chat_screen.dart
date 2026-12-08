@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../games/game_registry.dart';
 import '../services/api_client.dart';
 import 'ai_talk_screen.dart';
 
@@ -7,12 +8,14 @@ class AiChatMessage {
   final String role; // 'user' or 'assistant'
   final String content;
   final DateTime timestamp;
+  final Map<String, dynamic>? mcpAction;
 
   AiChatMessage({
     required this.id,
     required this.role,
     required this.content,
     required this.timestamp,
+    this.mcpAction,
   });
 }
 
@@ -107,7 +110,9 @@ class _AiChatScreenState extends State<AiChatScreen> {
         'userId': ApiClient.user?['id'],
       });
 
-      final reply = res?['reply']?.toString() ?? 'Main aapki baat samajh rahi hoon! Call history se wapas call bhi kar sakte hain.';
+      final reply = res['reply']?.toString() ?? 'Main aapki baat samajh rahi hoon! Call history se wapas call bhi kar sakte hain.';
+      final rawMcp = res['mcp_action'];
+      final mcpAction = rawMcp is Map ? Map<String, dynamic>.from(rawMcp) : null;
       if (mounted) {
         setState(() {
           _messages.add(
@@ -116,6 +121,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
               role: 'assistant',
               content: reply,
               timestamp: DateTime.now(),
+              mcpAction: mcpAction,
             ),
           );
           _isSending = false;
@@ -265,6 +271,34 @@ class _AiChatScreenState extends State<AiChatScreen> {
                               height: 1.35,
                             ),
                           ),
+                          if (!isUser && msg.mcpAction?['type'] == 'game_invite' && msg.mcpAction?['game'] is Map) ...[
+                            const SizedBox(height: 10),
+                            Builder(
+                              builder: (ctx) {
+                                final gameMap = Map<String, dynamic>.from(msg.mcpAction!['game'] as Map);
+                                final gameId = gameMap['id']?.toString() ?? '';
+                                final gameTitle = gameMap['title']?.toString() ?? 'Play Game';
+                                final match = GameRegistry.allGames.where((g) => g.id == gameId).toList();
+                                if (match.isEmpty) return const SizedBox.shrink();
+                                return ElevatedButton.icon(
+                                  onPressed: () {
+                                    Navigator.push(
+                                      ctx,
+                                      MaterialPageRoute(builder: (_) => match.first.buildGameScreen(ctx)),
+                                    );
+                                  },
+                                  icon: const Icon(Icons.sports_esports_rounded, size: 16),
+                                  label: Text('Play $gameTitle'),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: widget.personaColor,
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
                           const SizedBox(height: 4),
                           Align(
                             alignment: Alignment.bottomRight,
