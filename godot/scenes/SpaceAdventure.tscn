@@ -1,20 +1,47 @@
 [gd_scene load_steps=4 format=3 uid="uid://space_adv_main"]
 
 [ext_resource type="Script" path="res://engine/adventure/space_adventure.gd" id="space_script"]
+
 [ext_resource type="Script" path="res://engine/ui/fade_overlay.gd" id="fade_"]
+
 [ext_resource type="Mesh" path="res://assets/3d/space/rocket.glb" id="3_rocket"]
+
 [ext_resource type="Mesh" path="res://assets/3d/space/planet_earth.glb" id="4_earth"]
+
 [ext_resource type="Mesh" path="res://assets/3d/space/planet_mars.glb" id="5_mars"]
+
 [ext_resource type="Mesh" path="res://assets/3d/space/planet_saturn.glb" id="6_saturn"]
+
 [ext_resource type="Mesh" path="res://assets/3d/space/energy_beacon.glb" id="7_beacon"]
+
 [ext_resource type="Mesh" path="res://assets/3d/space/asteroid.glb" id="8_asteroid"]
+
 [ext_resource type="Mesh" path="res://assets/3d/characters/player.glb" id="10_player"]
 
 ; ── Space Adventure ──────────────────────────────────────────────────────────────
+
+[sub_resource type="PlaneMesh" id="PlaneMesh"]
+size = Vector2(60, 60)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ground"]
+size = Vector3(60, 0.2, 60)
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
+radius = 0.3
+height = 1.7
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_obj"]
+size = Vector3(2.0, 3.0, 2.0)
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_obj"]
+radius = 1.5
+height = 4.0
+
 [node name="SpaceAdventure" type="Node3D"]
 script = ExtResource("space_script")
 
 ; ─── ENVIRONMENT ────────────────────────────────────────────────────────────────
+
 [node name="Environment" type="Node3D" parent="."]
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="Environment"]
@@ -32,6 +59,7 @@ light_energy = 0.4
 omni_range = 60.0
 
 ; ─── WORLD ──────────────────────────────────────────────────────────────────────
+
 [node name="World" type="Node3D" parent="."]
 
 [node name="Terrain" type="StaticBody3D" parent="World"]
@@ -120,6 +148,7 @@ light_energy = 2.0
 omni_range = 4.0
 
 ; ─── PLAYER ─────────────────────────────────────────────────────────────────────
+
 [node name="Player" type="CharacterBody3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
 collision_layer = 2
@@ -131,6 +160,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.9, 0)
 [node name="PlayerCollision" type="CollisionShape3D" parent="Player"]
 
 ; ─── CAMERA ─────────────────────────────────────────────────────────────────────
+
 [node name="CameraArm" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 0.87, 0.5, 0, -0.5, 0.87, 0, 5, 8)
 
@@ -138,6 +168,7 @@ transform = Transform3D(1, 0, 0, 0, 0.87, 0.5, 0, -0.5, 0.87, 0, 5, 8)
 fov = 65.0
 
 ; ─── HUD ───────────────────────────────────────────────────────────────────────
+
 [node name="HUD" type="CanvasLayer" parent="."]
 layer = 10
 
@@ -261,20 +292,3 @@ theme_override_font_sizes/font_size = 16
 [node name="FadeLayer" type="CanvasLayer" parent="."]
 layer = 99
 script = ExtResource("fade_")
-
-[sub_resource type="PlaneMesh" id="PlaneMesh"]
-size = Vector2(60, 60)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_ground"]
-size = Vector3(60, 0.2, 60)
-
-[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
-radius = 0.3
-height = 1.7
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_obj"]
-size = Vector3(2.0, 3.0, 2.0)
-
-[sub_resource type="CylinderShape3D" id="CylinderShape3D_obj"]
-radius = 1.5
-height = 4.0

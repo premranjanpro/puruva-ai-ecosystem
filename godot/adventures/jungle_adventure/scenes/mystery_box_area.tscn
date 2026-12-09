@@ -1,12 +1,19 @@
 [gd_scene load_steps=9 format=3 uid="uid://mystery_box_area"]
 
 [ext_resource type="Script" path="res://engine/character/player_controller.gd" id="1_player"]
+
 [ext_resource type="Script" path="res://engine/character/puruva_controller.gd" id="2_puruva"]
+
 [ext_resource type="Script" path="res://engine/character/camera_controller.gd" id="3_cam"]
+
 [ext_resource type="Script" path="res://engine/puzzle/mystery_box.gd" id="4_puzzle"]
+
 [ext_resource type="Script" path="res://engine/interaction/interactable.gd" id="5_interactable"]
+
 [ext_resource type="Script" path="res://engine/ui/hud.gd" id="6_hud"]
+
 [ext_resource type="Script" path="res://engine/ui/joystick.gd" id="7_joystick"]
+
 [ext_resource type="Script" path="res://engine/ui/dialogue_ui.gd" id="8_dialogue"]
 
 ; ── Mystery Box Area Scene ────────────────────────────────────────────────────
@@ -17,12 +24,45 @@
 ;         - forest_clearing.glb → environment/forest_clearing.glb
 ;         - chest.glb           → props/chest.glb
 
+[sub_resource type="PlaneMesh" id="PlaneMesh_ground"]
+size = Vector2(60, 60)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ground"]
+size = Vector3(60, 0.2, 60)
+
+[sub_resource type="CapsuleMesh" id="CapsuleMesh"]
+radius = 0.3
+height = 1.8
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D"]
+radius = 0.3
+height = 1.6
+
+[sub_resource type="BoxMesh" id="BoxMesh_pillar"]
+size = Vector3(0.4, 2.0, 0.4)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_pillar"]
+size = Vector3(0.4, 2.0, 0.4)
+
+[sub_resource type="BoxMesh" id="BoxMesh_chest"]
+size = Vector3(0.8, 0.6, 0.6)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_chest"]
+size = Vector3(0.8, 0.6, 0.6)
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_trigger"]
+radius = 1.5
+
+[sub_resource type="BoxMesh" id="BoxMesh_rune"]
+size = Vector3(0.3, 0.4, 0.08)
+
 [node name="MysteryBoxArea" type="Node3D"]
 metadata/scene_id = "mystery_box_area"
 metadata/adventure_id = "jungle_adventure"
 metadata/display_name = "Mystery Box Clearing"
 
 ; ── Environment ────────────────────────────────────────────────────────────────
+
 [node name="Environment" type="Node3D" parent="."]
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="Environment"]
@@ -41,6 +81,7 @@ spot_angle = 35.0
 metadata/note = "Dramatic spotlight on the mystery box"
 
 ; ── Terrain ────────────────────────────────────────────────────────────────────
+
 [node name="Terrain" type="StaticBody3D" parent="."]
 metadata/asset_slot = "environment/forest_clearing.glb"
 
@@ -51,6 +92,7 @@ mesh = SubResource("PlaneMesh_ground")
 shape = SubResource("BoxShape3D_ground")
 
 ; ── Stone Pillars (Decorative atmosphere — replace with Quaternius props) ──────
+
 [node name="Pillar_L" type="StaticBody3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.5, 1, -3)
 metadata/asset_slot = "props/stone_pillar.glb"
@@ -72,6 +114,7 @@ mesh = SubResource("BoxMesh_pillar")
 shape = SubResource("BoxShape3D_pillar")
 
 ; ── Player ─────────────────────────────────────────────────────────────────────
+
 [node name="Player" type="CharacterBody3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 3)
 collision_layer = 2
@@ -88,6 +131,7 @@ shape = SubResource("CapsuleShape3D")
 [node name="AnimationPlayer" type="AnimationPlayer" parent="Player"]
 
 ; ── Puruva ─────────────────────────────────────────────────────────────────────
+
 [node name="Puruva" type="CharacterBody3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.2, 0.5, 2)
 collision_layer = 2
@@ -108,6 +152,7 @@ path_desired_distance = 0.5
 target_desired_distance = 0.5
 
 ; ── Camera ─────────────────────────────────────────────────────────────────────
+
 [node name="Camera3D" type="Camera3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 0.94, 0.342, 0, -0.342, 0.94, 0, 5, 9)
 script = ExtResource("3_cam")
@@ -116,6 +161,7 @@ distance = 5.0
 height = 3.0
 
 ; ── Mystery Box ────────────────────────────────────────────────────────────────
+
 [node name="MysteryBox" type="Area3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4, -1)
 collision_layer = 4
@@ -151,6 +197,7 @@ shape = SubResource("SphereShape3D_trigger")
 
 ; ── Symbol Hint Panels (3 rune stones around the box) ─────────────────────────
 ; These light up when the correct symbol is spoken to Puruva
+
 [node name="RuneStone_A" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.9, 0.3, -2)
 mesh = SubResource("BoxMesh_rune")
@@ -164,9 +211,11 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.9, 0.3, -2)
 mesh = SubResource("BoxMesh_rune")
 
 ; ── Navigation Region ──────────────────────────────────────────────────────────
+
 [node name="NavigationRegion3D" type="NavigationRegion3D" parent="."]
 
 ; ── HUD, Joystick, Dialogue ────────────────────────────────────────────────────
+
 [node name="HUD" type="CanvasLayer" parent="."]
 layer = 5
 
@@ -242,34 +291,3 @@ theme_override_font_sizes/font_size = 14
 autowrap_mode = 3
 
 ; ── Sub-resources ──────────────────────────────────────────────────────────────
-[sub_resource type="PlaneMesh" id="PlaneMesh_ground"]
-size = Vector2(60, 60)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_ground"]
-size = Vector3(60, 0.2, 60)
-
-[sub_resource type="CapsuleMesh" id="CapsuleMesh"]
-radius = 0.3
-height = 1.8
-
-[sub_resource type="CapsuleShape3D" id="CapsuleShape3D"]
-radius = 0.3
-height = 1.6
-
-[sub_resource type="BoxMesh" id="BoxMesh_pillar"]
-size = Vector3(0.4, 2.0, 0.4)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_pillar"]
-size = Vector3(0.4, 2.0, 0.4)
-
-[sub_resource type="BoxMesh" id="BoxMesh_chest"]
-size = Vector3(0.8, 0.6, 0.6)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_chest"]
-size = Vector3(0.8, 0.6, 0.6)
-
-[sub_resource type="SphereShape3D" id="SphereShape3D_trigger"]
-radius = 1.5
-
-[sub_resource type="BoxMesh" id="BoxMesh_rune"]
-size = Vector3(0.3, 0.4, 0.08)

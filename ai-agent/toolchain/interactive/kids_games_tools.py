@@ -3045,23 +3045,33 @@ class KidsGamesToolsMixin:
 
         p_state["moves"] = p_state.get("moves", 0) + 1
 
-        # Swap current positions of the two tiles
-        pos1 = tiles[idx1]["current_pos"]
-        pos2 = tiles[idx2]["current_pos"]
-        tiles[idx1]["current_pos"] = pos2
-        tiles[idx2]["current_pos"] = pos1
+        # Swap the two tiles in list order AND update their current_pos so Flutter & Python stay 100% in sync
+        tiles[idx1], tiles[idx2] = tiles[idx2], tiles[idx1]
+        for i, t in enumerate(tiles):
+            t["current_pos"] = i
 
         # Check if solved
         is_solved = all(t["current_pos"] == t["correct_pos"] for t in tiles)
         p_state["is_solved"] = is_solved
 
-        # Emit live update to Flutter
+        topic_key = p_state.get("topic", "elephant")
+        puzzle_meta = JIGSAW_PUZZLES.get(topic_key) or JIGSAW_PUZZLES["elephant"]
+
+        # Emit full puzzle payload on update so image_url, rows, cols, name & fact are NEVER wiped!
         sheet_payload = {
             "type": "interactive_sheet",
             "action": "update",
-            "sheet_id": f"jigsaw_puzzle_{p_state.get('topic', 'elephant')}",
+            "sheet_id": f"jigsaw_puzzle_{topic_key}",
             "component": "jigsaw_puzzle",
             "puzzle": {
+                "id": topic_key,
+                "name_hindi": puzzle_meta["name_hindi"],
+                "name_english": puzzle_meta["name_english"],
+                "spelling": puzzle_meta["spelling"],
+                "image_url": p_state.get("target_image") or puzzle_meta["image_url"],
+                "fact": puzzle_meta["fact"],
+                "rows": p_state.get("rows", 2),
+                "cols": p_state.get("cols", 2),
                 "tiles": tiles,
                 "is_solved": is_solved,
                 "moves": p_state["moves"]
@@ -3085,13 +3095,21 @@ class KidsGamesToolsMixin:
         p_state["is_solved"] = True
         gam_meta = self._add_star_and_check_level(2, reason="puzzle_solved")
 
-        # Broadcast celebration
+        # Broadcast celebration with full puzzle metadata preserved
         sheet_payload = {
             "type": "interactive_sheet",
             "action": "update",
             "sheet_id": f"jigsaw_puzzle_{topic_key}",
             "component": "jigsaw_puzzle",
             "puzzle": {
+                "id": topic_key,
+                "name_hindi": puzzle_data["name_hindi"],
+                "name_english": puzzle_data["name_english"],
+                "spelling": puzzle_data["spelling"],
+                "fact": puzzle_data["fact"],
+                "rows": p_state.get("rows", 2),
+                "cols": p_state.get("cols", 2),
+                "tiles": p_state.get("tiles", []),
                 "is_solved": True,
                 "image_url": puzzle_data["image_url"]
             },

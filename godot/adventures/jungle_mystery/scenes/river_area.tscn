@@ -1,13 +1,21 @@
 [gd_scene load_steps=10 format=3 uid="uid://river_area"]
 
 [ext_resource type="Script" path="res://engine/character/player_controller.gd" id="1_player"]
+
 [ext_resource type="Script" path="res://engine/character/puruva_controller.gd" id="2_puruva"]
+
 [ext_resource type="Script" path="res://engine/character/camera_controller.gd" id="3_cam"]
+
 [ext_resource type="Script" path="res://engine/npc/npc_controller.gd" id="4_npc"]
+
 [ext_resource type="Script" path="res://engine/puzzle/color_sequence.gd" id="5_puzzle"]
+
 [ext_resource type="Script" path="res://engine/interaction/interactable.gd" id="6_interactable"]
+
 [ext_resource type="Script" path="res://engine/ui/hud.gd" id="7_hud"]
+
 [ext_resource type="Script" path="res://engine/ui/joystick.gd" id="8_joystick"]
+
 [ext_resource type="Script" path="res://engine/ui/dialogue_ui.gd" id="9_dialogue"]
 
 ; ── River Area Scene ──────────────────────────────────────────────────────────
@@ -19,12 +27,44 @@
 ;         - river_terrain.glb  → environment/river_terrain.glb
 ;         - parrot.glb         → animals/parrot.glb
 
+[sub_resource type="PlaneMesh" id="PlaneMesh_river"]
+size = Vector2(20, 40)
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_ground"]
+size = Vector2(80, 80)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ground"]
+size = Vector3(80, 0.2, 80)
+
+[sub_resource type="CapsuleMesh" id="CapsuleMesh"]
+radius = 0.3
+height = 1.8
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D"]
+radius = 0.3
+height = 1.6
+
+[sub_resource type="SphereMesh" id="SphereMesh"]
+radius = 0.4
+height = 0.8
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_npc"]
+radius = 0.4
+
+[sub_resource type="SphereMesh" id="SphereMesh_stone"]
+radius = 0.25
+height = 0.5
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_stone"]
+radius = 0.3
+
 [node name="RiverArea" type="Node3D"]
 metadata/scene_id = "river_area"
 metadata/adventure_id = "jungle_adventure"
 metadata/display_name = "Magical River"
 
 ; ── Environment ────────────────────────────────────────────────────────────────
+
 [node name="Environment" type="Node3D" parent="."]
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="Environment"]
@@ -41,6 +81,7 @@ metadata/asset_slot = "environment/river_water.glb"
 metadata/note = "Attach water shader material for river effect"
 
 ; ── Terrain ────────────────────────────────────────────────────────────────────
+
 [node name="Terrain" type="StaticBody3D" parent="."]
 metadata/asset_slot = "environment/river_terrain.glb"
 
@@ -51,6 +92,7 @@ mesh = SubResource("PlaneMesh_ground")
 shape = SubResource("BoxShape3D_ground")
 
 ; ── Player ─────────────────────────────────────────────────────────────────────
+
 [node name="Player" type="CharacterBody3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 4)
 collision_layer = 2
@@ -67,6 +109,7 @@ shape = SubResource("CapsuleShape3D")
 [node name="AnimationPlayer" type="AnimationPlayer" parent="Player"]
 
 ; ── Puruva ─────────────────────────────────────────────────────────────────────
+
 [node name="Puruva" type="CharacterBody3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 0.5, 3)
 collision_layer = 2
@@ -87,12 +130,14 @@ path_desired_distance = 0.5
 target_desired_distance = 0.5
 
 ; ── Camera ─────────────────────────────────────────────────────────────────────
+
 [node name="Camera3D" type="Camera3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 0.94, 0.342, 0, -0.342, 0.94, 0, 5, 10)
 script = ExtResource("3_cam")
 target_path = NodePath("../Player")
 
 ; ── NPC: Tota (Parrot) ────────────────────────────────────────────────────────
+
 [node name="TotaParrot" type="CharacterBody3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 2.0, -1)
 collision_layer = 4
@@ -112,6 +157,7 @@ shape = SubResource("SphereShape3D_npc")
 [node name="AnimationPlayer" type="AnimationPlayer" parent="TotaParrot"]
 
 ; ── Color Sequence Puzzle — 4 Glowing River Stones ────────────────────────────
+
 [node name="ColorSequencePuzzle" type="Node3D" parent="."]
 script = ExtResource("5_puzzle")
 puzzle_id = "river_colors"
@@ -174,9 +220,11 @@ mesh = SubResource("SphereMesh_stone")
 shape = SubResource("SphereShape3D_stone")
 
 ; ── NavigationRegion ───────────────────────────────────────────────────────────
+
 [node name="NavigationRegion3D" type="NavigationRegion3D" parent="."]
 
 ; ── HUD, Joystick, DialogueUI (same structure as jungle_entrance.tscn) ─────────
+
 [node name="HUD" type="CanvasLayer" parent="."]
 layer = 5
 
@@ -252,33 +300,3 @@ theme_override_font_sizes/font_size = 14
 autowrap_mode = 3
 
 ; ── Sub-resources ──────────────────────────────────────────────────────────────
-[sub_resource type="PlaneMesh" id="PlaneMesh_river"]
-size = Vector2(20, 40)
-
-[sub_resource type="PlaneMesh" id="PlaneMesh_ground"]
-size = Vector2(80, 80)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_ground"]
-size = Vector3(80, 0.2, 80)
-
-[sub_resource type="CapsuleMesh" id="CapsuleMesh"]
-radius = 0.3
-height = 1.8
-
-[sub_resource type="CapsuleShape3D" id="CapsuleShape3D"]
-radius = 0.3
-height = 1.6
-
-[sub_resource type="SphereMesh" id="SphereMesh"]
-radius = 0.4
-height = 0.8
-
-[sub_resource type="SphereShape3D" id="SphereShape3D_npc"]
-radius = 0.4
-
-[sub_resource type="SphereMesh" id="SphereMesh_stone"]
-radius = 0.25
-height = 0.5
-
-[sub_resource type="SphereShape3D" id="SphereShape3D_stone"]
-radius = 0.3

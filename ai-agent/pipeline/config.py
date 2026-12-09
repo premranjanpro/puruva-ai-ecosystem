@@ -24,21 +24,21 @@ VAD_ACTIVATION_THRESHOLD = float(os.getenv("VAD_ACTIVATION_THRESHOLD", "0.32"))
 VAD_MIN_SPEECH_DURATION = float(os.getenv("VAD_MIN_SPEECH_DURATION", "0.12"))
 # 350ms prefix padding preserves initial soft consonants (p, b, t, k)
 VAD_PREFIX_PADDING = float(os.getenv("VAD_PREFIX_PADDING", "0.35"))
-# 4-year-old kids pause while thinking or speaking; 1.10s prevents cutting off children mid-thought
-VAD_MIN_SILENCE_DURATION = float(os.getenv("VAD_MIN_SILENCE_DURATION", "1.10"))
+# 0.55s silence duration detects end of speech smoothly without long awkward gaps
+VAD_MIN_SILENCE_DURATION = float(os.getenv("VAD_MIN_SILENCE_DURATION", "0.55"))
 
 # =============================================================================
-# 2. Turn-Taking & Endpointing Delays (Natural Turn Transition for Children)
+# 2. Turn-Taking & Endpointing Delays (Low-Latency Smooth Turn Transition)
 # =============================================================================
-# 1.15s endpointing ensures child isn't cut off after a single syllable
-ENDPOINTING_MIN_DELAY = float(os.getenv("ENDPOINTING_MIN_DELAY", "1.15"))
-ENDPOINTING_MAX_DELAY = float(os.getenv("ENDPOINTING_MAX_DELAY", "1.80"))
+# 0.45s min / 0.95s max endpointing keeps replies snappy (~1.5s faster per turn)
+ENDPOINTING_MIN_DELAY = float(os.getenv("ENDPOINTING_MIN_DELAY", "0.45"))
+ENDPOINTING_MAX_DELAY = float(os.getenv("ENDPOINTING_MAX_DELAY", "0.95"))
 
 # =============================================================================
 # 3. Barge-In / Interruption Handling
 # =============================================================================
-# 0.30s minimum speech duration lets kids interrupt naturally while filtering brief clicks
-BARGE_IN_SPEECH_DURATION = float(os.getenv("BARGE_IN_SPEECH_DURATION", "0.30"))
+# 0.25s minimum speech duration lets kids interrupt smoothly while filtering brief clicks
+BARGE_IN_SPEECH_DURATION = float(os.getenv("BARGE_IN_SPEECH_DURATION", "0.25"))
 # Require at least 1 recognized word before interrupting AI speech playout
 BARGE_IN_MIN_WORDS = int(os.getenv("BARGE_IN_MIN_WORDS", "1"))
 ALLOW_INTERRUPTIONS = True

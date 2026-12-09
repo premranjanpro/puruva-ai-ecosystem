@@ -1,6 +1,7 @@
 [gd_scene load_steps=4 format=3 uid="uid://adventure_world_hub"]
 
 [ext_resource type="Script" path="res://engine/ui/adventure_world.gd" id="1_hub"]
+
 [ext_resource type="Script" path="res://engine/ui/fade_overlay.gd" id="2_fade"]
 
 ; ── Adventure World Hub Scene ──────────────────────────────────────────────────
@@ -8,10 +9,17 @@
 ; Tapping a portal shows a card with PLAY button.
 ; No Coming Soon, no Download. All adventures are local/bundled.
 
+[sub_resource type="PlaneMesh" id="PlaneMesh"]
+size = Vector2(40, 40)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ground"]
+size = Vector3(40, 0.2, 40)
+
 [node name="AdventureWorld" type="Node3D"]
 script = ExtResource("1_hub")
 
 ; ── Environment ────────────────────────────────────────────────────────────────
+
 [node name="Environment" type="Node3D" parent="."]
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="Environment"]
@@ -25,6 +33,7 @@ directional_shadow_mode = 2
 directional_shadow_max_distance = 80.0
 
 ; Ambient sky light
+
 [node name="OmniLight3D" type="OmniLight3D" parent="Environment"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 8, 0)
 light_color = Color(0.4, 0.6, 1.0, 1)
@@ -32,6 +41,7 @@ light_energy = 0.4
 omni_range = 40.0
 
 ; ── Ground Platform ─────────────────────────────────────────────────────────────
+
 [node name="Ground" type="StaticBody3D" parent="."]
 
 [node name="GroundMesh" type="MeshInstance3D" parent="Ground"]
@@ -40,15 +50,18 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
 [node name="GroundCollision" type="CollisionShape3D" parent="Ground"]
 
 ; ── Camera ──────────────────────────────────────────────────────────────────────
+
 [node name="Camera3D" type="Camera3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 0.866, 0.5, 0, -0.5, 0.866, 0, 18, 22)
 current = true
 
 ; ── UI Layer ────────────────────────────────────────────────────────────────────
+
 [node name="UILayer" type="CanvasLayer" parent="."]
 layer = 10
 
 ; ── Top Title Bar ────────────────────────────────────────────────────────────────
+
 [node name="TitleBar" type="Panel" parent="UILayer"]
 layout_mode = 1
 anchor_left = 0.0
@@ -69,6 +82,7 @@ vertical_alignment = 1
 theme_override_font_sizes/font_size = 22
 
 ; ── Adventure Info Card (hidden by default) ───────────────────────────────────
+
 [node name="CardPanel" type="Panel" parent="UILayer"]
 layout_mode = 1
 anchor_left = 0.2
@@ -131,13 +145,9 @@ custom_minimum_size = Vector2(0, 60)
 theme_override_font_sizes/font_size = 22
 
 ; ── Fade Overlay ─────────────────────────────────────────────────────────────
+
 [node name="FadeLayer" type="CanvasLayer" parent="."]
 layer = 99
 script = ExtResource("2_fade")
 
 ; ── Sub-resources ─────────────────────────────────────────────────────────────
-[sub_resource type="PlaneMesh" id="PlaneMesh"]
-size = Vector2(40, 40)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_ground"]
-size = Vector3(40, 0.2, 40)

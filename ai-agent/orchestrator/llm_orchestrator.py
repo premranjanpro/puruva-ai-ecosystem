@@ -25,10 +25,11 @@ logger = logging.getLogger("orchestrator.llm")
 class ResilientGroqLLMStream(LLMStream):
     """Wraps LiveKit LLMStream with pure AI tool-calling workflow and instant quota failover."""
 
-    # Models that fully support function calling on Groq (strictly avoiding non-tool models like compound-mini)
-    BACKUP_MODELS = ["qwen/qwen3.8-27b", "openai/gpt-oss-20b", "qwen/qwen3.6-27b", "openai/gpt-oss-120b"]
+    # Verified live models on Groq org that support tool calling
+    BACKUP_MODELS = ["qwen/qwen3.8-27b", "openai/gpt-oss-20b", "openai/gpt-oss-120b"]
 
     async def _run(self) -> None:
+        orig_model = getattr(self._llm._opts, "model", None) if hasattr(self, "_llm") and hasattr(self._llm, "_opts") else None
         if hasattr(self, "_llm") and hasattr(self._llm, "_opts"):
             if not getattr(self._llm._opts, "max_tokens", None) or self._llm._opts.max_tokens < 250:
                 self._llm._opts.max_tokens = 250
@@ -40,45 +41,55 @@ class ResilientGroqLLMStream(LLMStream):
             logger.warning(f"⚠️ [ResilientGroqLLM] Stream exception: status={status}, msg={e}")
 
             # Universal resilient recovery: iterate over backup models that support tools
-            backup_candidates = [m for m in self.BACKUP_MODELS if m != self._model]
+            current_model = orig_model or getattr(self, "_model", "")
+            backup_candidates = [m for m in self.BACKUP_MODELS if m != current_model]
             original_fnc_ctx = getattr(self, "_fnc_ctx", None)
 
-            for target_backup in backup_candidates:
-                logger.info(f"🔄 [ResilientGroqLLM] Switching to failover model '{target_backup}' with tools intact...")
-                self._model = target_backup
-                self._fnc_ctx = original_fnc_ctx
-                if hasattr(self, "_llm") and hasattr(self._llm, "_opts"):
-                    self._llm._opts.max_tokens = 250
+            try:
+                for target_backup in backup_candidates:
+                    logger.info(f"🔄 [ResilientGroqLLM] Switching to failover model '{target_backup}' with tools intact...")
+                    self._model = target_backup
+                    self._fnc_ctx = original_fnc_ctx
+                    if hasattr(self, "_llm") and hasattr(self._llm, "_opts"):
+                        self._llm._opts.model = target_backup
+                        # Reasoning models (gpt-oss-*) need higher max_tokens so reasoning doesn't starve spoken content
+                        self._llm._opts.max_tokens = 650 if "gpt-oss" in target_backup else 250
 
-                if hasattr(self, "_chat_ctx") and self._chat_ctx and len(self._chat_ctx.messages) > 2:
-                    sys_msgs = [m for m in self._chat_ctx.messages if getattr(m, "role", "") == "system"]
-                    user_or_ai = [m for m in self._chat_ctx.messages if getattr(m, "role", "") in ("user", "assistant")]
-                    clean_history = []
-                    for msg in user_or_ai[-4:]:
-                        c = getattr(msg, "content", "")
-                        clean_history.append(llm.ChatMessage(role=msg.role, content=c if isinstance(c, str) else str(c or "")))
-                    self._chat_ctx.messages.clear()
-                    self._chat_ctx.messages.extend(sys_msgs)
-                    self._chat_ctx.messages.extend(clean_history)
+                    if hasattr(self, "_chat_ctx") and self._chat_ctx and len(self._chat_ctx.messages) > 2:
+                        sys_msgs = [m for m in self._chat_ctx.messages if getattr(m, "role", "") == "system"]
+                        user_or_ai = [m for m in self._chat_ctx.messages if getattr(m, "role", "") in ("user", "assistant")]
+                        clean_history = []
+                        for msg in user_or_ai[-4:]:
+                            c = getattr(msg, "content", "")
+                            clean_history.append(llm.ChatMessage(role=msg.role, content=c if isinstance(c, str) else str(c or "")))
+                        self._chat_ctx.messages.clear()
+                        self._chat_ctx.messages.extend(sys_msgs)
+                        self._chat_ctx.messages.extend(clean_history)
 
-                try:
-                    await super()._run()
-                    return
-                except Exception as retry_err:
-                    logger.warning(f"⚠️ [ResilientGroqLLM] Backup model '{target_backup}' error: {retry_err}")
-                    continue
+                    try:
+                        await super()._run()
+                        return
+                    except Exception as retry_err:
+                        logger.warning(f"⚠️ [ResilientGroqLLM] Backup model '{target_backup}' error: {retry_err}")
+                        continue
 
-            # Ultimate fallback only if all models failed: text-only recovery
-            logger.warning("⚠️ [ResilientGroqLLM] All tool-enabled backup models exhausted; trying text-only fallback...")
-            self._fnc_ctx = None
-            for target_backup in self.BACKUP_MODELS:
-                self._model = target_backup
-                try:
-                    await super()._run()
-                    return
-                except Exception as final_err:
-                    logger.error(f"❌ [ResilientGroqLLM] Final model '{target_backup}' text fallback failed: {final_err}")
-                    continue
+                # Ultimate fallback only if all models failed: text-only recovery
+                logger.warning("⚠️ [ResilientGroqLLM] All tool-enabled backup models exhausted; trying text-only fallback...")
+                self._fnc_ctx = None
+                for target_backup in self.BACKUP_MODELS:
+                    self._model = target_backup
+                    if hasattr(self, "_llm") and hasattr(self._llm, "_opts"):
+                        self._llm._opts.model = target_backup
+                        self._llm._opts.max_tokens = 650 if "gpt-oss" in target_backup else 250
+                    try:
+                        await super()._run()
+                        return
+                    except Exception as final_err:
+                        logger.error(f"❌ [ResilientGroqLLM] Final model '{target_backup}' text fallback failed: {final_err}")
+                        continue
+            finally:
+                if orig_model and hasattr(self, "_llm") and hasattr(self._llm, "_opts"):
+                    self._llm._opts.model = orig_model
 
 
 class ResilientGroqLLM(groq.LLM):
@@ -89,34 +100,23 @@ class ResilientGroqLLM(groq.LLM):
         super().__init__(model=m, max_tokens=max_tokens or 250, **kwargs)
         self._opts.max_tokens = max_tokens or 250
 
-    # Whitelist of top voice tools to keep token footprint strictly under token budget
+    # Compact whitelist of top 8 voice tools to stay well under Groq 7000 ITPM free-tier limit
     VOICE_CORE_TOOLS = {
-        "switch_active_character",
         "show_alphabet_flashcard",
         "narrate_story",
-        "recite_rhyme",
-        "teach_hindi_varnamala",
-        "teach_maths_table",
-        "award_stars_and_celebrate",
         "play_tic_tac_toe",
-        "play_memory_game",
         "start_visual_image_quiz",
         "evaluate_visual_quiz_answer",
-        "read_quiz_options_aloud",
-        "explore_india_place",
-        "teach_good_habit",
-        "ask_topic_preference",
         "start_jigsaw_puzzle",
         "start_photo_memory_game",
-        "switch_to_next_topic",
-        "disconnect_call",
+        "award_stars_and_celebrate",
     }
 
     @staticmethod
     def _enforce_strict_token_budget(
         chat_ctx: llm.ChatContext,
         fnc_ctx: Optional[llm.FunctionContext] = None,
-        max_recent_turns: int = 12,
+        max_recent_turns: int = 6,
     ) -> None:
         """
         Bounds the LLM chat context and tool definitions before sending to Groq

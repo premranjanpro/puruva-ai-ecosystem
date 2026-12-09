@@ -321,8 +321,10 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
             widget.sheetData['alphabet_card'] = update['alphabet_card'];
           }
           if (update['puzzle'] != null) {
-            widget.sheetData['puzzle'] = update['puzzle'];
-            if (update['puzzle']['is_solved'] == true) {
+            final prevPuzzle = (widget.sheetData['puzzle'] as Map<String, dynamic>?) ?? {};
+            final nextPuzzle = Map<String, dynamic>.from(update['puzzle'] as Map);
+            widget.sheetData['puzzle'] = {...prevPuzzle, ...nextPuzzle};
+            if (nextPuzzle['is_solved'] == true) {
               _isPuzzleSolved = true;
             }
           }
@@ -335,7 +337,9 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
           if (isCurrGame) {
             _hasAnswered = false; // Allow next moves!
             if (update['game_data'] != null) {
-              widget.sheetData['game_data'] = update['game_data'];
+              final prevGame = (widget.sheetData['game_data'] as Map<String, dynamic>?) ?? {};
+              final nextGame = Map<String, dynamic>.from(update['game_data'] as Map);
+              widget.sheetData['game_data'] = {...prevGame, ...nextGame};
             }
           } else {
             _hasAnswered = true;

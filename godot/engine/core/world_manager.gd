@@ -11,6 +11,8 @@ var _current_world_root: Node = null
 var _current_adventure_id: String = ""
 var _current_scene_id: String = ""
 var _is_transitioning: bool = false
+var _pending_adventure_id: String = ""
+var _pending_scene_id: String = ""
 
 signal world_loading_started(adventure_id: String)
 signal world_loading_complete(adventure_id: String)
@@ -24,12 +26,16 @@ func _ready() -> void:
 
 func _load_hub() -> void:
 	"""Load the Adventure World hub on startup only if no adventure was launched."""
-	await get_tree().process_frame
-	if _current_adventure_id.is_empty() and not _is_transitioning:
+	await get_tree().create_timer(0.45).timeout
+	if _current_adventure_id.is_empty() and _pending_adventure_id.is_empty() and not _is_transitioning:
 		load_adventure("adventure_world", "hub")
 
 func load_adventure(adventure_id: String, first_scene: String = "") -> void:
 	"""Loads the specified adventure. Called by AIBridge on launch_adventure action."""
+	if _is_transitioning:
+		_pending_adventure_id = adventure_id
+		_pending_scene_id = first_scene
+		return
 	if _current_adventure_id == adventure_id and not first_scene.is_empty():
 		# Already in the right adventure, just go to the requested scene
 		await transition_to_scene(first_scene)
@@ -121,7 +127,9 @@ func _fade_and_swap(scene_path: String, adventure_id: String, scene_id: String) 
 	var packed: PackedScene = load(scene_path) as PackedScene
 	if packed == null:
 		push_error("[WorldManager] Failed to load: " + scene_path)
+		EventBus.fade_screen.emit(false, 0.25)
 		_is_transitioning = false
+		_flush_pending()
 		return
 
 	_current_world_root = packed.instantiate()
@@ -134,6 +142,15 @@ func _fade_and_swap(scene_path: String, adventure_id: String, scene_id: String) 
 	EventBus.fade_screen.emit(false, 0.35)
 	await get_tree().create_timer(0.38).timeout
 	_is_transitioning = false
+	_flush_pending()
+
+func _flush_pending() -> void:
+	if not _pending_adventure_id.is_empty():
+		var next_adv := _pending_adventure_id
+		var next_scn := _pending_scene_id
+		_pending_adventure_id = ""
+		_pending_scene_id = ""
+		call_deferred("load_adventure", next_adv, next_scn)
 
 func _on_return_to_flutter() -> void:
 	unload_world()

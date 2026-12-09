@@ -86,6 +86,18 @@ class GodotAdventureActivity : GodotActivity() {
     }
 
 
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val newAdvId = intent.getStringExtra(EXTRA_ADVENTURE_ID) ?: ""
+        if (newAdvId.isNotEmpty()) {
+            adventureId = newAdvId
+            val actionJson = """{"type":"launch_adventure","adventure_id":"$adventureId"}"""
+            Log.d(TAG, "onNewIntent → dispatching launch_adventure: $actionJson")
+            GodotBridgePlugin.instance?.receiveFlutterAction(actionJson)
+        }
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         // Return back to Flutter
