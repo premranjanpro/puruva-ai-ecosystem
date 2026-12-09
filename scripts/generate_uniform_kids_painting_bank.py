@@ -54,9 +54,27 @@ def emoji_to_hex(em: str) -> str:
 
 
 def fetch_openmoji(em: str) -> Image.Image | None:
+    """Fetch glossy 3D Fluent Emoji first, falling back to OpenMoji 618px / Twemoji."""
     hx = emoji_to_hex(em)
     candidates = [hx, hx.split("-")[0]] if "-" in hx else [hx]
     for code in candidates:
+        p3d = CACHE_DIR / f"3d_{code.lower()}.webp"
+        if p3d.exists() and p3d.stat().st_size > 200:
+            try:
+                return Image.open(p3d).convert("RGBA")
+            except Exception:
+                pass
+        url_3d = f"https://cdn.jsdelivr.net/npm/@lobehub/fluent-emoji-3d@1.0.0/assets/{code.lower()}.webp"
+        try:
+            req = urllib.request.Request(url_3d, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=8) as r:
+                data = r.read()
+                if len(data) > 200:
+                    p3d.write_bytes(data)
+                    return Image.open(p3d).convert("RGBA")
+        except Exception:
+            pass
+
         p = CACHE_DIR / f"{code}.png"
         if p.exists() and p.stat().st_size > 200:
             try:
@@ -128,26 +146,33 @@ def render_painting_card(
     draw.ellipse([220, 245, 760, 480], fill=(*hill_b, 255))
     draw.ellipse([-80, 295, 720, 520], fill=(*hill_f, 255))
 
-    # 4. Storybook cream medallion halo in center
-    cx, cy = W // 2, 188
-    draw.ellipse([cx - 126, cy - 126, cx + 126, cy + 126], fill=(255, 255, 255, 195), outline=(*accent, 220), width=5)
-    draw.ellipse([cx - 114, cy - 114, cx + 114, cy + 114], fill=(255, 252, 242, 245))
+    # 4. Soft glowing 3D studio spotlight + cast shadow (large open framing)
+    cx, cy = W // 2, 178
+    draw.ellipse([cx - 148, cy - 148, cx + 148, cy + 148], fill=(255, 255, 255, 130))
+    draw.ellipse([cx - 120, cy - 120, cx + 120, cy + 120], fill=(255, 252, 245, 210))
+    draw.ellipse([cx - 96, cy + 94, cx + 96, cy + 128], fill=(30, 41, 59, 45))
 
-    # 5. Decorative sparkle stars around medallion
-    for sx, sy, sr in [(138, 130, 8), (502, 132, 9), (156, 254, 7), (484, 248, 8)]:
-        draw.ellipse([sx - sr, sy - sr, sx + sr, sy + sr], fill=(255, 214, 68, 235))
+    # 5. Decorative sparkle stars around 3D stage
+    for sx, sy, sr in [(126, 118, 9), (514, 122, 10), (144, 248, 8), (496, 244, 9)]:
+        draw.ellipse([sx - sr, sy - sr, sx + sr, sy + sr], fill=(255, 214, 68, 240))
 
-    # 6. Center illustration (OpenMoji 618x618 painting OR crisp giant glyph/letter)
+    # 6. Large 3D centerpiece illustration (268px glossy 3D sprite OR bold giant letter)
     sprite = fetch_openmoji(emoji) if emoji else None
     if sprite is not None:
-        sz = 196
+        sz = 268
         sp = sprite.resize((sz, sz), Image.Resampling.LANCZOS)
+        # Soft drop shadow under 3D sprite
+        alpha = sp.split()[3]
+        shadow = Image.new("RGBA", (sz, sz), (15, 23, 42, 72))
+        shadow.putalpha(alpha.point(lambda a: int(a * 0.28)))
+        img.alpha_composite(shadow, (cx - sz // 2 + 8, cy - sz // 2 + 12))
         img.alpha_composite(sp, (cx - sz // 2, cy - sz // 2))
     elif badge_letter:
-        f_big = _load_font(FONT_HI, 118)
+        f_big = _load_font(FONT_HI, 136)
         bbox = draw.textbbox((0, 0), badge_letter, font=f_big)
         tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-        draw.text((cx - tw // 2, cy - th // 2 - 14), badge_letter, font=f_big, fill=(*accent, 255))
+        draw.text((cx - tw // 2 + 5, cy - th // 2 - 12), badge_letter, font=f_big, fill=(15, 23, 42, 60))
+        draw.text((cx - tw // 2, cy - th // 2 - 18), badge_letter, font=f_big, fill=(*accent, 255))
 
     # Corner letter/number badge if provided alongside illustration
     if badge_letter and sprite is not None:

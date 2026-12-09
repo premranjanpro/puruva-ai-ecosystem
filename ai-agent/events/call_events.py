@@ -84,7 +84,42 @@ class CallLifecycleHandler:
                 payload = json.loads(raw_text)
                 p_type = payload.get("type")
                 comp = str(payload.get("component") or payload.get("sheet_id") or "").lower()
-                if p_type == "ai_pause_control":
+                if p_type == "kids_profile_update":
+                    new_lang = str(payload.get("language") or "hinglish").strip().lower()
+                    if new_lang not in ("hindi", "english", "hinglish"):
+                        new_lang = "hinglish"
+                    try:
+                        if self.session is not None:
+                            setattr(self.session, "language", new_lang)
+                        if self.tools_ctx is not None:
+                            setattr(self.tools_ctx, "language", new_lang)
+                            if hasattr(self.tools_ctx, "session_data") and isinstance(self.tools_ctx.session_data, dict):
+                                self.tools_ctx.session_data["kids_profile"] = {
+                                    "name": payload.get("name", ""),
+                                    "age": payload.get("age", 6),
+                                    "city": payload.get("city", ""),
+                                    "gender": payload.get("gender", ""),
+                                    "language": new_lang,
+                                }
+                        if self.agent is not None and hasattr(self.agent, "chat_ctx"):
+                            lang_rule = {
+                                "english": "[USER PROFILE LANGUAGE]: Child chose ENGLISH. Reply ONLY in warm, simple, clear ENGLISH.",
+                                "hindi": "[USER PROFILE LANGUAGE]: Child chose HINDI. Reply primarily in warm, natural HINDI (Devanagari / simple spoken Hindi words).",
+                                "hinglish": "[USER PROFILE LANGUAGE]: Child chose HINGLISH. Reply in friendly natural HINGLISH (mix of simple Hindi and English).",
+                            }[new_lang]
+                            msgs = getattr(self.agent.chat_ctx, "messages", [])
+                            replaced = False
+                            for m in msgs:
+                                if getattr(m, "role", "") == "system" and isinstance(getattr(m, "content", ""), str) and "[USER PROFILE LANGUAGE]" in m.content:
+                                    m.content = lang_rule
+                                    replaced = True
+                                    break
+                            if not replaced:
+                                self.agent.chat_ctx.append(role="system", text=lang_rule)
+                        logger.info(f"🌐 [CallLifecycle] Updated live profile & language to '{new_lang}' (name={payload.get('name', '')}, age={payload.get('age', '')})")
+                    except Exception as ex:
+                        logger.warning(f"[CallLifecycle] Profile update notice: {ex}")
+                elif p_type == "ai_pause_control":
                     paused = bool(payload.get("paused", False))
                     if self.tools_ctx is not None:
                         setattr(self.tools_ctx, "is_paused", paused)

@@ -289,7 +289,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
       if (token.isEmpty || liveKitUrl.isEmpty) {
         final res = await AiCallService.startAiCall(
           personaId: 'persona_role_kids_learning',
-          language: 'hinglish',
+          language: KidsProfileService.instance.language,
           gender: 'female',
         );
         token = (res['livekitToken'] ?? res['token'] ?? '').toString();
@@ -1056,8 +1056,8 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
     );
   }
 
-  void _openFullScreenProfile() {
-    Navigator.of(context).push(
+  Future<void> _openFullScreenProfile() async {
+    await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => KidsProfileFullScreen(
           totalStars: _celebrationController.totalStars,
@@ -1079,6 +1079,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
         ),
       ),
     );
+    _pushProfileToAgent();
   }
 
   Future<void> _disconnectCall({bool showSummary = true}) async {
@@ -1301,8 +1302,8 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
     return LayoutBuilder(
       builder: (context, constraints) {
         final isCompact = constraints.maxHeight < 340;
-        // Character avatar size set exactly to 185.0 - 200.0
-        final avatarSize = isCompact ? 185.0 : 200.0;
+        // Balanced size so Puruva + speech text + centered Mic pill fit above 45% fold without clipping
+        final avatarSize = isCompact ? 148.0 : 162.0;
 
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -1679,21 +1680,28 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
   }) {
     return GestureDetector(
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(
-          color: color.withOpacity(0.20),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: color.withOpacity(0.6)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, color: Colors.white, size: 14),
-            const SizedBox(width: 3),
-            Text(label, style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700)),
-          ],
-        ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: color.withOpacity(0.24),
+              shape: BoxShape.circle,
+              border: Border.all(color: color.withOpacity(0.85), width: 1.5),
+              boxShadow: [
+                BoxShadow(color: color.withOpacity(0.28), blurRadius: 8),
+              ],
+            ),
+            child: Icon(icon, color: Colors.white, size: 19),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            style: const TextStyle(color: Colors.white70, fontSize: 9.5, fontWeight: FontWeight.w700),
+          ),
+        ],
       ),
     );
   }
@@ -1707,43 +1715,52 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
       decoration: const BoxDecoration(
         color: Color(0xff090718),
       ),
-      child: Stack(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 240),
-            child: _buildRightPanelContent(),
-          ),
           if (hasOverlay)
-            Positioned(
-              top: 6,
-              right: 8,
-              child: GestureDetector(
-                onTap: () {
-                  HapticFeedback.lightImpact();
-                  setState(() {
-                    _isMenuOpen = false;
-                    _activeInteractiveSheetData = null;
-                    _activeQuizQuestionData = null;
-                  });
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: const Color(0xcc1a1638),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.white24),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 6, 10, 2),
+              child: Row(
+                children: [
+                  GestureDetector(
+                    onTap: () {
+                      HapticFeedback.lightImpact();
+                      setState(() {
+                        _isMenuOpen = false;
+                        _activeInteractiveSheetData = null;
+                        _activeQuizQuestionData = null;
+                      });
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: const Color(0xff1e1842),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: Colors.white24),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 13),
+                          SizedBox(width: 5),
+                          Text('Back', style: TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700)),
+                        ],
+                      ),
+                    ),
                   ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.close_rounded, color: Colors.white70, size: 13),
-                      SizedBox(width: 3),
-                      Text('Back', style: TextStyle(color: Colors.white70, fontSize: 10.5, fontWeight: FontWeight.w600)),
-                    ],
-                  ),
-                ),
+                ],
               ),
             ),
+          Expanded(
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 240),
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: _buildRightPanelContent(),
+              ),
+            ),
+          ),
         ],
       ),
     );

@@ -28,6 +28,7 @@ class _KidsProfileModalState extends State<KidsProfileModal> {
   final _cityCtrl = TextEditingController();
   int _selectedAge = 6;
   String _selectedGender = 'boy';
+  String _selectedLanguage = 'hinglish';
   bool _saving = false;
 
   static const _quickCities = ['Delhi', 'Mumbai', 'Patna', 'Jaipur', 'Lucknow', 'Bengaluru', 'Kolkata'];
@@ -40,6 +41,7 @@ class _KidsProfileModalState extends State<KidsProfileModal> {
     _cityCtrl.text = p.city;
     if (p.age != null) _selectedAge = p.age!;
     if (p.gender.isNotEmpty) _selectedGender = p.gender;
+    if (p.language.isNotEmpty) _selectedLanguage = p.language;
   }
 
   @override
@@ -57,6 +59,7 @@ class _KidsProfileModalState extends State<KidsProfileModal> {
         age: _selectedAge,
         city: _cityCtrl.text.isEmpty ? 'India' : _cityCtrl.text,
         gender: _selectedGender,
+        language: _selectedLanguage,
       );
       await KidsContentSyncService.instance.syncIfNeeded(age: _selectedAge, forceRefresh: true);
       if (mounted) Navigator.of(context).pop(true);
@@ -162,6 +165,31 @@ class _KidsProfileModalState extends State<KidsProfileModal> {
                     onSelected: (_) => setState(() => _selectedGender = 'girl'),
                   ),
                 ),
+              ],
+            ),
+            const SizedBox(height: 14),
+
+            const Text('🗣️ AI Reply Language (Puruva kis bhasha mein bole?):', style: TextStyle(color: Colors.amberAccent, fontWeight: FontWeight.w700, fontSize: 13)),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                for (final item in const [
+                  ('hinglish', '✨ Hinglish'),
+                  ('hindi', '🇮🇳 Hindi'),
+                  ('english', '🔤 English'),
+                ]) ...[
+                  Expanded(
+                    child: ChoiceChip(
+                      label: Center(child: Text(item.$2, style: const TextStyle(fontSize: 12.5))),
+                      selected: _selectedLanguage == item.$1,
+                      selectedColor: const Color(0xff7c3aed),
+                      backgroundColor: const Color(0xff231d4a),
+                      labelStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                      onSelected: (_) => setState(() => _selectedLanguage = item.$1),
+                    ),
+                  ),
+                  if (item.$1 != 'english') const SizedBox(width: 8),
+                ],
               ],
             ),
             const SizedBox(height: 14),

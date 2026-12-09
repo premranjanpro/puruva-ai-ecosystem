@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/api_client.dart';
+import '../services/kids_profile_service.dart';
+import '../widgets/kids_profile_modal.dart';
 
 class KidsProfileFullScreen extends StatefulWidget {
   final int totalStars;
@@ -24,6 +26,7 @@ class KidsProfileFullScreen extends StatefulWidget {
 
 class _KidsProfileFullScreenState extends State<KidsProfileFullScreen> {
   late String _selectedAsset;
+  late String _selectedLanguage;
   bool _bedtimeFilterEnabled = true;
   bool _isLoggingOut = false;
   int _dailyLimitMinutes = 30;
@@ -32,6 +35,7 @@ class _KidsProfileFullScreenState extends State<KidsProfileFullScreen> {
   void initState() {
     super.initState();
     _selectedAsset = widget.currentRiveAsset;
+    _selectedLanguage = KidsProfileService.instance.language;
   }
 
   String _formatTime(int totalSeconds) {
@@ -177,10 +181,56 @@ class _KidsProfileFullScreenState extends State<KidsProfileFullScreen> {
                             color: Colors.white.withOpacity(0.08),
                             borderRadius: BorderRadius.circular(16),
                           ),
-                          child: const Text(
-                            '🎓 Grade: UKG • Age: 5-6 Years • English & Hindi',
-                            style: TextStyle(color: Color(0xffc084fc), fontSize: 11.5, fontWeight: FontWeight.bold),
+                          child: Text(
+                            '🎓 Age: ${KidsProfileService.instance.age ?? 6} yrs • City: ${KidsProfileService.instance.city.isNotEmpty ? KidsProfileService.instance.city : "India"} • ${_selectedLanguage.toUpperCase()}',
+                            style: const TextStyle(color: Color(0xffc084fc), fontSize: 11.5, fontWeight: FontWeight.bold),
                           ),
+                        ),
+                        const SizedBox(height: 12),
+                        // AI Reply Language Preference (Hindi / Hinglish / English)
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            for (final item in const [
+                              ('hinglish', '✨ Hinglish'),
+                              ('hindi', '🇮🇳 Hindi'),
+                              ('english', '🔤 English'),
+                            ]) ...[
+                              Expanded(
+                                child: ChoiceChip(
+                                  label: Center(child: Text(item.$2, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold))),
+                                  selected: _selectedLanguage == item.$1,
+                                  selectedColor: const Color(0xff7c3aed),
+                                  backgroundColor: const Color(0xff231d4a),
+                                  labelStyle: const TextStyle(color: Colors.white),
+                                  onSelected: (_) async {
+                                    HapticFeedback.selectionClick();
+                                    setState(() => _selectedLanguage = item.$1);
+                                    final p = KidsProfileService.instance;
+                                    await p.save(
+                                      name: p.name,
+                                      age: p.age ?? 6,
+                                      city: p.city.isNotEmpty ? p.city : 'India',
+                                      gender: p.gender.isNotEmpty ? p.gender : 'boy',
+                                      language: item.$1,
+                                    );
+                                  },
+                                ),
+                              ),
+                              if (item.$1 != 'english') const SizedBox(width: 8),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        TextButton.icon(
+                          onPressed: () async {
+                            await KidsProfileModal.show(context, isFirstTime: false);
+                            if (mounted) {
+                              setState(() => _selectedLanguage = KidsProfileService.instance.language);
+                            }
+                          },
+                          icon: const Icon(Icons.edit_rounded, size: 15, color: Color(0xff38bdf8)),
+                          label: const Text('Edit Name, Age & City', style: TextStyle(color: Color(0xff38bdf8), fontSize: 12.5, fontWeight: FontWeight.w700)),
                         ),
                       ],
                     ),

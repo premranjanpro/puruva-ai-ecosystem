@@ -42,14 +42,39 @@ class SpeechEventHandler:
         self._extracted_facts: Dict[str, str] = {}
         self._turn_count: int = 0
         self._last_checkpoint_turn: int = 0
+        self._disconnect_scheduled: bool = False
 
     def bind(self):
         disconnect_regex = re.compile(
             r'\b(call\s*disconnect|disconnect\s*call|disconnect|call\s*cut|call\s*end|'
             r'phone\s*rakh|call\s*kaat|hang\s*up|(?:call|phone)\s*band\s*kar\s*do|(?:call|phone)\s*kaat\s*do|'
-            r'alvida|bye\s*bye\s*didi|bye\s*bye\s*call)\b',
+            r'alvida|bye[\s\-]*bye(?:\s*didi|\s*call)?|bye+|ta[\s\-]*ta|good[\s\-]*bye|chal\s*bye|ok\s*bye|see\s*you)\b',
             re.IGNORECASE
         )
+
+        def _schedule_room_disconnect(delay_sec: float = 1.6):
+            if self._disconnect_scheduled:
+                return
+            self._disconnect_scheduled = True
+
+            async def _delayed_disconnect():
+                await asyncio.sleep(delay_sec)
+                try:
+                    import json
+                    payload = json.dumps({"type": "call_ended", "reason": "user_requested_disconnect"}).encode('utf-8')
+                    if self.room and self.room.local_participant:
+                        await self.room.local_participant.publish_data(payload, reliable=True)
+                        logger.info("[SpeechEventHandler] Published 'call_ended' to LiveKit data channel.")
+                except Exception as ex:
+                    logger.warning(f"[SpeechEventHandler] Data broadcast notice: {ex}")
+
+                try:
+                    await self.room.disconnect()
+                    logger.info("[SpeechEventHandler] LiveKit room disconnected gracefully.")
+                except Exception as e:
+                    logger.warning(f"[SpeechEventHandler] Room disconnect notice: {e}")
+
+            asyncio.create_task(_delayed_disconnect())
 
         @self.agent.on("user_started_speaking")
         def on_user_start():
@@ -84,6 +109,8 @@ class SpeechEventHandler:
             text = msg.content if isinstance(msg.content, str) else str(msg.content)
             clean_text = text.strip()
             if clean_text and not clean_text.startswith("PAST USER MEMORY"):
+                # Broadcast user speech IMMEDIATELY to phone UI so words appear without delay
+                asyncio.create_task(CaptionBroadcaster.broadcast(self.room, "user", clean_text))
                 self.session.append_turn("user", clean_text)
                 self._extract_key_facts(clean_text)
 
@@ -91,6 +118,31 @@ class SpeechEventHandler:
                     self.tools_ctx.cancel_quiz_timer()
 
                 user_clean = clean_text.lower().strip()
+
+                # Immediate Goodbye / Disconnect detection (bye, tata, bye-bye, disconnect)
+                if disconnect_regex.search(clean_text):
+                    logger.info(f"🛑 [SpeechEventHandler] Disconnect intent detected from caller: '{clean_text}'")
+                    self.session.disconnect_pending = True
+                    if self.tools_ctx is not None:
+                        import time as _t
+                        self.tools_ctx.disconnect_pending = True
+                        setattr(self.tools_ctx, "_suppress_llm_until", _t.time() + 10.0)
+                    async def _say_bye_and_end():
+                        try:
+                            lang = str(getattr(self.session, "language", "hinglish") or "hinglish").lower()
+                            bye_line = (
+                                "Goodbye! Have a wonderful day, see you soon!"
+                                if lang == "english"
+                                else ("बाय-बाय! अपना ख्याल रखना, फिर मिलेंगे!" if lang == "hindi" else "Bye bye! Apna khayal rakhna, phir milenge!")
+                            )
+                            if self.agent and hasattr(self.agent, "say"):
+                                await self.agent.say(bye_line, allow_interruptions=False)
+                        except Exception:
+                            pass
+                        _schedule_room_disconnect(1.2)
+                    asyncio.create_task(_say_bye_and_end())
+                    return
+
                 # Ignore fast-path activity dispatch while AI is paused (until wake word arrives)
                 is_paused = bool(self.tools_ctx and getattr(self.tools_ctx, "is_paused", False))
                 wake_resume_hit = bool(re.search(r"\b(hey\s*puruva|hey\s*purva|puruva|continue|proceed|ok|okay|start|lets\s*go|chalo|resume)\b", user_clean))
@@ -283,14 +335,11 @@ class SpeechEventHandler:
                                 logger.error(f"[SpeechEvents] Voice quiz evaluation error: {ex}")
                         asyncio.create_task(_evaluate_voice_quiz(matched_ans))
 
-                # Disconnect Intent Guard: Detect if user explicitly commanded hangup/disconnect
+                # Disconnect Intent Guard (already handled above for explicit phrases; catch any fallback)
                 if disconnect_regex.search(clean_text):
-                    logger.info(f"🛑 [SpeechEventHandler] Disconnect intent detected from caller: '{clean_text}'")
                     self.session.disconnect_pending = True
                     if self.tools_ctx:
                         self.tools_ctx.disconnect_pending = True
-
-            asyncio.create_task(CaptionBroadcaster.broadcast(self.room, "user", clean_text))
 
         @self.agent.on("agent_speech_committed")
         def on_agent_speech(msg: llm.ChatMessage):
@@ -323,25 +372,7 @@ class SpeechEventHandler:
 
             if self.session.disconnect_pending or tool_disconnect:
                 logger.info("[SpeechEventHandler] Goodbye completed. Executing graceful room disconnect in 1.2s...")
-
-                async def _delayed_disconnect():
-                    await asyncio.sleep(1.2)
-                    try:
-                        # Broadcast final call_ended packet to data channel so Flutter app & Web Admin close screen immediately
-                        import json
-                        payload = json.dumps({"type": "call_ended", "reason": "user_requested_disconnect"}).encode('utf-8')
-                        await self.room.local_participant.publish_data(payload, reliable=True)
-                        logger.info("[SpeechEventHandler] Published 'call_ended' to LiveKit data channel.")
-                    except Exception as ex:
-                        logger.warning(f"[SpeechEventHandler] Data broadcast notice: {ex}")
-
-                    try:
-                        await self.room.disconnect()
-                        logger.info("[SpeechEventHandler] LiveKit room disconnected gracefully.")
-                    except Exception as e:
-                        logger.warning(f"[SpeechEventHandler] Room disconnect notice: {e}")
-
-                asyncio.create_task(_delayed_disconnect())
+                _schedule_room_disconnect(1.2)
 
     def _extract_key_facts(self, user_text: str):
         """Lightweight in-flight entity and fact tracker to prevent memory loss in long calls."""

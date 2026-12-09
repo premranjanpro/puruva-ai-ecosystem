@@ -592,8 +592,8 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Top row (badge, topics, mute, cross) - hidden when visual image is displayed per user requirement
-              if (!hasVisualImage) ...[
+              // Top row (badge, topics, mute, cross) - only shown in standalone modal (dashboard panel has top-left Back bar)
+              if (!widget.isEmbedded && !hasVisualImage) ...[
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -789,6 +789,11 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
                 _buildHindiReadingView()
               else if (comp == 'english_phonics')
                 _buildEnglishPhonicsView()
+              else if (comp == 'story' ||
+                  (comp == 'story_scene' &&
+                      ((((widget.sheetData['story'] as Map?)?['screens'] as List?)?.isNotEmpty ?? false) ||
+                          (((widget.sheetData['story_scene'] as Map?)?['screens'] as List?)?.isNotEmpty ?? false))))
+                _buildStoryView()
               else if (comp == 'story_scene')
                 _buildMultiSceneStoryView()
               else if (comp == 'learning_card_interactive')
@@ -799,8 +804,6 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
                 _buildFamilyPhotoView()
               else if (comp == 'good_bad_habit')
                 _buildGoodBadHabitView()
-              else if (comp == 'story' || comp == 'story_scene')
-                _buildStoryView()
               else if (comp == 'tic_tac_toe')
                 _buildTicTacToeView()
               else if (comp == 'memory_match')
@@ -1431,10 +1434,17 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
     final hindiWord = alphaData['hindi_word']?.toString() ?? alphaData['hindi_meaning']?.toString() ?? '';
     final phonics = alphaData['phonics']?.toString() ?? '';
     final funFact = alphaData['fun_fact']?.toString() ?? '';
-    final imgUrl = alphaData['image_url']?.toString() ?? '';
-    final spelling = (alphaData['spelling'] as List?)?.cast<String>() ??
-        (alphaData['spelling_letters'] as List?)?.cast<String>() ??
+    final rawImgUrl = alphaData['image_url']?.toString() ?? '';
+    final imgUrl = _resolveSheetImgUrl(rawImgUrl);
+    final rawSpelling = (alphaData['spelling'] as List?)?.map((e) => e.toString()).toList() ??
+        (alphaData['spelling_letters'] as List?)?.map((e) => e.toString()).toList() ??
         [];
+    final cleanTokens = rawSpelling
+        .where((c) => c.trim().isNotEmpty && c.trim() != '/' && !c.toLowerCase().contains('http') && c.length <= 2)
+        .toList();
+    final List<String> spelling = (cleanTokens.isNotEmpty && !rawSpelling.any((c) => c.toLowerCase().contains('http')))
+        ? (cleanTokens.length > 9 ? word.split('/').first.trim().replaceAll(' ', '').toUpperCase().split('') : cleanTokens)
+        : word.split('/').first.trim().replaceAll(' ', '').toUpperCase().split('');
     final emoji = alphaData['emoji']?.toString() ?? '✨';
     final hexStr = alphaData['color_hex']?.toString() ?? alphaData['theme_color']?.toString() ?? '#8B5CF6';
     final nextLetter = alphaData['next_letter']?.toString() ?? '';
@@ -1490,26 +1500,34 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
                   children: [
                     Row(
                       children: [
-                        Text(
-                          '$emoji for $word',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: -0.2,
+                        Expanded(
+                          child: Text.rich(
+                            TextSpan(
+                              children: [
+                                TextSpan(
+                                  text: '$emoji for $word',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: -0.2,
+                                  ),
+                                ),
+                                if (hindiWord.isNotEmpty)
+                                  TextSpan(
+                                    text: '  ($hindiWord)',
+                                    style: const TextStyle(
+                                      color: Color(0xfffef08a),
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        if (hindiWord.isNotEmpty) ...[
-                          const SizedBox(width: 8),
-                          Text(
-                            '($hindiWord)',
-                            style: const TextStyle(
-                              color: Color(0xfffef08a),
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
                       ],
                     ),
                     if (phonics.isNotEmpty) ...[
@@ -1559,21 +1577,24 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
           const SizedBox(height: 12),
         ],
 
-        // Spelling Letter Bubbles: [A] [P] [P] [L] [E]
+        // Spelling Letter Bubbles: [A] [P] [P] [L] [E] (Wrap prevents right overflow!)
         if (spelling.isNotEmpty) ...[
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
               color: Colors.white.withOpacity(0.06),
               borderRadius: BorderRadius.circular(16),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 5,
+              runSpacing: 5,
               children: [
-                const Text('📝 ', style: TextStyle(fontSize: 14)),
+                const Text('📝', style: TextStyle(fontSize: 14)),
                 ...spelling.map((char) => Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 3),
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
                           colors: [themeColor, themeColor.withOpacity(0.8)],
@@ -1587,7 +1608,7 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
                         char,
                         style: const TextStyle(
                           color: Colors.white,
-                          fontSize: 15,
+                          fontSize: 14,
                           fontWeight: FontWeight.w900,
                         ),
                       ),
@@ -5420,32 +5441,37 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
   // 4. Multi-Scene Visual Story View
   Widget _buildMultiSceneStoryView() {
     final sData = widget.sheetData['story_scene'] as Map<String, dynamic>?;
-    final sceneNum = sData?['current_scene_num'] as int? ?? 1;
-    final totalScenes = sData?['total_scenes'] as int? ?? 1;
+    final sceneNum = (sData?['scene_num'] as num?)?.toInt() ?? (sData?['current_scene_num'] as num?)?.toInt() ?? 1;
+    final totalScenes = (sData?['total_scenes'] as num?)?.toInt() ?? 1;
     final sceneTitle = sData?['scene_title']?.toString() ?? '';
     final text = sData?['text']?.toString() ?? '';
-    final imgUrl = sData?['image_url']?.toString() ?? '';
+    final imgUrl = _resolveSheetImgUrl(sData?['image_url']?.toString() ?? '');
     final moral = sData?['moral']?.toString() ?? '';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Scene Stepper & Badge
+        // Scene Stepper & Badge (Expanded + Wrap prevents overflow)
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              'SCENE $sceneNum OF $totalScenes: $sceneTitle',
-              style: const TextStyle(color: Color(0xffc084fc), fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 0.5),
+            Expanded(
+              child: Text(
+                'SCENE $sceneNum OF $totalScenes${sceneTitle.isNotEmpty ? ': $sceneTitle' : ''}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Color(0xffc084fc), fontSize: 11.5, fontWeight: FontWeight.w800, letterSpacing: 0.4),
+              ),
             ),
-            Row(
-              children: List.generate(totalScenes, (idx) {
+            const SizedBox(width: 6),
+            Wrap(
+              spacing: 3,
+              runSpacing: 3,
+              children: List.generate(totalScenes.clamp(1, 10), (idx) {
                 final isCurrent = idx + 1 == sceneNum;
                 final isPassed = idx + 1 < sceneNum;
                 return Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 2),
-                  width: isCurrent ? 18 : 7,
-                  height: 7,
+                  width: isCurrent ? 14 : 6,
+                  height: 6,
                   decoration: BoxDecoration(
                     color: isCurrent
                         ? const Color(0xffec4899)

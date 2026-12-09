@@ -21,7 +21,7 @@ logger = logging.getLogger("pipeline.stt")
 WHISPER_HALLUCINATIONS = {
     "", "thank you", "thank you.", "subtitles by", "subtitles", 
     "amara.org", "[blank_audio]", "[applause]", "[music]",
-    "you", "thanks for watching", "bye", "bye.",
+    "you", "thanks for watching",
     "why not me?", "why not me", "cheers!", "cheers",
     "what?", "hinglish for kids.", "hinglish for kids", "hvað er, sona?",
     "shhh, shhh, shhh, shhh.", "is that a little bit?",
