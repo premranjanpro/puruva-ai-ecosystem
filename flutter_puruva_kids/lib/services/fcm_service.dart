@@ -1,5 +1,8 @@
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import '../screens/kids_admin_live_call_screen.dart';
+import '../utils/navigation.dart';
 import 'api_client.dart';
 
 class FCMService {
@@ -57,8 +60,31 @@ class FCMService {
       });
 
       await _subscribeToGenderTopics();
+
+      FirebaseMessaging.onMessage.listen(_handleIncomingAdminCallMessage);
+      FirebaseMessaging.onMessageOpenedApp.listen(_handleIncomingAdminCallMessage);
     } catch (e) {
       print('[FCM] Error initializing FCM service: $e');
+    }
+  }
+
+  void _handleIncomingAdminCallMessage(RemoteMessage message) {
+    final data = message.data;
+    if (data['type'] == 'admin_incoming_call') {
+      final nav = navigatorKey.currentState;
+      if (nav == null) return;
+      nav.push(
+        MaterialPageRoute(
+          builder: (_) => KidsAdminLiveCallScreen(
+            roomName: (data['room_name'] ?? '').toString(),
+            liveKitUrl: (data['livekit_url'] ?? '').toString(),
+            token: (data['token'] ?? '').toString(),
+            callMode: (data['call_mode'] ?? 'video').toString(),
+            callerName: (data['caller_name'] ?? 'Puruva Admin').toString(),
+            isRingingFirst: true,
+          ),
+        ),
+      );
     }
   }
 

@@ -9,8 +9,10 @@ import 'package:flutter_tts/flutter_tts.dart';
 
 import '../services/api_client.dart';
 import '../services/ai_call_service.dart';
+import '../services/kids_app_control_service.dart';
 import '../services/kids_content_sync_service.dart';
 import '../services/ringtone_service.dart';
+import '../services/signalr_service.dart';
 import '../services/agent_skill_bridge.dart';
 import '../widgets/dynamic_voice_waveform.dart';
 import '../widgets/kids_quiz_bottom_sheet.dart';
@@ -158,6 +160,8 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
     _refreshRandomPromptStarters();
     KidsContentSyncService.instance.addListener(_onKidsContentSynced);
     KidsContentSyncService.instance.syncIfNeeded();
+    KidsAppControlService.instance.fetchAndApply();
+    SignalRService().init();
     _initTts();
     _updateKaraokeWords(_liveSubtitle);
     _connectToLiveKit();

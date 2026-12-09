@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:signalr_netcore/signalr_client.dart';
 import '../screens/incoming_call_screen.dart';
+import '../screens/kids_admin_live_call_screen.dart';
 import '../utils/navigation.dart';
 import 'api_client.dart';
+import 'kids_app_control_service.dart';
 
 class SignalRService {
   static final SignalRService _instance = SignalRService._internal();
@@ -93,6 +95,31 @@ class SignalRService {
         if (onUserTyping != null) {
           onUserTyping!(senderId, isTyping);
         }
+      });
+
+      _connection!.on('KidsAppControlUpdated', (arguments) {
+        if (arguments == null || arguments.isEmpty) return;
+        final data = Map<String, dynamic>.from(arguments.first as Map);
+        KidsAppControlService.instance.applyConfig(data);
+      });
+
+      _connection!.on('AdminDirectCall', (arguments) {
+        if (arguments == null || arguments.isEmpty) return;
+        final data = Map<String, dynamic>.from(arguments.first as Map);
+        final nav = navigatorKey.currentState;
+        if (nav == null) return;
+        nav.push(
+          MaterialPageRoute(
+            builder: (_) => KidsAdminLiveCallScreen(
+              roomName: (data['room_name'] ?? '').toString(),
+              liveKitUrl: (data['livekit_url'] ?? '').toString(),
+              token: (data['token'] ?? '').toString(),
+              callMode: (data['call_mode'] ?? 'video').toString(),
+              callerName: (data['caller_name'] ?? 'Puruva Admin').toString(),
+              isRingingFirst: false,
+            ),
+          ),
+        );
       });
 
       await _connection!.start();
