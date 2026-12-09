@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Sparkles, Shield, BookOpen, Globe, Star, Search, MessageSquare, RefreshCw, Mic, MessageCircle } from 'lucide-react';
+import { Sparkles, Shield, BookOpen, Globe, Star, Search, MessageSquare, RefreshCw, Mic, MessageCircle, ArrowUp, ArrowDown, Save, CheckCircle2, XCircle, Plus } from 'lucide-react';
 
 export default function PuruvaKidsAdmin() {
   const [userIdInput, setUserIdInput] = useState('');
@@ -21,6 +21,14 @@ export default function PuruvaKidsAdmin() {
   const [advEnv, setAdvEnv] = useState('tropical_jungle');
   const [createdManifest, setCreatedManifest] = useState(null);
   const [creatingAdv, setCreatingAdv] = useState(false);
+
+  // Admin-Managed Adventure Worlds
+  const [adventures, setAdventures] = useState([]);
+  const [adventuresVersion, setAdventuresVersion] = useState('');
+  const [adventuresLoading, setAdventuresLoading] = useState(false);
+  const [editingAdv, setEditingAdv] = useState(null);
+  const [savingAdvId, setSavingAdvId] = useState('');
+  const [advStatusMsg, setAdvStatusMsg] = useState('');
 
   const generateAdventureManifest = async (e) => {
     e.preventDefault();
@@ -84,8 +92,111 @@ export default function PuruvaKidsAdmin() {
     }
   };
 
+  const loadAdventures = async () => {
+    setAdventuresLoading(true);
+    try {
+      const res = await fetch('/api/admin/kids/adventures');
+      if (res.ok) {
+        const data = await res.json();
+        setAdventures(data.adventures || []);
+        setAdventuresVersion(data.version || '');
+      }
+    } catch {
+      // ignore transient errors
+    } finally {
+      setAdventuresLoading(false);
+    }
+  };
+
+  const toggleAdventureFlag = async (adv, field) => {
+    setSavingAdvId(adv.id);
+    setAdvStatusMsg('');
+    try {
+      const payload = {
+        ...adv,
+        [field]: !adv[field],
+      };
+      const res = await fetch(`/api/admin/kids/adventures/${encodeURIComponent(adv.id)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setAdventuresVersion(data.version || '');
+        setAdvStatusMsg(`Updated ${adv.title} (${data.version || ''})`);
+        await loadAdventures();
+      }
+    } finally {
+      setSavingAdvId('');
+    }
+  };
+
+  const saveEditedAdventure = async (e) => {
+    e.preventDefault();
+    if (!editingAdv) return;
+    setSavingAdvId(editingAdv.id);
+    setAdvStatusMsg('');
+    try {
+      const res = await fetch(`/api/admin/kids/adventures/${encodeURIComponent(editingAdv.id)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: editingAdv.title,
+          title_hi: editingAdv.title_hi,
+          description: editingAdv.description,
+          emoji: editingAdv.emoji,
+          image_url: editingAdv.image_url,
+          color_hex: editingAdv.color_hex,
+          difficulty: editingAdv.difficulty,
+          age_range: editingAdv.age_range,
+          estimated_minutes: Number(editingAdv.estimated_minutes) || 10,
+          scene_file: editingAdv.scene_file,
+          sort_order: Number(editingAdv.sort_order) || 0,
+          is_active: Boolean(editingAdv.is_active),
+          is_godot_enabled: Boolean(editingAdv.is_godot_enabled),
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setAdventuresVersion(data.version || '');
+        setAdvStatusMsg(`Saved ${editingAdv.title} ✓`);
+        setEditingAdv(null);
+        await loadAdventures();
+      }
+    } finally {
+      setSavingAdvId('');
+    }
+  };
+
+  const moveAdventureOrder = async (index, direction) => {
+    const targetIdx = index + direction;
+    if (targetIdx < 0 || targetIdx >= adventures.length) return;
+    const reordered = [...adventures];
+    const temp = reordered[index];
+    reordered[index] = reordered[targetIdx];
+    reordered[targetIdx] = temp;
+    const items = reordered.map((item, idx) => ({ id: item.id, sort_order: idx + 1 }));
+    setAdventures(reordered.map((item, idx) => ({ ...item, sort_order: idx + 1 })));
+    try {
+      const res = await fetch('/api/admin/kids/adventures/reorder', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setAdventuresVersion(data.version || '');
+        setAdvStatusMsg(`Order saved (${data.version || ''})`);
+      }
+    } catch {
+      await loadAdventures();
+    }
+  };
+
   useEffect(() => {
     loadSessions();
+    loadAdventures();
   }, []);
 
   const fetchChildProgress = async (e) => {
@@ -107,18 +218,9 @@ export default function PuruvaKidsAdmin() {
     }
   };
 
-  const worlds = [
-    { id: 'zoo_explorer_01', name: 'Puruva Zoo (3D)', scene: 'ZooAdventure.tscn', status: 'Active' },
-    { id: 'puruva_school', name: 'Puruva School (3D)', scene: 'SchoolAdventure.tscn', status: 'Active' },
-    { id: 'park_adventure', name: '3D Park', scene: 'ParkAdventure.tscn', status: 'Active' },
-    { id: 'city_adventure', name: '3D City', scene: 'CityAdventure.tscn', status: 'Active' },
-    { id: 'hill_station_adventure', name: '3D Hill Station', scene: 'HillStationAdventure.tscn', status: 'Active' },
-    { id: 'jungle_mystery_01', name: 'Jungle Mystery (3D)', scene: 'JungleMystery.tscn', status: 'Active' },
-  ];
-
   return (
-    <div style={{ padding: '24px', maxWidth: '1280px', margin: '0 auto', color: '#e2e8f0' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px', flexWrap: 'wrap', gap: '12px' }}>
+    <div style={{ padding: '20px 24px 40px', maxWidth: '1320px', margin: '0 auto', color: '#e2e8f0' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '12px', paddingBottom: '14px', borderBottom: '1px solid #1e293b' }}>
         <div>
           <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '10px', fontSize: '22px' }}>
             <Sparkles size={22} color="#f59e0b" />
@@ -223,20 +325,122 @@ export default function PuruvaKidsAdmin() {
         </div>
       </div>
 
-      {/* Godot 3D Worlds */}
+      {/* Adventure Worlds & Godot 4.3 Manager */}
       <div style={{ background: '#111827', borderRadius: '12px', border: '1px solid #1f2937', padding: '20px', marginBottom: '24px' }}>
-        <h3 style={{ margin: '0 0 14px', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '16px' }}>
-          <Globe size={18} color="#38bdf8" />
-          Godot 4.3 3D Worlds Registry
-        </h3>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '12px' }}>
-          {worlds.map((w) => (
-            <div key={w.id} style={{ padding: '14px', borderRadius: '10px', background: '#0f172a', border: '1px solid #1e293b' }}>
-              <div style={{ fontWeight: 600, fontSize: '14px', color: '#f8fafc' }}>{w.name}</div>
-              <div style={{ fontSize: '12px', color: '#94a3b8', marginTop: '4px' }}>{w.scene}</div>
-              <div style={{ fontSize: '11px', color: '#34d399', marginTop: '8px', fontWeight: 600 }}>{w.status}</div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '14px' }}>
+          <div>
+            <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px', fontSize: '16px' }}>
+              <Globe size={18} color="#38bdf8" />
+              Adventure Worlds &amp; Godot 4.3 Registry
+            </h3>
+            <div style={{ fontSize: '12px', color: '#94a3b8', marginTop: '4px' }}>
+              App fetches only on version change • Current Sync Version: <code style={{ color: '#38bdf8' }}>{adventuresVersion || 'loading...'}</code>
+              {advStatusMsg && <span style={{ marginLeft: '10px', color: '#34d399' }}>• {advStatusMsg}</span>}
             </div>
-          ))}
+          </div>
+          <button onClick={loadAdventures} className="btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 12px', borderRadius: '8px', fontSize: '12px' }}>
+            <RefreshCw size={13} />
+            {adventuresLoading ? 'Loading...' : 'Refresh Worlds'}
+          </button>
+        </div>
+
+        {editingAdv && (
+          <form onSubmit={saveEditedAdventure} style={{ background: '#0f172a', border: '1px solid #38bdf8', borderRadius: '10px', padding: '14px', marginBottom: '16px' }}>
+            <div style={{ fontWeight: 700, fontSize: '13.5px', marginBottom: '10px', color: '#38bdf8' }}>
+              Editing: {editingAdv.id}
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '10px' }}>
+              <input value={editingAdv.title || ''} onChange={(e) => setEditingAdv({ ...editingAdv, title: e.target.value })} placeholder="Title" style={{ padding: '8px', borderRadius: '6px', border: '1px solid #334155', background: '#1e293b', color: '#fff', fontSize: '12.5px' }} />
+              <input value={editingAdv.title_hi || ''} onChange={(e) => setEditingAdv({ ...editingAdv, title_hi: e.target.value })} placeholder="Title (Hindi)" style={{ padding: '8px', borderRadius: '6px', border: '1px solid #334155', background: '#1e293b', color: '#fff', fontSize: '12.5px' }} />
+              <input value={editingAdv.emoji || ''} onChange={(e) => setEditingAdv({ ...editingAdv, emoji: e.target.value })} placeholder="Icon Emoji" style={{ padding: '8px', borderRadius: '6px', border: '1px solid #334155', background: '#1e293b', color: '#fff', fontSize: '12.5px' }} />
+              <input value={editingAdv.image_url || ''} onChange={(e) => setEditingAdv({ ...editingAdv, image_url: e.target.value })} placeholder="Image URL (optional)" style={{ padding: '8px', borderRadius: '6px', border: '1px solid #334155', background: '#1e293b', color: '#fff', fontSize: '12.5px' }} />
+              <select value={editingAdv.difficulty || 'Easy'} onChange={(e) => setEditingAdv({ ...editingAdv, difficulty: e.target.value })} style={{ padding: '8px', borderRadius: '6px', border: '1px solid #334155', background: '#1e293b', color: '#fff', fontSize: '12.5px' }}>
+                <option value="Easy">Easy</option>
+                <option value="Medium">Medium</option>
+                <option value="Hard">Hard</option>
+              </select>
+              <input value={editingAdv.age_range || '4-10 yrs'} onChange={(e) => setEditingAdv({ ...editingAdv, age_range: e.target.value })} placeholder="Age Range (e.g. 4-8 yrs)" style={{ padding: '8px', borderRadius: '6px', border: '1px solid #334155', background: '#1e293b', color: '#fff', fontSize: '12.5px' }} />
+              <input type="number" value={editingAdv.estimated_minutes ?? 10} onChange={(e) => setEditingAdv({ ...editingAdv, estimated_minutes: e.target.value })} placeholder="Duration (min)" style={{ padding: '8px', borderRadius: '6px', border: '1px solid #334155', background: '#1e293b', color: '#fff', fontSize: '12.5px' }} />
+              <input type="number" value={editingAdv.sort_order ?? 1} onChange={(e) => setEditingAdv({ ...editingAdv, sort_order: e.target.value })} placeholder="Sort Order" style={{ padding: '8px', borderRadius: '6px', border: '1px solid #334155', background: '#1e293b', color: '#fff', fontSize: '12.5px' }} />
+            </div>
+            <input value={editingAdv.description || ''} onChange={(e) => setEditingAdv({ ...editingAdv, description: e.target.value })} placeholder="Description" style={{ width: '100%', marginTop: '10px', padding: '8px', borderRadius: '6px', border: '1px solid #334155', background: '#1e293b', color: '#fff', fontSize: '12.5px', boxSizing: 'border-box' }} />
+            <div style={{ display: 'flex', gap: '10px', marginTop: '10px', alignItems: 'center' }}>
+              <button type="submit" disabled={savingAdvId === editingAdv.id} className="btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '7px 14px', borderRadius: '6px', fontSize: '12.5px' }}>
+                <Save size={13} /> Save Changes
+              </button>
+              <button type="button" onClick={() => setEditingAdv(null)} style={{ padding: '7px 14px', borderRadius: '6px', fontSize: '12.5px', background: '#1e293b', color: '#cbd5e1', border: '1px solid #334155', cursor: 'pointer' }}>
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
+
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px' }}>
+            <thead>
+              <tr style={{ textAlign: 'left', color: '#94a3b8', borderBottom: '1px solid #1e293b' }}>
+                <th style={{ padding: '8px 6px' }}>Order</th>
+                <th style={{ padding: '8px 6px' }}>World</th>
+                <th style={{ padding: '8px 6px' }}>Description</th>
+                <th style={{ padding: '8px 6px' }}>Difficulty / Age / Time</th>
+                <th style={{ padding: '8px 6px' }}>App Visible</th>
+                <th style={{ padding: '8px 6px' }}>Godot 3D</th>
+                <th style={{ padding: '8px 6px' }}>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {adventures.map((w, idx) => (
+                <tr key={w.id} style={{ borderBottom: '1px solid #1e293b', opacity: w.is_active ? 1 : 0.55 }}>
+                  <td style={{ padding: '10px 6px', whiteSpace: 'nowrap' }}>
+                    <span style={{ fontWeight: 700, marginRight: '6px' }}>#{w.sort_order}</span>
+                    <button onClick={() => moveAdventureOrder(idx, -1)} disabled={idx === 0} title="Move Up" style={{ background: '#1e293b', border: '1px solid #334155', color: '#cbd5e1', borderRadius: '4px', padding: '2px 4px', marginRight: '3px', cursor: idx === 0 ? 'not-allowed' : 'pointer' }}>
+                      <ArrowUp size={12} />
+                    </button>
+                    <button onClick={() => moveAdventureOrder(idx, 1)} disabled={idx === adventures.length - 1} title="Move Down" style={{ background: '#1e293b', border: '1px solid #334155', color: '#cbd5e1', borderRadius: '4px', padding: '2px 4px', cursor: idx === adventures.length - 1 ? 'not-allowed' : 'pointer' }}>
+                      <ArrowDown size={12} />
+                    </button>
+                  </td>
+                  <td style={{ padding: '10px 6px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      {w.image_url ? (
+                        <img src={w.image_url} alt={w.title} style={{ width: '32px', height: '32px', borderRadius: '8px', objectFit: 'cover' }} />
+                      ) : (
+                        <span style={{ fontSize: '20px' }}>{w.emoji || '🌟'}</span>
+                      )}
+                      <div>
+                        <div style={{ fontWeight: 600, color: '#f8fafc' }}>{w.title}</div>
+                        <div style={{ fontSize: '11px', color: '#94a3b8' }}>{w.title_hi} • <code>{w.id}</code></div>
+                      </div>
+                    </div>
+                  </td>
+                  <td style={{ padding: '10px 6px', maxWidth: '280px', color: '#cbd5e1' }}>
+                    {w.description}
+                  </td>
+                  <td style={{ padding: '10px 6px', whiteSpace: 'nowrap' }}>
+                    <span style={{ background: '#1e293b', padding: '2px 7px', borderRadius: '6px', marginRight: '4px' }}>{w.difficulty}</span>
+                    <span style={{ background: '#1e293b', padding: '2px 7px', borderRadius: '6px', marginRight: '4px' }}>{w.age_range}</span>
+                    <span style={{ background: '#1e293b', padding: '2px 7px', borderRadius: '6px' }}>{w.estimated_minutes} min</span>
+                  </td>
+                  <td style={{ padding: '10px 6px' }}>
+                    <button onClick={() => toggleAdventureFlag(w, 'is_active')} disabled={savingAdvId === w.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 8px', borderRadius: '6px', border: 'none', cursor: 'pointer', fontSize: '11.5px', fontWeight: 600, background: w.is_active ? 'rgba(16,185,129,0.18)' : 'rgba(239,68,68,0.18)', color: w.is_active ? '#34d399' : '#f87171' }}>
+                      {w.is_active ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
+                      {w.is_active ? 'Active' : 'Hidden'}
+                    </button>
+                  </td>
+                  <td style={{ padding: '10px 6px' }}>
+                    <button onClick={() => toggleAdventureFlag(w, 'is_godot_enabled')} disabled={savingAdvId === w.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 8px', borderRadius: '6px', border: 'none', cursor: 'pointer', fontSize: '11.5px', fontWeight: 600, background: w.is_godot_enabled ? 'rgba(56,189,248,0.18)' : 'rgba(148,163,184,0.15)', color: w.is_godot_enabled ? '#38bdf8' : '#94a3b8' }}>
+                      {w.is_godot_enabled ? 'Godot On' : 'Godot Off'}
+                    </button>
+                  </td>
+                  <td style={{ padding: '10px 6px' }}>
+                    <button onClick={() => setEditingAdv({ ...w })} style={{ padding: '4px 10px', borderRadius: '6px', background: '#1e293b', color: '#e2e8f0', border: '1px solid #334155', cursor: 'pointer', fontSize: '11.5px' }}>
+                      Edit
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </div>
 

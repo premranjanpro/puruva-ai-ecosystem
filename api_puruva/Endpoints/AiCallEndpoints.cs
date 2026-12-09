@@ -416,13 +416,8 @@ public static class AiCallEndpoints
             var config = string.IsNullOrWhiteSpace(credJson) ? null : JsonSerializer.Deserialize<Dictionary<string, string>>(credJson);
             var apiKey = config != null && config.TryGetValue("apiKey", out var ak) ? ak : "devkey";
             var apiSecret = config != null && config.TryGetValue("apiSecret", out var asec) ? asec : "devsecretkeyshouldbe48characterslongforsecurity!";
-            var liveKitUrl = config != null && config.TryGetValue("url", out var u) ? u : "ws://localhost:7880";
-
-            if (liveKitUrl.Contains("localhost"))
-            {
-                var requestHost = httpContext.Request.Host.Host;
-                liveKitUrl = liveKitUrl.Replace("localhost", requestHost);
-            }
+            var rawLiveKitUrl = config != null && config.TryGetValue("url", out var u) ? u : "ws://localhost:7880";
+            var liveKitUrl = ResolvePublicLiveKitUrl(rawLiveKitUrl, httpContext.Request.Host.Host);
 
             // Build metadata payload for Python Agent
             var metadataObj = new
@@ -825,13 +820,8 @@ public static class AiCallEndpoints
             var config = string.IsNullOrWhiteSpace(credJson) ? null : JsonSerializer.Deserialize<Dictionary<string, string>>(credJson);
             var apiKey = config != null && config.TryGetValue("apiKey", out var ak) ? ak : "devkey";
             var apiSecret = config != null && config.TryGetValue("apiSecret", out var asec) ? asec : "devsecretkeyshouldbe48characterslongforsecurity!";
-            var liveKitUrl = config != null && config.TryGetValue("url", out var u) ? u : "ws://localhost:7880";
-
-            if (liveKitUrl.Contains("localhost"))
-            {
-                var requestHost = httpContext.Request.Host.Host;
-                liveKitUrl = liveKitUrl.Replace("localhost", requestHost);
-            }
+            var rawLiveKitUrl = config != null && config.TryGetValue("url", out var u) ? u : "ws://localhost:7880";
+            var liveKitUrl = ResolvePublicLiveKitUrl(rawLiveKitUrl, httpContext.Request.Host.Host);
 
             // Build metadata payload for Python Agent
             var metadataObj = new
@@ -1955,13 +1945,8 @@ public static class AiCallEndpoints
             var config = string.IsNullOrWhiteSpace(credJson) ? null : JsonSerializer.Deserialize<Dictionary<string, string>>(credJson);
             var apiKey = config != null && config.TryGetValue("apiKey", out var ak) ? ak : "devkey";
             var apiSecret = config != null && config.TryGetValue("apiSecret", out var asec) ? asec : "devsecretkeyshouldbe48characterslongforsecurity!";
-            var liveKitUrl = config != null && config.TryGetValue("url", out var u) ? u : "ws://localhost:7880";
-
-            if (liveKitUrl.Contains("localhost"))
-            {
-                var requestHost = httpContext.Request.Host.Host;
-                liveKitUrl = liveKitUrl.Replace("localhost", requestHost);
-            }
+            var rawLiveKitUrl = config != null && config.TryGetValue("url", out var u) ? u : "ws://localhost:7880";
+            var liveKitUrl = ResolvePublicLiveKitUrl(rawLiveKitUrl, httpContext.Request.Host.Host);
 
             var metadataObj = new
             {
@@ -2148,13 +2133,8 @@ public static class AiCallEndpoints
             var config = string.IsNullOrWhiteSpace(credJson) ? null : JsonSerializer.Deserialize<Dictionary<string, string>>(credJson);
             var apiKey = config != null && config.TryGetValue("apiKey", out var ak) ? ak : "devkey";
             var apiSecret = config != null && config.TryGetValue("apiSecret", out var asec) ? asec : "devsecretkeyshouldbe48characterslongforsecurity!";
-            var liveKitUrl = config != null && config.TryGetValue("url", out var u) ? u : "ws://localhost:7880";
-
-            if (liveKitUrl.Contains("localhost"))
-            {
-                var requestHost = httpContext.Request.Host.Host;
-                liveKitUrl = liveKitUrl.Replace("localhost", requestHost);
-            }
+            var rawLiveKitUrl = config != null && config.TryGetValue("url", out var u) ? u : "ws://localhost:7880";
+            var liveKitUrl = ResolvePublicLiveKitUrl(rawLiveKitUrl, httpContext.Request.Host.Host);
 
             var metadataObj = new
             {
@@ -2635,6 +2615,24 @@ public static class AiCallEndpoints
 
             return Results.Ok(new { success = true, user_id = dto.UserId });
         });
+    }
+
+    private static string ResolvePublicLiveKitUrl(string rawUrl, string? requestHost)
+    {
+        if (string.IsNullOrWhiteSpace(rawUrl) || string.IsNullOrWhiteSpace(requestHost))
+        {
+            return rawUrl;
+        }
+        if (Uri.TryCreate(rawUrl, UriKind.Absolute, out var uri))
+        {
+            var host = uri.Host.ToLowerInvariant();
+            if (host == "localhost" || host == "127.0.0.1" || host == "livekit")
+            {
+                var builder = new UriBuilder(uri) { Host = requestHost };
+                return builder.Uri.ToString().TrimEnd('/');
+            }
+        }
+        return rawUrl;
     }
 }
 
