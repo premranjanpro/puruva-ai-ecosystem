@@ -2455,7 +2455,7 @@ class KidsGamesToolsMixin:
                 f"Batao toh — {final_question} ",
                 f"Chalo dekhein! {final_question} ",
             ])
-            f"Bolke batao ya screen par touch karo!"
+            + "Bolke batao ya screen par touch karo!"
         )
 
     def cancel_quiz_timer(self):
