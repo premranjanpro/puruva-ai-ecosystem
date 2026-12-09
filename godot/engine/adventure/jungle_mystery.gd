@@ -31,6 +31,7 @@ var _is_on_ground := true
 var _joystick_active := false
 var _joystick_origin := Vector2.ZERO
 var _joystick_dir := Vector2.ZERO
+var _dialogue_seq: int = 0
 
 @onready var _player: CharacterBody3D = $Player
 @onready var _camera: Node3D = $CameraArm
@@ -206,6 +207,7 @@ func _collect_clue(idx: int, message: String) -> void:
 func _show_chest_puzzle() -> void:
 	phase = GamePhase.CHEST_PUZZLE
 	_chest_puzzle.visible = true
+	AudioManager.play_profile("puzzle_focus")
 	_show_dialogue("Puruva", "Rahasya sandook! Sahi janwar totem chuno aur kholo! 🎒", 4.0)
 
 func _on_chest_btn_pressed(idx: int) -> void:
@@ -229,12 +231,14 @@ func _on_chest_btn_pressed(idx: int) -> void:
 func _enter_cave() -> void:
 	phase = GamePhase.CRYSTAL_PUZZLE
 	_elephant.visible = true
+	AudioManager.play_profile("puzzle_focus")
 	_show_dialogue("Puruva", "Cave mil gayi! Teen crystal sahi order mein activate karo 💎", 4.0)
 
 func _activate_crystal(idx: int) -> void:
-	if phase != GamePhase.CRYSTAL_PUZZLE:
+	if phase != GamePhase.CRYSTAL_PUZZLE or idx in crystal_order:
 		return
 	crystal_order.append(idx)
+	AudioManager.play_sfx("res://assets/audio/sfx_star.wav", 0.9 + crystal_order.size() * 0.15)
 	var crystal_nodes := [_crystal_1, _crystal_2, _crystal_3]
 	# Visual feedback — glow brighter
 	var mesh: MeshInstance3D = crystal_nodes[idx].get_node_or_null("Mesh")
@@ -278,12 +282,15 @@ func _trigger_victory() -> void:
 # ── UI Helpers ─────────────────────────────────────────────────────────────────
 
 func _show_dialogue(speaker: String, text: String, duration: float) -> void:
+	_dialogue_seq += 1
+	var my_seq := _dialogue_seq
 	_dialogue_panel.visible = true
 	var speaker_lbl: Label = _dialogue_panel.get_node("SpeakerLabel")
 	speaker_lbl.text = speaker
 	_dialogue_text.text = text
 	await get_tree().create_timer(duration).timeout
-	_dialogue_panel.visible = false
+	if my_seq == _dialogue_seq:
+		_dialogue_panel.visible = false
 
 func _update_progress() -> void:
 	var total_steps := CLUES_NEEDED + 1 + 1  # 3 clues + chest + crystals

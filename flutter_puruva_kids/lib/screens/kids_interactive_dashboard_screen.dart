@@ -69,6 +69,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
   // Call duration timer
   Timer? _callTimer;
   int _callDurationSeconds = 0;
+  final ValueNotifier<int> _callDurationNotifier = ValueNotifier<int>(0);
 
   // AI Persona & Emotion
   Map<String, dynamic>? _activeCharacter;
@@ -513,7 +514,8 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
     _callTimer?.cancel();
     _callTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) return;
-      setState(() => _callDurationSeconds++);
+      _callDurationSeconds++;
+      _callDurationNotifier.value = _callDurationSeconds;
     });
   }
 
@@ -1101,6 +1103,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
     KidsContentSyncService.instance.removeListener(_onKidsContentSynced);
     _callTimer?.cancel();
     _karaokeTimer?.cancel();
+    _callDurationNotifier.dispose();
     _listeningRippleController.dispose();
     _celebrationController.dispose();
     _quizResultController.close();
@@ -1244,9 +1247,12 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
                                 ),
                               ),
                               const SizedBox(width: 5),
-                              Text(
-                                _formatDuration(_callDurationSeconds),
-                                style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.bold),
+                              ValueListenableBuilder<int>(
+                                valueListenable: _callDurationNotifier,
+                                builder: (_, secs, __) => Text(
+                                  _formatDuration(secs),
+                                  style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.bold),
+                                ),
                               ),
                             ],
                           ),
@@ -1257,42 +1263,44 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
                     const SizedBox(height: 2),
 
                     // Center AI Animated Character flanked by Left & Right Dynamic Sound Bars
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        // Left Sound Bar (Dynamic Audio Waveform)
-                        DynamicVoiceWaveform(
-                          audioLevel: _currentAudioLevel,
-                          isSpeaking: _isAiSpeaking || _isUserSpeaking,
-                          primaryColor: _isAiSpeaking ? themeColor : const Color(0xff10b981),
-                          height: 52,
-                          barCount: 3,
-                        ),
-                        const SizedBox(width: 6),
+                    RepaintBoundary(
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          // Left Sound Bar (Dynamic Audio Waveform)
+                          DynamicVoiceWaveform(
+                            audioLevel: _currentAudioLevel,
+                            isSpeaking: _isAiSpeaking || _isUserSpeaking,
+                            primaryColor: _isAiSpeaking ? themeColor : const Color(0xff10b981),
+                            height: 52,
+                            barCount: 3,
+                          ),
+                          const SizedBox(width: 6),
 
-                        // Center Interactive AI Animated Character (with headphones & blinking eyes)
-                        RiveAnimatedBuddy(
-                          isAiSpeaking: _isAiSpeaking,
-                          audioLevel: _currentAudioLevel,
-                          character: _activeCharacter,
-                          themeColor: themeColor,
-                          size: avatarSize,
-                          emotion: _characterEmotion,
-                          riveAsset: _currentRiveCharacter,
-                        ),
+                          // Center Interactive AI Animated Character (with headphones & blinking eyes)
+                          RiveAnimatedBuddy(
+                            isAiSpeaking: _isAiSpeaking,
+                            audioLevel: _currentAudioLevel,
+                            character: _activeCharacter,
+                            themeColor: themeColor,
+                            size: avatarSize,
+                            emotion: _characterEmotion,
+                            riveAsset: _currentRiveCharacter,
+                          ),
 
-                        const SizedBox(width: 6),
+                          const SizedBox(width: 6),
 
-                        // Right Sound Bar (Dynamic Audio Waveform)
-                        DynamicVoiceWaveform(
-                          audioLevel: _currentAudioLevel,
-                          isSpeaking: _isAiSpeaking || _isUserSpeaking,
-                          primaryColor: _isAiSpeaking ? themeColor : const Color(0xff10b981),
-                          height: 52,
-                          barCount: 3,
-                        ),
-                      ],
+                          // Right Sound Bar (Dynamic Audio Waveform)
+                          DynamicVoiceWaveform(
+                            audioLevel: _currentAudioLevel,
+                            isSpeaking: _isAiSpeaking || _isUserSpeaking,
+                            primaryColor: _isAiSpeaking ? themeColor : const Color(0xff10b981),
+                            height: 52,
+                            barCount: 3,
+                          ),
+                        ],
+                      ),
                     ),
 
                     // Relative compact listening mic + live transcript directly below character
