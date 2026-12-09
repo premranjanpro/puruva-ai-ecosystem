@@ -585,6 +585,45 @@ public static class KidsSocialEndpoints
             return Results.Ok(new { success = true, id, version });
         });
 
+        // 16. Record Every Kids Answer (Voice or Tap) for Adaptive Tracking & Admin Analytics
+        app.MapPost("/api/kids/answers/record", async (RecordKidsAnswerDto dto, IDbConnection db) =>
+        {
+            await EnsureKidsContentSeededAsync(db);
+            await db.ExecuteAsync(@"
+                INSERT INTO kids_answer_history
+                    (user_id, call_id, question_id, pattern, difficulty, child_answer, correct_answer, is_correct, input_mode, stars_earned)
+                VALUES
+                    (@UserId, @CallId, @QuestionId, @Pattern, @Difficulty, @ChildAnswer, @CorrectAnswer, @IsCorrect, @InputMode, @StarsEarned)",
+                new
+                {
+                    UserId = dto.UserId ?? "",
+                    CallId = dto.CallId ?? "",
+                    QuestionId = dto.QuestionId ?? "",
+                    Pattern = dto.Pattern ?? "quiz",
+                    Difficulty = dto.Difficulty ?? "Easy",
+                    ChildAnswer = dto.ChildAnswer ?? "",
+                    CorrectAnswer = dto.CorrectAnswer ?? "",
+                    dto.IsCorrect,
+                    InputMode = dto.InputMode ?? "voice",
+                    dto.StarsEarned
+                });
+            return Results.Ok(new { success = true });
+        });
+
+        app.MapGet("/api/admin/kids/answers", async (string? user_id, int? limit, IDbConnection db) =>
+        {
+            await EnsureKidsContentSeededAsync(db);
+            var rows = await db.QueryAsync<dynamic>(@"
+                SELECT id, user_id, call_id, question_id, pattern, difficulty, child_answer,
+                       correct_answer, is_correct, input_mode, stars_earned, created_at
+                FROM kids_answer_history
+                WHERE (@UserId IS NULL OR @UserId = '' OR user_id = @UserId)
+                ORDER BY created_at DESC
+                LIMIT @Lim",
+                new { UserId = user_id, Lim = Math.Clamp(limit ?? 100, 1, 500) });
+            return Results.Ok(new { success = true, answers = rows });
+        });
+
         // 15. Admin: Update Kids Resource
         app.MapPut("/api/admin/kids/resources/{id}", async (string id, UpsertKidsResourceDto dto, IDbConnection db) =>
         {
@@ -1204,6 +1243,21 @@ public static class KidsSocialEndpoints
                 ALTER TABLE kids_learning_resource ADD COLUMN IF NOT EXISTS ai_persona_hint TEXT NOT NULL DEFAULT '';
                 ALTER TABLE kids_learning_resource ADD COLUMN IF NOT EXISTS screens_json JSONB NOT NULL DEFAULT '[]'::jsonb;
 
+                CREATE TABLE IF NOT EXISTS kids_answer_history (
+                    id BIGSERIAL PRIMARY KEY,
+                    user_id TEXT NOT NULL DEFAULT '',
+                    call_id TEXT NOT NULL DEFAULT '',
+                    question_id TEXT NOT NULL DEFAULT '',
+                    pattern TEXT NOT NULL DEFAULT '',
+                    difficulty TEXT NOT NULL DEFAULT 'Easy',
+                    child_answer TEXT NOT NULL DEFAULT '',
+                    correct_answer TEXT NOT NULL DEFAULT '',
+                    is_correct BOOLEAN NOT NULL DEFAULT FALSE,
+                    input_mode TEXT NOT NULL DEFAULT 'voice',
+                    stars_earned INT NOT NULL DEFAULT 0,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+
                 CREATE TABLE IF NOT EXISTS kids_age_group (
                     id TEXT PRIMARY KEY,
                     label TEXT NOT NULL,
@@ -1424,4 +1478,16 @@ public record AdminKidsCallDto(
     string? AgeGroup = null,
     string? CallMode = "video",
     string? CallerName = "Puruva Admin"
+);
+public record RecordKidsAnswerDto(
+    string? UserId = "",
+    string? CallId = "",
+    string? QuestionId = "",
+    string? Pattern = "quiz",
+    string? Difficulty = "Easy",
+    string? ChildAnswer = "",
+    string? CorrectAnswer = "",
+    bool IsCorrect = false,
+    string? InputMode = "voice",
+    int StarsEarned = 0
 );

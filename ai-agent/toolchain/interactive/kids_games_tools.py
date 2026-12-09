@@ -2322,16 +2322,41 @@ class KidsGamesToolsMixin:
         }
 
         raw_topic = (topic or "").lower().strip()
-        # 1. Admin-Synced Catalog First (50+ live Admin Quizzes via KidsContentClient / MCP)
+        # 0. Adaptive Learning Orchestrator: 5-question pattern rotation + Easy->Medium->Hard ladder
+        from orchestrator.adaptive_learning_orchestrator import AdaptiveLearningOrchestrator
+        adaptive = AdaptiveLearningOrchestrator(
+            self.session_data,
+            user_id=str(getattr(self, "user_id", "") or self.session_data.get("user_id", "")),
+            call_id=str(getattr(self, "call_id", "") or self.session_data.get("call_id", "")),
+        )
+        active_pattern = adaptive.current_pattern
+        active_diff = adaptive.difficulty
+        accepted_answers: List[str] = []
+
+        # If child asked generically ("random"/"any") and pattern rotated to slide_puzzle, launch 4-slide puzzle!
+        if raw_topic in ("", "random", "any", "quiz") and active_pattern == "slide_puzzle":
+            adaptive.state["pattern_index"] = (int(adaptive.state.get("pattern_index", 0)) + 1) % 5
+            return await self.start_jigsaw_puzzle(topic="slide")
+
         admin_quiz = None
-        try:
-            from mcp_server.kids_content_client import KidsContentClient
-            seen_admin = set(self.session_data.setdefault("shown_admin_quiz_ids", []))
-            admin_quiz = await KidsContentClient.get_instance().pick_quiz(topic=raw_topic, exclude_ids=seen_admin)
-            if admin_quiz and admin_quiz.get("options"):
-                self.session_data["shown_admin_quiz_ids"].append(admin_quiz["id"])
-        except Exception:
-            admin_quiz = None
+        if raw_topic in ("", "random", "any", "quiz") and active_pattern == "quick_math":
+            admin_quiz = adaptive.build_quick_math_question()
+            accepted_answers = list(admin_quiz.get("accepted") or [])
+        elif raw_topic in ("", "random", "any", "quiz") and active_pattern == "varnamala":
+            admin_quiz = adaptive.build_varnamala_question()
+            accepted_answers = list(admin_quiz.get("accepted") or [])
+        else:
+            # 1. Admin-Synced Catalog First (50+ live Admin Quizzes via KidsContentClient / MCP, matched by adaptive difficulty)
+            try:
+                from mcp_server.kids_content_client import KidsContentClient
+                seen_admin = set(self.session_data.setdefault("shown_admin_quiz_ids", []))
+                admin_quiz = await KidsContentClient.get_instance().pick_quiz(
+                    topic=raw_topic, difficulty=active_diff, exclude_ids=seen_admin
+                )
+                if admin_quiz and admin_quiz.get("options"):
+                    self.session_data["shown_admin_quiz_ids"].append(admin_quiz["id"])
+            except Exception:
+                admin_quiz = None
 
         if admin_quiz and admin_quiz.get("options"):
             clean_topic = admin_quiz["id"]
@@ -2388,9 +2413,12 @@ class KidsGamesToolsMixin:
         # Save active quiz state
         self.session_data["active_visual_quiz"] = {
             "topic": clean_topic,
+            "pattern": active_pattern,
+            "difficulty": active_diff,
             "question": final_question,
             "options": final_options,
             "correct_answer": final_correct,
+            "accepted_answers": accepted_answers,
             "clue": clue,
             "fact": fact,
             "answered": False,
@@ -2550,7 +2578,32 @@ class KidsGamesToolsMixin:
         if "aam" in corr_low:
             tokens.extend(["mango"])
 
-        is_correct = any(tok in user_ans for tok in tokens) or (user_ans in corr_low) or (corr_low in user_ans)
+        extra_accepted = [str(x).lower() for x in (quiz.get("accepted_answers") or []) if x]
+        is_correct = (
+            any(tok in user_ans for tok in tokens)
+            or any(tok in user_ans or (len(user_ans) > 1 and user_ans in tok) for tok in extra_accepted)
+            or (user_ans in corr_low and len(user_ans) > 0)
+            or (corr_low in user_ans)
+        )
+
+        # Record answer silently in PostgreSQL + update adaptive difficulty (Easy -> Medium -> Hard) & 5-Q pattern rotation
+        try:
+            from orchestrator.adaptive_learning_orchestrator import AdaptiveLearningOrchestrator
+            adaptive = AdaptiveLearningOrchestrator(
+                self.session_data,
+                user_id=str(getattr(self, "user_id", "") or self.session_data.get("user_id", "")),
+                call_id=str(getattr(self, "call_id", "") or self.session_data.get("call_id", "")),
+            )
+            adaptive.evaluate_answer(
+                question_id=str(quiz.get("topic", "quiz")),
+                pattern=str(quiz.get("pattern", "find_image")),
+                child_answer=selected_answer,
+                correct_answer=correct_full,
+                accepted_list=tokens + extra_accepted,
+                input_mode="voice_or_tap",
+            )
+        except Exception:
+            pass
 
         if is_correct:
             quiz["answered"] = True
