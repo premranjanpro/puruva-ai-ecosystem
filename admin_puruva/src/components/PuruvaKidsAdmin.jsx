@@ -3,6 +3,7 @@ import { Sparkles, Shield, BookOpen, Globe, Star, Search, MessageSquare, Refresh
 import KidsResourceManager from './KidsResourceManager';
 import KidsNotificationsManager from './KidsNotificationsManager';
 import KidsAppControlPanel from './KidsAppControlPanel';
+import AiProviderPoolManager from './AiProviderPoolManager';
 import KidsModal from './KidsModal';
 
 const ADMIN_TABS = [
@@ -15,6 +16,7 @@ const ADMIN_TABS = [
   { id: 'learning', label: 'ABC / वर्णमाला / 123', icon: '🔤' },
   { id: 'mystery_box', label: 'Mystery Box', icon: '🎁' },
   { id: 'notifications', label: 'Notifications', icon: '🔔' },
+  { id: 'ai_models', label: 'AI Models & TTS/STT', icon: '⚙️' },
   { id: 'creator', label: 'AI Creator', icon: '✨' },
 ];
 
@@ -610,6 +612,10 @@ export default function PuruvaKidsAdmin() {
 
       {activeTab === 'notifications' && (
         <KidsNotificationsManager onVersionChange={setContentSyncVersion} />
+      )}
+
+      {activeTab === 'ai_models' && (
+        <AiProviderPoolManager />
       )}
 
       {activeTab === 'creator' && (
