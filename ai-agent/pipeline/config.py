@@ -18,14 +18,14 @@ os.makedirs(RECORDINGS_DIR, exist_ok=True)
 # =============================================================================
 # 1. Silero VAD (Voice Activity Detection) Calibration for Kids & Soft Voices
 # =============================================================================
-# 0.32 threshold sensitive to children's soft, high-pitched vocal cords
-VAD_ACTIVATION_THRESHOLD = float(os.getenv("VAD_ACTIVATION_THRESHOLD", "0.32"))
-# 0.12s (120ms) captures quick single phonemes & letters ('A', 'B', 'क')
-VAD_MIN_SPEECH_DURATION = float(os.getenv("VAD_MIN_SPEECH_DURATION", "0.12"))
-# 350ms prefix padding preserves initial soft consonants (p, b, t, k)
-VAD_PREFIX_PADDING = float(os.getenv("VAD_PREFIX_PADDING", "0.35"))
-# 0.55s silence duration detects end of speech smoothly without long awkward gaps
-VAD_MIN_SILENCE_DURATION = float(os.getenv("VAD_MIN_SILENCE_DURATION", "0.55"))
+# 0.28 threshold sensitive to children's soft, high-pitched vocal cords
+VAD_ACTIVATION_THRESHOLD = float(os.getenv("VAD_ACTIVATION_THRESHOLD", "0.28"))
+# 0.10s (100ms) captures quick single phonemes & letters ('A', 'B', 'क')
+VAD_MIN_SPEECH_DURATION = float(os.getenv("VAD_MIN_SPEECH_DURATION", "0.10"))
+# 300ms prefix padding preserves initial soft consonants (p, b, t, k)
+VAD_PREFIX_PADDING = float(os.getenv("VAD_PREFIX_PADDING", "0.30"))
+# 0.50s silence duration detects end of speech smoothly without long awkward gaps
+VAD_MIN_SILENCE_DURATION = float(os.getenv("VAD_MIN_SILENCE_DURATION", "0.50"))
 
 # =============================================================================
 # 2. Turn-Taking & Endpointing Delays (Low-Latency Smooth Turn Transition)
@@ -37,8 +37,8 @@ ENDPOINTING_MAX_DELAY = float(os.getenv("ENDPOINTING_MAX_DELAY", "0.95"))
 # =============================================================================
 # 3. Barge-In / Interruption Handling
 # =============================================================================
-# 0.25s minimum speech duration lets kids interrupt smoothly while filtering brief clicks
-BARGE_IN_SPEECH_DURATION = float(os.getenv("BARGE_IN_SPEECH_DURATION", "0.25"))
+# 0.22s minimum speech duration lets kids interrupt smoothly while filtering brief clicks
+BARGE_IN_SPEECH_DURATION = float(os.getenv("BARGE_IN_SPEECH_DURATION", "0.22"))
 # Require at least 1 recognized word before interrupting AI speech playout
 BARGE_IN_MIN_WORDS = int(os.getenv("BARGE_IN_MIN_WORDS", "1"))
 ALLOW_INTERRUPTIONS = True
@@ -57,12 +57,10 @@ RETAIN_RECENT_TURNS = 16       # Keep latest 16 messages verbatim with zero text
 # =============================================================================
 STT_LANGUAGE_PROMPT = (
     "Namaste Puruva didi! ABCD sunao, A for Apple, B for Ball, C for Cat, D for Dog. "
-    "A B C D E F G H I J K L M N O P Q R S T U V W X Y Z. "
-    "Haathi, sher, cheetah, bhalu, billi, kutta, chuha, mor, tota, machhli, gaaye. "
-    "Ek do teen char paanch chhe saat aath nau das, counting numbers. "
-    "Drawing karein, painting karein, rang bharein, puzzle khelein. "
-    "Kahani sunao, kavita sunao, Chanda mama, Machhli jal ki rani hai. "
-    "Haan didi, nahi didi, hello, Puruva, Kairi, Tray, card dikhao, agla question."
+    "Sher lion, haathi elephant, baagh tiger, bhalu bear, billi cat, kutta dog, chuha mouse, mor peacock, tota parrot, khargosh rabbit, gaaye cow, bandar monkey, dinosaur. "
+    "Quiz khelo, sawal poocho, puzzle khelo, jigsaw puzzle, slide puzzle, memory game, kahani sunao, paheli poocho, kavita sunao. "
+    "Option A, Option B, Option C, Option D, pehla, doosra, teesra, chautha, agla question, next, haan didi, nahi didi. "
+    "Ek do teen char paanch chhe saat aath nau das, sooraj sun, chanda moon, rainbow, seb apple, aam mango."
 )
 
 

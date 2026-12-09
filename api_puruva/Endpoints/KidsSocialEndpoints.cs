@@ -7,6 +7,7 @@ using Dapper;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using PruvaVoice.Api.Hubs;
 using PruvaVoice.Api.Services;
@@ -398,7 +399,7 @@ public static class KidsSocialEndpoints
         });
 
         // 12. Public (App): Versioned Delta-Sync for ALL Kids Content (Questions, Puzzles, Quests, Stories, Mystery Boxes, Notifications)
-        app.MapGet("/api/kids/content/sync", async (string? version, int? age, string? class_level, IDbConnection db) =>
+        app.MapGet("/api/kids/content/sync", async (string? version, int? age, string? class_level, IDbConnection db, Microsoft.Extensions.Caching.Memory.IMemoryCache cache) =>
         {
             await EnsureKidsContentSeededAsync(db);
             var currentVersion = await ComputeKidsContentVersionAsync(db);
@@ -412,11 +413,18 @@ public static class KidsSocialEndpoints
                 });
             }
 
+            var cacheKey = $"kids_sync:{currentVersion}:{age?.ToString() ?? "all"}:{class_level ?? "all"}";
+            if (cache.TryGetValue(cacheKey, out object? cachedPayload) && cachedPayload != null)
+            {
+                return Results.Ok(cachedPayload);
+            }
+
             var allResources = (await db.QueryAsync<dynamic>(@"
                 SELECT id, resource_type, category, class_level, age_group_id, age_min, age_max, language, difficulty,
-                       tags, title, prompt_text, options_json::text AS options_json,
+                       tags, ai_persona_hint, title, prompt_text, options_json::text AS options_json,
                        option_images_json::text AS option_images_json,
                        puzzle_config_json::text AS puzzle_config_json,
+                       screens_json::text AS screens_json,
                        accepted_answers_json::text AS accepted_answers_json,
                        correct_index, hint_text, explanation, story_content, moral_text,
                        image_url, emoji, reward_stars, world_tag, sort_order, is_active, updated_at
@@ -444,7 +452,7 @@ public static class KidsSocialEndpoints
                 WHERE is_active = TRUE
                 ORDER BY sort_order ASC, age_min ASC")).ToList();
 
-            return Results.Ok(new
+            var payload = new
             {
                 success = true,
                 up_to_date = false,
@@ -455,8 +463,13 @@ public static class KidsSocialEndpoints
                 quests = allResources.Where(r => (string)r.resource_type == "quest").ToList(),
                 stories = allResources.Where(r => (string)r.resource_type == "story").ToList(),
                 mystery_boxes = allResources.Where(r => (string)r.resource_type == "mystery_box").ToList(),
+                alphabets = allResources.Where(r => (string)r.resource_type == "alphabet").ToList(),
+                varnamala = allResources.Where(r => (string)r.resource_type == "varnamala").ToList(),
+                counting = allResources.Where(r => (string)r.resource_type == "counting").ToList(),
                 notifications
-            });
+            };
+            cache.Set(cacheKey, payload, TimeSpan.FromMinutes(10));
+            return Results.Ok(payload);
         });
 
         // 13. Admin: List Kids Resources (filterable by type, category, class_level)
@@ -466,9 +479,10 @@ public static class KidsSocialEndpoints
             var version = await ComputeKidsContentVersionAsync(db);
             var items = await db.QueryAsync<dynamic>(@"
                 SELECT id, resource_type, category, class_level, age_group_id, age_min, age_max, language, difficulty,
-                       tags, title, prompt_text, options_json::text AS options_json,
+                       tags, ai_persona_hint, title, prompt_text, options_json::text AS options_json,
                        option_images_json::text AS option_images_json,
                        puzzle_config_json::text AS puzzle_config_json,
+                       screens_json::text AS screens_json,
                        accepted_answers_json::text AS accepted_answers_json,
                        correct_index, hint_text, explanation, story_content, moral_text,
                        image_url, emoji, reward_stars, world_tag, sort_order, is_active, updated_at
@@ -490,17 +504,18 @@ public static class KidsSocialEndpoints
             var optionsJson = string.IsNullOrWhiteSpace(dto.OptionsJson) ? "[]" : dto.OptionsJson;
             var optionImagesJson = string.IsNullOrWhiteSpace(dto.OptionImagesJson) ? "[]" : dto.OptionImagesJson;
             var puzzleConfigJson = string.IsNullOrWhiteSpace(dto.PuzzleConfigJson) ? "{}" : dto.PuzzleConfigJson;
+            var screensJson = string.IsNullOrWhiteSpace(dto.ScreensJson) ? "[]" : dto.ScreensJson;
             var acceptedJson = string.IsNullOrWhiteSpace(dto.AcceptedAnswersJson) ? "[]" : dto.AcceptedAnswersJson;
 
             await db.ExecuteAsync(@"
                 INSERT INTO kids_learning_resource
-                    (id, resource_type, category, class_level, age_group_id, age_min, age_max, language, difficulty, tags,
-                     title, prompt_text, options_json, option_images_json, puzzle_config_json, accepted_answers_json, correct_index,
+                    (id, resource_type, category, class_level, age_group_id, age_min, age_max, language, difficulty, tags, ai_persona_hint,
+                     title, prompt_text, options_json, option_images_json, puzzle_config_json, screens_json, accepted_answers_json, correct_index,
                      hint_text, explanation, story_content, moral_text, image_url, emoji,
                      reward_stars, world_tag, sort_order, is_active, updated_at)
                 VALUES
-                    (@Id, @ResourceType, @Category, @ClassLevel, @AgeGroupId, @AgeMin, @AgeMax, @Language, @Difficulty, @Tags,
-                     @Title, @PromptText, @OptionsJson::jsonb, @OptionImagesJson::jsonb, @PuzzleConfigJson::jsonb, @AcceptedAnswersJson::jsonb, @CorrectIndex,
+                    (@Id, @ResourceType, @Category, @ClassLevel, @AgeGroupId, @AgeMin, @AgeMax, @Language, @Difficulty, @Tags, @AiPersonaHint,
+                     @Title, @PromptText, @OptionsJson::jsonb, @OptionImagesJson::jsonb, @PuzzleConfigJson::jsonb, @ScreensJson::jsonb, @AcceptedAnswersJson::jsonb, @CorrectIndex,
                      @HintText, @Explanation, @StoryContent, @MoralText, @ImageUrl, @Emoji,
                      @RewardStars, @WorldTag, @SortOrder, @IsActive, now())
                 ON CONFLICT (id) DO UPDATE SET
@@ -513,11 +528,13 @@ public static class KidsSocialEndpoints
                     language = EXCLUDED.language,
                     difficulty = EXCLUDED.difficulty,
                     tags = EXCLUDED.tags,
+                    ai_persona_hint = EXCLUDED.ai_persona_hint,
                     title = EXCLUDED.title,
                     prompt_text = EXCLUDED.prompt_text,
                     options_json = EXCLUDED.options_json,
                     option_images_json = EXCLUDED.option_images_json,
                     puzzle_config_json = EXCLUDED.puzzle_config_json,
+                    screens_json = EXCLUDED.screens_json,
                     accepted_answers_json = EXCLUDED.accepted_answers_json,
                     correct_index = EXCLUDED.correct_index,
                     hint_text = EXCLUDED.hint_text,
@@ -543,11 +560,13 @@ public static class KidsSocialEndpoints
                     Language = string.IsNullOrWhiteSpace(dto.Language) ? "hinglish" : dto.Language.Trim(),
                     Difficulty = string.IsNullOrWhiteSpace(dto.Difficulty) ? "Easy" : dto.Difficulty.Trim(),
                     Tags = dto.Tags ?? "",
+                    AiPersonaHint = dto.AiPersonaHint ?? "",
                     Title = dto.Title ?? "Kids Activity",
                     PromptText = dto.PromptText ?? "",
                     OptionsJson = optionsJson,
                     OptionImagesJson = optionImagesJson,
                     PuzzleConfigJson = puzzleConfigJson,
+                    ScreensJson = screensJson,
                     AcceptedAnswersJson = acceptedJson,
                     CorrectIndex = dto.CorrectIndex ?? 0,
                     HintText = dto.HintText ?? "",
@@ -581,11 +600,13 @@ public static class KidsSocialEndpoints
                     language = COALESCE(NULLIF(@Language, ''), language),
                     difficulty = COALESCE(NULLIF(@Difficulty, ''), difficulty),
                     tags = COALESCE(@Tags, tags),
+                    ai_persona_hint = COALESCE(@AiPersonaHint, ai_persona_hint),
                     title = COALESCE(@Title, title),
                     prompt_text = COALESCE(@PromptText, prompt_text),
                     options_json = COALESCE(NULLIF(@OptionsJson, '')::jsonb, options_json),
                     option_images_json = COALESCE(NULLIF(@OptionImagesJson, '')::jsonb, option_images_json),
                     puzzle_config_json = COALESCE(NULLIF(@PuzzleConfigJson, '')::jsonb, puzzle_config_json),
+                    screens_json = COALESCE(NULLIF(@ScreensJson, '')::jsonb, screens_json),
                     accepted_answers_json = COALESCE(NULLIF(@AcceptedAnswersJson, '')::jsonb, accepted_answers_json),
                     correct_index = COALESCE(@CorrectIndex, correct_index),
                     hint_text = COALESCE(@HintText, hint_text),
@@ -612,11 +633,13 @@ public static class KidsSocialEndpoints
                     dto.Language,
                     dto.Difficulty,
                     dto.Tags,
+                    dto.AiPersonaHint,
                     dto.Title,
                     dto.PromptText,
                     dto.OptionsJson,
                     dto.OptionImagesJson,
                     dto.PuzzleConfigJson,
+                    dto.ScreensJson,
                     dto.AcceptedAnswersJson,
                     dto.CorrectIndex,
                     dto.HintText,
@@ -1178,6 +1201,8 @@ public static class KidsSocialEndpoints
                 ALTER TABLE kids_learning_resource ADD COLUMN IF NOT EXISTS tags TEXT NOT NULL DEFAULT '';
                 ALTER TABLE kids_learning_resource ADD COLUMN IF NOT EXISTS option_images_json JSONB NOT NULL DEFAULT '[]'::jsonb;
                 ALTER TABLE kids_learning_resource ADD COLUMN IF NOT EXISTS puzzle_config_json JSONB NOT NULL DEFAULT '{}'::jsonb;
+                ALTER TABLE kids_learning_resource ADD COLUMN IF NOT EXISTS ai_persona_hint TEXT NOT NULL DEFAULT '';
+                ALTER TABLE kids_learning_resource ADD COLUMN IF NOT EXISTS screens_json JSONB NOT NULL DEFAULT '[]'::jsonb;
 
                 CREATE TABLE IF NOT EXISTS kids_age_group (
                     id TEXT PRIMARY KEY,
@@ -1337,11 +1362,13 @@ public record UpsertKidsResourceDto(
     string? Language = null,
     string? Difficulty = null,
     string? Tags = null,
+    string? AiPersonaHint = null,
     string? Title = null,
     string? PromptText = null,
     string? OptionsJson = null,
     string? OptionImagesJson = null,
     string? PuzzleConfigJson = null,
+    string? ScreensJson = null,
     string? AcceptedAnswersJson = null,
     int? CorrectIndex = null,
     string? HintText = null,

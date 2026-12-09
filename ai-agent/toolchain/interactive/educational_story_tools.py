@@ -183,7 +183,26 @@ class EducationalStoryToolsMixin:
         clean_cat = category.lower().strip()
 
         matched = None
-        if clean_name:
+        # 1. Admin-Synced Story Catalog First (50+ live Admin Stories via KidsContentClient / MCP)
+        try:
+            from mcp_server.kids_content_client import KidsContentClient
+            seen_admin_st = set(self.session_data.setdefault("shown_admin_story_ids", []))
+            admin_st = await KidsContentClient.get_instance().pick_story(theme=clean_name, exclude_ids=seen_admin_st)
+            if admin_st and admin_st.get("text"):
+                self.session_data["shown_admin_story_ids"].append(admin_st["id"])
+                matched = {
+                    "id": admin_st["id"],
+                    "title": admin_st["title"],
+                    "hindi_title": admin_st["title"],
+                    "category": "Admin Story",
+                    "moral": admin_st.get("moral", ""),
+                    "image_url": admin_st.get("image_url", ""),
+                    "paragraphs": [admin_st["text"]],
+                }
+        except Exception:
+            matched = None
+
+        if not matched and clean_name:
             for s in STORIES:
                 if clean_name in s.get("title", "").lower() or clean_name in s.get("hindi_title", "").lower():
                     matched = s

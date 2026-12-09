@@ -148,6 +148,33 @@ class SpeechEventHandler:
                             if res and self.agent and hasattr(self.agent, "say"):
                                 await self.agent.say(res, allow_interruptions=True)
                         asyncio.create_task(_launch_eng())
+                elif any(w in user_clean for w in ["jigsaw puzzle", "slide puzzle", "puzzle khelo", "puzzle khelna", "puzzle lagao", "puzzle"]):
+                    if hasattr(self.tools_ctx, "start_jigsaw_puzzle"):
+                        activity_dispatched = True
+                        logger.info("🧩 [SpeechEvents] Fast-path voice triggered Puzzle!")
+                        async def _launch_puzzle():
+                            res = await self.tools_ctx.start_jigsaw_puzzle(topic="random")
+                            if res and self.agent and hasattr(self.agent, "say"):
+                                await self.agent.say(res, allow_interruptions=True)
+                        asyncio.create_task(_launch_puzzle())
+                elif any(w in user_clean for w in ["quiz question", "quiz khelo", "sawaal poocho", "question poocho", "photo dikhao", "janwar pehchano"]):
+                    if hasattr(self.tools_ctx, "start_visual_image_quiz"):
+                        activity_dispatched = True
+                        logger.info("❓ [SpeechEvents] Fast-path voice triggered Visual Quiz!")
+                        async def _launch_quiz():
+                            res = await self.tools_ctx.start_visual_image_quiz(topic="random")
+                            if res and self.agent and hasattr(self.agent, "say"):
+                                await self.agent.say(res, allow_interruptions=True)
+                        asyncio.create_task(_launch_quiz())
+                elif any(w in user_clean for w in ["memory game", "photo memory", "card match"]):
+                    if hasattr(self.tools_ctx, "start_photo_memory_game"):
+                        activity_dispatched = True
+                        logger.info("🃏 [SpeechEvents] Fast-path voice triggered Photo Memory!")
+                        async def _launch_memory():
+                            res = await self.tools_ctx.start_photo_memory_game(category="animals")
+                            if res and self.agent and hasattr(self.agent, "say"):
+                                await self.agent.say(res, allow_interruptions=True)
+                        asyncio.create_task(_launch_memory())
                 elif any(w in user_clean for w in ["pahada", "pahade", "maths sikhao", "ginti"]):
                     if hasattr(self.tools_ctx, "teach_maths_tables"):
                         activity_dispatched = True

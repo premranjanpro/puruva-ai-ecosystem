@@ -2322,24 +2322,39 @@ class KidsGamesToolsMixin:
         }
 
         raw_topic = (topic or "").lower().strip()
-        # Randomize topic if default or generic request to prevent repeat elephant syndrome
-        if not raw_topic or raw_topic in ["random", "any", "animal", "photo", "janwar", "chitra", "khel"]:
-            shown = self.session_data.setdefault("shown_quiz_topics", [])
-            available = [k for k in library.keys() if k not in shown[-5:]]
-            clean_topic = random.choice(available if available else list(library.keys()))
-            shown.append(clean_topic)
+        # 1. Admin-Synced Catalog First (50+ live Admin Quizzes via KidsContentClient / MCP)
+        admin_quiz = None
+        try:
+            from mcp_server.kids_content_client import KidsContentClient
+            seen_admin = set(self.session_data.setdefault("shown_admin_quiz_ids", []))
+            admin_quiz = await KidsContentClient.get_instance().pick_quiz(topic=raw_topic, exclude_ids=seen_admin)
+            if admin_quiz and admin_quiz.get("options"):
+                self.session_data["shown_admin_quiz_ids"].append(admin_quiz["id"])
+        except Exception:
+            admin_quiz = None
+
+        if admin_quiz and admin_quiz.get("options"):
+            clean_topic = admin_quiz["id"]
+            data = admin_quiz
+            raw_opts = list(data["options"])
+            final_options = raw_opts
+            option_images = list(data.get("option_images") or [])
         else:
-            clean_topic = TOPIC_SYNONYMS.get(raw_topic, raw_topic)
-            if clean_topic not in library:
-                clean_topic = random.choice(list(library.keys()))
-
-        data = library[clean_topic]
-
-        # ALWAYS use the exact matched question, options, correct answer & image from the selected topic
-        # so the displayed image NEVER mismatches what Puruva AI speaks!
-        raw_opts = list(data["options"])
-        random.shuffle(raw_opts)
-        final_options = raw_opts
+            # Fallback to local library if API is unreachable
+            if not raw_topic or raw_topic in ["random", "any", "animal", "photo", "janwar", "chitra", "khel"]:
+                shown = self.session_data.setdefault("shown_quiz_topics", [])
+                available = [k for k in library.keys() if k not in shown[-5:]]
+                clean_topic = random.choice(available if available else list(library.keys()))
+                shown.append(clean_topic)
+            else:
+                clean_topic = TOPIC_SYNONYMS.get(raw_topic, raw_topic)
+                if clean_topic not in library:
+                    clean_topic = random.choice(list(library.keys()))
+            data = library[clean_topic]
+            raw_opts = list(data["options"])
+            random.shuffle(raw_opts)
+            final_options = raw_opts
+            option_images = []
 
         # Track 5-question topic streak
         if "topic_streak_state" not in self.session_data:
@@ -2392,6 +2407,7 @@ class KidsGamesToolsMixin:
             "question": final_question,
             "image_url": final_img,
             "options": final_options,
+            "option_images": option_images,
             "correct_answer": final_correct,
             "topic": clean_topic,
             "auto_dismiss_seconds": 15,
@@ -2936,12 +2952,66 @@ class KidsGamesToolsMixin:
         self._ensure_game_state()
 
         clean = (topic or "").lower().strip()
-        if not clean or clean in ["random", "any", "puzzle", "pajal"]:
-            shown_p = self.session_data.setdefault("shown_puzzles", [])
-            available = [k for k in JIGSAW_PUZZLES.keys() if k not in shown_p[-3:]]
-            clean = random.choice(available if available else list(JIGSAW_PUZZLES.keys()))
-            shown_p.append(clean)
-        puzzle_data = JIGSAW_PUZZLES.get(clean) or random.choice(list(JIGSAW_PUZZLES.values()))
+        # 1. Admin-Synced Puzzle Catalog First (50+ live Admin Puzzles: 4-slide order & 2x2/3x2 jigsaw)
+        admin_puz = None
+        try:
+            from mcp_server.kids_content_client import KidsContentClient
+            seen_p = set(self.session_data.setdefault("shown_admin_puzzle_ids", []))
+            want_mode = "slide_order" if "slide" in clean else ("jigsaw_grid" if "jigsaw" in clean else "")
+            admin_puz = await KidsContentClient.get_instance().pick_puzzle(mode=want_mode, topic=clean, exclude_ids=seen_p)
+            if admin_puz:
+                self.session_data["shown_admin_puzzle_ids"].append(admin_puz["id"])
+        except Exception:
+            admin_puz = None
+
+        if admin_puz and admin_puz.get("mode") == "slide_order" and len(admin_puz.get("slides", [])) >= 2:
+            slides = [dict(s) for s in admin_puz["slides"]]
+            random.shuffle(slides)
+            if len(slides) > 1 and all(int(s.get("order", i + 1)) == i + 1 for i, s in enumerate(slides)):
+                slides[0], slides[1] = slides[1], slides[0]
+            spoken = f"Chalo '{admin_puz['title']}' 4-Slide Order Puzzle khelte hain! Chaaro alag photos ko sahi order 1 se 4 mein sajao!"
+            slide_payload = {
+                "type": "interactive_sheet",
+                "action": "open",
+                "sheet_id": f"slide_puzzle_{admin_puz['id']}",
+                "component": "slide_order_puzzle",
+                "title": f"🧩 {admin_puz['title']}",
+                "subtitle": admin_puz.get("prompt") or "1 → 2 → 3 → 4 sahi order mein lagao!",
+                "badge": "4-SLIDE PUZZLE 🧩",
+                "auto_dismiss_seconds": 60,
+                "speech_hint": spoken,
+                "slide_puzzle": {
+                    "id": admin_puz["id"],
+                    "title": admin_puz["title"],
+                    "hint": admin_puz.get("hint", ""),
+                    "explanation": admin_puz.get("fact", "Shabash! Bilkul sahi order!"),
+                    "reward_stars": admin_puz.get("reward_stars", 5),
+                    "slides": slides,
+                    "is_solved": False,
+                },
+            }
+            if hasattr(self, "emit_interactive_sheet"):
+                await self.emit_interactive_sheet(slide_payload)
+            return spoken
+
+        if admin_puz and admin_puz.get("image_url"):
+            puzzle_data = {
+                "id": admin_puz["id"],
+                "name_hindi": admin_puz["title"],
+                "name_english": admin_puz["title"],
+                "spelling": "",
+                "image_url": admin_puz["image_url"],
+                "fact": admin_puz.get("fact") or "Shabash! Aapne poora puzzle solve kar diya!",
+            }
+            if admin_puz.get("rows") == 3:
+                grid_size = "3x2"
+        else:
+            if not clean or clean in ["random", "any", "puzzle", "pajal"]:
+                shown_p = self.session_data.setdefault("shown_puzzles", [])
+                available = [k for k in JIGSAW_PUZZLES.keys() if k not in shown_p[-3:]]
+                clean = random.choice(available if available else list(JIGSAW_PUZZLES.keys()))
+                shown_p.append(clean)
+            puzzle_data = JIGSAW_PUZZLES.get(clean) or random.choice(list(JIGSAW_PUZZLES.values()))
 
         # Parse grid
         rows, cols = (2, 2)

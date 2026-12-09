@@ -6085,13 +6085,15 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
   Widget _buildVisualImageQuizView() {
     final imgUrl = widget.sheetData['image_url']?.toString() ?? '';
     final options = (widget.sheetData['options'] as List?)?.map((e) => e.toString()).toList() ?? [];
+    final optionImages = (widget.sheetData['option_images'] as List?)?.map((e) => e.toString()).toList() ?? [];
+    final hasOptionImages = optionImages.any((u) => u.trim().isNotEmpty);
     final correctAns = widget.sheetData['correct_answer']?.toString() ?? '';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Full Image Card (Properly fitted, never cut in half)
-        if (imgUrl.isNotEmpty) ...[
+        // Full Image Card (shown only for single-image quiz; hidden when 4 distinct option images are shown)
+        if (imgUrl.isNotEmpty && !hasOptionImages) ...[
           Container(
             height: widget.isEmbedded ? 120 : 135,
             width: double.infinity,
@@ -6131,7 +6133,9 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
             return Wrap(
               spacing: 8,
               runSpacing: 8,
-              children: options.map((opt) {
+              children: List.generate(options.length, (optIdx) {
+                final opt = options[optIdx];
+                final optImg = (optIdx < optionImages.length) ? optionImages[optIdx].trim() : '';
                 final isSelected = _selectedQuizOption == opt;
                 final isCorrect = _isQuizAnswered && opt.toLowerCase() == correctAns.toLowerCase();
                 final isWrong = _isQuizAnswered && isSelected && !isCorrect;
@@ -6192,42 +6196,56 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
                       widget.onOptionSelected?.call(opt, opt);
                     },
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      padding: EdgeInsets.all(hasOptionImages ? 6 : 8),
                       decoration: BoxDecoration(
                         color: bgCol,
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: borderCol, width: 1.3),
+                        border: Border.all(color: borderCol, width: 1.5),
                       ),
-                      child: Row(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(
-                            isCorrect ? '✅' : (isWrong ? '❌' : '🔘'),
-                            style: const TextStyle(fontSize: 14),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              opt,
-                              style: TextStyle(
-                                color: isCorrect ? const Color(0xff34d399) : Colors.white,
-                                fontSize: 13.5,
-                                fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+                          if (hasOptionImages && optImg.isNotEmpty) ...[
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: Image.network(
+                                optImg,
+                                key: ValueKey('vq_${optIdx}_$optImg'),
+                                height: 78,
+                                width: double.infinity,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => const SizedBox(height: 78, child: Center(child: Text('🖼️'))),
                               ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                             ),
+                            const SizedBox(height: 5),
+                          ],
+                          Row(
+                            children: [
+                              Text(
+                                isCorrect ? '✅' : (isWrong ? '❌' : '🔘'),
+                                style: const TextStyle(fontSize: 13),
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  opt,
+                                  style: TextStyle(
+                                    color: isCorrect ? const Color(0xff34d399) : Colors.white,
+                                    fontSize: 12.5,
+                                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
                           ),
-                          if (isWrong)
-                            const Text(
-                              '❌',
-                              style: TextStyle(fontSize: 12),
-                            ),
                         ],
                       ),
                     ),
                   ),
                 );
-              }).toList(),
+              }),
             );
           },
         ),

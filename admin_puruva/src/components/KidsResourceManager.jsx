@@ -9,7 +9,16 @@ const LANGUAGES = [
   { value: 'english', label: 'English' },
   { value: 'hinglish', label: 'Hinglish' },
 ];
-const PRESET_TAGS = ['animals', 'jungle', 'space', 'math', 'phonics', 'science', 'mystery', 'bedtime', 'daily_quest', 'colors'];
+const PRESET_TAGS = ['animals', 'jungle', 'space', 'math', 'phonics', 'science', 'mystery', 'bedtime', 'daily_quest', 'colors', 'series_first', 'random_after'];
+const AI_PERSONA_TONES = [
+  'Playful Phonics Teacher',
+  'Warm Hindi Didi Teacher',
+  'Energetic Number Coach',
+  'Expressive Moral Storyteller',
+  'Playful Puzzle Guide',
+  'Smart Quiz Master',
+  'Curious Jungle Explorer',
+];
 
 const inputStyle = {
   padding: '8px 10px',
@@ -206,6 +215,7 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
         category: editing.category,
         difficulty: editing.difficulty,
         tags: editing.tags || '',
+        aiPersonaHint: editing.ai_persona_hint || '',
         title: editing.title,
         promptText: editing.prompt_text,
         optionsJson: JSON.stringify(optsArray),
@@ -502,7 +512,35 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
               </div>
             </div>
 
-            {/* Step 5: Content */}
+            {/* Step 5: Content + AI Persona Tone */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', alignItems: 'center' }}>
+              <div>
+                <span style={stepLabelStyle}>AI Persona Tone (Unified Puruva AI)</span>
+                <select
+                  value={editing.ai_persona_hint || ''}
+                  onChange={(e) => setEditing({ ...editing, ai_persona_hint: e.target.value })}
+                  style={{ ...inputStyle, width: '100%' }}
+                >
+                  <option value="">Default Puruva Companion</option>
+                  {AI_PERSONA_TONES.map((tone) => (
+                    <option key={tone} value={tone}>{tone}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <span style={stepLabelStyle}>Resource Type</span>
+                <select
+                  value={editing.resource_type}
+                  onChange={(e) => setEditing({ ...editing, resource_type: e.target.value })}
+                  style={{ ...inputStyle, width: '100%' }}
+                >
+                  {activeTypes.map((t) => (
+                    <option key={t} value={t}>{t.toUpperCase()}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
             <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 70px 70px', gap: '10px' }}>
               <input required value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} placeholder="Title" style={inputStyle} />
               <input value={editing.image_url || ''} onChange={(e) => setEditing({ ...editing, image_url: e.target.value })} placeholder="Image URL (optional)" style={inputStyle} />

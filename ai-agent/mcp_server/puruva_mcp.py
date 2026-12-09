@@ -103,5 +103,43 @@ async def get_user_memory(user_id: str, persona_id: str = "persona_role_companio
     return json.dumps({"memory_summary": ""})
 
 
+@mcp.tool()
+async def get_kids_quiz(topic: str = "random", age: int = 6, difficulty: str = "", exclude_ids: str = "") -> str:
+    """Fetch a fresh Admin-managed Kids Quiz (with 4 distinct option images) from PostgreSQL/Redis sync."""
+    from mcp_server.kids_content_client import KidsContentClient
+    excl = {x.strip() for x in (exclude_ids or "").split(",") if x.strip()}
+    item = await KidsContentClient.get_instance().pick_quiz(topic=topic, age=age, difficulty=difficulty, exclude_ids=excl)
+    return json.dumps(item or {}, ensure_ascii=False)
+
+
+@mcp.tool()
+async def get_kids_puzzle(mode: str = "", topic: str = "random", age: int = 6, difficulty: str = "", exclude_ids: str = "") -> str:
+    """Fetch a fresh Admin-managed Kids Puzzle (4-slide order or 2x2/3x2 photo jigsaw) from PostgreSQL/Redis sync."""
+    from mcp_server.kids_content_client import KidsContentClient
+    excl = {x.strip() for x in (exclude_ids or "").split(",") if x.strip()}
+    item = await KidsContentClient.get_instance().pick_puzzle(mode=mode, topic=topic, age=age, difficulty=difficulty, exclude_ids=excl)
+    return json.dumps(item or {}, ensure_ascii=False)
+
+
+@mcp.tool()
+async def get_kids_story(theme: str = "", age: int = 6, exclude_ids: str = "") -> str:
+    """Fetch a fresh Admin-managed Kids Story with verified image & moral from PostgreSQL/Redis sync."""
+    from mcp_server.kids_content_client import KidsContentClient
+    excl = {x.strip() for x in (exclude_ids or "").split(",") if x.strip()}
+    item = await KidsContentClient.get_instance().pick_story(theme=theme, age=age, exclude_ids=excl)
+    return json.dumps(item or {}, ensure_ascii=False)
+
+
+@mcp.tool()
+async def get_kids_learning_card(kind: str = "alphabet", mode: str = "series", series_index: int = 0, age: int = 5, exclude_ids: str = "") -> str:
+    """Fetch a screen-wise ABC, Hindi Varnamala, or Counting (1-100) card in Series-first then Random mode by age."""
+    from mcp_server.kids_content_client import KidsContentClient
+    excl = {x.strip() for x in (exclude_ids or "").split(",") if x.strip()}
+    item = await KidsContentClient.get_instance().pick_learning_card(
+        kind=kind, mode=mode, series_index=series_index, age=age, exclude_ids=excl
+    )
+    return json.dumps(item or {}, ensure_ascii=False)
+
+
 if __name__ == "__main__":
     mcp.run()

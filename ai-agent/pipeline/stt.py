@@ -101,9 +101,39 @@ class KidsPhoneticNormalizer:
         # Counting & Numbers
         (r"\b(ginti|kounting|kount)\b", "counting"),
         (r"\b(ek\s*do\s*teen|one\s*two\s*three)\b", "counting 1 to 10"),
+        (r"\b(saat|sath)\b(?=\s|$)", "7"),
+        (r"\b(aath|aat)\b(?=\s|$)", "8"),
+        (r"\b(paanch|panch)\b(?=\s|$)", "5"),
 
-        # General Animals & Objects
-        (r"\b(bhaloo|balu)\b", "bhalu"),
+        # General Animals, Birds, Fruits & Planets (Indian Kids Lisps & Phonetics)
+        (r"\b(bhaloo|balu|bhaalu)\b", "bhalu bear"),
+        (r"\b(shair|ser|sherr|layon|laiyan|lion)\b", "sher lion"),
+        (r"\b(taigar|tigar|baag|bagh)\b", "baagh tiger"),
+        (r"\b(bandal|bander|manki|monky)\b", "bandar monkey"),
+        (r"\b(khargos|kargosh|rabit|rabbat)\b", "khargosh rabbit"),
+        (r"\b(morr|pikok|picok|peecock)\b", "mor peacock"),
+        (r"\b(batak|batakh|dak|dukk)\b", "battakh duck"),
+        (r"\b(totaa|parat|perrot)\b", "tota parrot"),
+        (r"\b(ghoda|goda|hors|horss)\b", "ghoda horse"),
+        (r"\b(gaay|gai|gaye|kau|caow)\b", "gaaye cow"),
+        (r"\b(dainosor|dinasor|dinosor|daino)\b", "dinosaur"),
+        (r"\b(suraj|soorj|sunn)\b", "sooraj sun"),
+        (r"\b(chanda|chand|moon)\b", "chanda moon"),
+        (r"\b(indradhanush|renbo|rainbo)\b", "rainbow"),
+        (r"\b(aam|mengo|mago)\b", "aam mango"),
+        (r"\b(kela|bnana|bananna)\b", "kela banana"),
+
+        # Quiz, Puzzle & Story Triggers
+        (r"\b(kwiz|quij|kuz|sawal|sawaal|question|prashn)\b", "quiz question"),
+        (r"\b(slaid|slid|order\s*puzzle|slide\s*game)\b", "slide puzzle"),
+        (r"\b(jigsaa|jigsow|tukde\s*jodo|photo\s*puzzle)\b", "jigsaw puzzle"),
+        (r"\b(memori|memry|card\s*match|jodi\s*milao)\b", "memory game"),
+        (r"\b(paheli|paheliya|ridal|riddle)\b", "paheli riddle"),
+        (r"\b(pehla|pehle|first|number\s*one|ek\s*number)\b", "option a"),
+        (r"\b(dusra|doosra|second|number\s*two|do\s*number)\b", "option b"),
+        (r"\b(teesra|tisra|third|number\s*three|teen\s*number)\b", "option c"),
+        (r"\b(chautha|fourth|number\s*four|char\s*number)\b", "option d"),
+        (r"\b(agla|next|aur\s*dikhao|naya\s*sawaal)\b", "next"),
     ]
 
     @classmethod

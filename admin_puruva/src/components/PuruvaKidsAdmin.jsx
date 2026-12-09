@@ -12,6 +12,7 @@ const ADMIN_TABS = [
   { id: 'question', label: 'Questions', icon: '❓' },
   { id: 'puzzle', label: 'Puzzles & Quests', icon: '🧩' },
   { id: 'story', label: 'Stories', icon: '📖' },
+  { id: 'learning', label: 'ABC / वर्णमाला / 123', icon: '🔤' },
   { id: 'mystery_box', label: 'Mystery Box', icon: '🎁' },
   { id: 'notifications', label: 'Notifications', icon: '🔔' },
   { id: 'creator', label: 'AI Creator', icon: '✨' },
@@ -577,8 +578,19 @@ export default function PuruvaKidsAdmin() {
       {activeTab === 'story' && (
         <KidsResourceManager
           activeTypes={['story']}
-          heading="Moral & Interactive Stories"
+          heading="Moral & Interactive Stories (Screen-Wise)"
           icon={<BookOpen size={18} color="#34d399" />}
+          onVersionChange={setContentSyncVersion}
+          ageGroups={ageGroups}
+          onAgeGroupsChanged={loadAgeGroups}
+        />
+      )}
+
+      {activeTab === 'learning' && (
+        <KidsResourceManager
+          activeTypes={['alphabet', 'varnamala', 'counting']}
+          heading="Screen-Wise ABC, Hindi Varnamala & Counting (Series → Random by Age)"
+          icon={<Sparkles size={18} color="#6366f1" />}
           onVersionChange={setContentSyncVersion}
           ageGroups={ageGroups}
           onAgeGroupsChanged={loadAgeGroups}
