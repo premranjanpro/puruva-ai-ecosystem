@@ -1050,7 +1050,15 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
       }
       setState(() {
         _isConnected = false;
+        _isAiSpeaking = false;
+        _isUserSpeaking = false;
+        _currentAudioLevel = 0.0;
+        _characterEmotion = 'neutral';
       });
+      _karaokeTimer?.cancel();
+      try {
+        await _flutterTts.stop();
+      } catch (_) {}
     }
   }
 
@@ -1262,45 +1270,86 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
 
                     const SizedBox(height: 2),
 
-                    // Center AI Animated Character flanked by Left & Right Dynamic Sound Bars
+                    // Center AI Animated Character (only when connected) OR Start Talking Button (when disconnected)
                     RepaintBoundary(
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          // Left Sound Bar (Dynamic Audio Waveform)
-                          DynamicVoiceWaveform(
-                            audioLevel: _currentAudioLevel,
-                            isSpeaking: _isAiSpeaking || _isUserSpeaking,
-                            primaryColor: _isAiSpeaking ? themeColor : const Color(0xff10b981),
-                            height: 52,
-                            barCount: 3,
-                          ),
-                          const SizedBox(width: 6),
+                      child: _isConnected
+                          ? Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                // Left Sound Bar (Dynamic Audio Waveform)
+                                DynamicVoiceWaveform(
+                                  audioLevel: _currentAudioLevel,
+                                  isSpeaking: _isAiSpeaking || _isUserSpeaking,
+                                  primaryColor: _isAiSpeaking ? themeColor : const Color(0xff10b981),
+                                  height: 52,
+                                  barCount: 3,
+                                ),
+                                const SizedBox(width: 6),
 
-                          // Center Interactive AI Animated Character (with headphones & blinking eyes)
-                          RiveAnimatedBuddy(
-                            isAiSpeaking: _isAiSpeaking,
-                            audioLevel: _currentAudioLevel,
-                            character: _activeCharacter,
-                            themeColor: themeColor,
-                            size: avatarSize,
-                            emotion: _characterEmotion,
-                            riveAsset: _currentRiveCharacter,
-                          ),
+                                // Center Interactive AI Animated Character (with headphones & blinking eyes)
+                                RiveAnimatedBuddy(
+                                  isAiSpeaking: _isAiSpeaking,
+                                  audioLevel: _currentAudioLevel,
+                                  character: _activeCharacter,
+                                  themeColor: themeColor,
+                                  size: avatarSize,
+                                  emotion: _characterEmotion,
+                                  riveAsset: _currentRiveCharacter,
+                                ),
 
-                          const SizedBox(width: 6),
+                                const SizedBox(width: 6),
 
-                          // Right Sound Bar (Dynamic Audio Waveform)
-                          DynamicVoiceWaveform(
-                            audioLevel: _currentAudioLevel,
-                            isSpeaking: _isAiSpeaking || _isUserSpeaking,
-                            primaryColor: _isAiSpeaking ? themeColor : const Color(0xff10b981),
-                            height: 52,
-                            barCount: 3,
-                          ),
-                        ],
-                      ),
+                                // Right Sound Bar (Dynamic Audio Waveform)
+                                DynamicVoiceWaveform(
+                                  audioLevel: _currentAudioLevel,
+                                  isSpeaking: _isAiSpeaking || _isUserSpeaking,
+                                  primaryColor: _isAiSpeaking ? themeColor : const Color(0xff10b981),
+                                  height: 52,
+                                  barCount: 3,
+                                ),
+                              ],
+                            )
+                          : SizedBox(
+                              height: avatarSize,
+                              child: Center(
+                                child: GestureDetector(
+                                  onTap: _connectToLiveKit,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 18),
+                                    decoration: BoxDecoration(
+                                      gradient: const LinearGradient(
+                                        colors: [Color(0xff10b981), Color(0xff059669)],
+                                      ),
+                                      borderRadius: BorderRadius.circular(28),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: const Color(0xff10b981).withOpacity(0.45),
+                                          blurRadius: 18,
+                                          spreadRadius: 2,
+                                        ),
+                                      ],
+                                    ),
+                                    child: const Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(Icons.play_arrow_rounded, color: Colors.white, size: 32),
+                                        SizedBox(width: 8),
+                                        Text(
+                                          'Start Puruva AI',
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 18,
+                                            fontWeight: FontWeight.w800,
+                                            letterSpacing: 0.3,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
                     ),
 
                     // Relative compact listening mic + live transcript directly below character

@@ -118,11 +118,14 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
         _isQuizAnswered = false;
         _selectedPuzzleTileIndex = null;
         _isPuzzleSolved = false;
+        _activeStoryScreenIndex = 0;
+        _karaokeWordIndex = 0;
         _isPaintingSubmitted = false;
         _paintPoints.clear();
         _paintColors.clear();
         _paintWidths.clear();
       });
+      _karaokeTimer?.cancel();
       _inactivityTimer?.cancel();
     }
   }
@@ -302,21 +305,29 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
             }
           }
           if (update['story_scene'] != null) {
-            widget.sheetData['story_scene'] = update['story_scene'];
             final sc = update['story_scene'] as Map<String, dynamic>;
-            final scNum = (sc['scene_num'] as num?)?.toInt();
-            if (scNum != null && scNum > 0) {
-              _activeStoryScreenIndex = scNum - 1;
-            }
-            final text = sc['text']?.toString() ?? sc['speech']?.toString() ?? '';
-            if (text.isNotEmpty) {
-              _storyWords = text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
-              _karaokeWordIndex = 0;
-              _startKaraokeTimer();
+            final activeStoryTitle = (widget.sheetData['story'] is Map ? widget.sheetData['story']['title'] : widget.sheetData['title'])?.toString().toLowerCase() ?? '';
+            final incomingTitle = (sc['story_title'] ?? sc['title'])?.toString().toLowerCase() ?? '';
+            // Guard: ignore stale scene updates from a different story
+            if (incomingTitle.isEmpty || activeStoryTitle.isEmpty || incomingTitle == activeStoryTitle) {
+              widget.sheetData['story_scene'] = sc;
+              final scNum = (sc['scene_num'] as num?)?.toInt();
+              if (scNum != null && scNum > 0) {
+                _activeStoryScreenIndex = scNum - 1;
+              }
+              final text = sc['text']?.toString() ?? sc['speech']?.toString() ?? '';
+              if (text.isNotEmpty) {
+                _storyWords = text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+                _karaokeWordIndex = 0;
+                _startKaraokeTimer();
+              }
             }
           }
           if (update['story'] != null) {
             widget.sheetData['story'] = update['story'];
+            _activeStoryScreenIndex = 0;
+            _karaokeWordIndex = 0;
+            _karaokeTimer?.cancel();
           }
           if (update['media'] != null) {
             widget.sheetData['media'] = update['media'];
