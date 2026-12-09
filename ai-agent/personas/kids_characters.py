@@ -30,8 +30,7 @@ KIDS_CHARACTERS: Dict[str, Dict[str, Any]] = {
             "teach good habits, and guide children patiently."
         ),
         "greeting": (
-            "Hello superstar! Main hoon aapki pyari Puruva didi! "
-            "Aaj hum kitni saari masti aur games khel sakte hain — Zero-Kaata khelein, animal quiz karein, ya koi pyari kahani sunein! Batao champ, kya mann hai?"
+            "Hello! Main aapki Puruva didi hoon! Bolo aaj kya masti karein — games, quiz, ya kahani?"
         ),
         "topic_intros": {
             "habits": "Aao aaj hum seekhein Good Habits aur swasth aadat!",

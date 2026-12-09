@@ -76,10 +76,10 @@ class WatchImageEngagement:
         self._recently_used_topics: list = []
 
     def get_child_salutation(self) -> str:
-        """Returns personalized salutation."""
-        if self.known_name:
-            return f"{self.known_name} superstar"
-        return "superstar"
+        """Returns personalized salutation using the child's real name (no repetitive superstar/champ)."""
+        if self.known_name and self.known_name.strip().lower() not in {"superstar", "champ", "guest", "child", "user"}:
+            return self.known_name.strip()
+        return "pyare dost"
 
     def cancel_timer(self):
         """Cancels any pending silence countdown."""
@@ -123,6 +123,8 @@ class WatchImageEngagement:
             logger.debug("📋 [WatchImage] Visual quiz sheet active. Deferring to quiz inactivity handler.")
             return
 
+        if self.tools_ctx and getattr(self.tools_ctx, "is_paused", False):
+            return
         self.arm_silence_timer()
 
     def _is_quiz_handling_inactivity(self) -> bool:
@@ -136,7 +138,12 @@ class WatchImageEngagement:
     def arm_silence_timer(self):
         """Schedules the next proactive engagement nudge."""
         self.cancel_timer()
-        if self._is_stopped or self._is_sleeping or getattr(self.session, "disconnect_pending", False):
+        if (
+            self._is_stopped
+            or self._is_sleeping
+            or getattr(self.session, "disconnect_pending", False)
+            or (self.tools_ctx and getattr(self.tools_ctx, "is_paused", False))
+        ):
             return
 
         delay = self.INITIAL_SILENCE_DELAY if self.consecutive_silence_count == 0 else self.FOLLOWUP_SILENCE_DELAY
@@ -169,18 +176,14 @@ class WatchImageEngagement:
         if self.consecutive_silence_count > self.MAX_UNANSWERED_NUDGES:
             self.consecutive_silence_count = 1
 
+        if self.tools_ctx and getattr(self.tools_ctx, "is_paused", False):
+            return
+
         logger.info(f"✨ [WatchImage] Proactive Wakeup Nudge #{self.consecutive_silence_count} triggered for {name}.")
-        prompt_text, visual_topic = self._build_nudge_prompt(self.consecutive_silence_count, name)
+        prompt_text, _ = self._build_nudge_prompt(self.consecutive_silence_count, name)
 
         try:
-            # If visual tool is available and stage <= 2, proactively trigger visual card on screen
-            if visual_topic and self.tools_ctx and hasattr(self.tools_ctx, "start_visual_image_quiz"):
-                try:
-                    asyncio.create_task(self.tools_ctx.start_visual_image_quiz(topic=visual_topic))
-                except Exception as ve:
-                    logger.debug(f"[WatchImage] Could not launch visual card: {ve}")
-
-            # Broadcast subtitle caption
+            # Broadcast subtitle caption only — do NOT launch unsolicited popups when child is quiet!
             if self.room:
                 asyncio.create_task(CaptionBroadcaster.broadcast(self.room, "assistant", prompt_text))
 
@@ -204,29 +207,29 @@ class WatchImageEngagement:
         t_action = chosen["action"]
 
         stage_1_prompts = [
-            (f"Arey {name}! Kahan kho gaye champ? Screen par dekho, {t_name} {t_action}! Ye kaise bolta hai? {t_sound}", chosen["topic"]),
-            (f"Arey waah {name}! Chalo ek mazedaar game khelein! Screen par dekho kaun aaya hai? Ye toh {t_name} hai!", chosen["topic"]),
-            (f"Superstar {name}! Kya aap sun rahe ho? Chalo batao {t_name} kaise karta hai? {t_sound}", chosen["topic"]),
-            (f"Arey champ! Screen par nayi image aayi hai, dekho aur pehchano kaun hai!", chosen["topic"]),
+            (f"Arey {name}, batao {t_name} kaise bolta hai? {t_sound}", None),
+            (f"Hey {name}! Kya hum ek chhota quiz khelein ya kahani sunein?", None),
+            (f"Sun rahe ho {name}? Bolo aaj kaun sa animal pasand hai?", None),
+            (f"Kya soch rahe ho {name}? Main yahin hoon, jo puchna ho bolo!", None),
         ]
 
         stage_2_prompts = [
-            (f"Acha {name}, jaldi se batao 'A' for Apple hota hai ya Ball? Screen par tap karo ya bolo!", None),
-            (f"Chalo superstar, mere sath 1 2 3 bolte hain! Ek, do, teen... ab aap bolo!", None),
-            (f"Batao {name} champ, Machhli kahan rehti hai? Paani me ya hawa me?", None),
-            (f"Arey waah {name}! Kya aapko koi pyari si kahani sunni hai ya puzzle solve karna hai?", None),
+            (f"Achha {name}, batao 'A' for kya hota hai?", None),
+            (f"Chalo {name}, mere sath 1 2 3 bolte hain! Ek, do, teen...", None),
+            (f"Batao {name}, machhli kahan rehti hai? Paani me ya hawa me?", None),
+            (f"Kya aapko koi pyari kahani sunni hai ya puzzle solve karna hai?", None),
         ]
 
         stage_3_prompts = [
-            (f"Chalo ek mast Chanda mama ki kavita gaate hain! Chanda mama door ke, puye pakaye boor ke!", None),
-            (f"Machhli jal ki rani hai, jeevan uska paani hai! Haath lagao toh darr jayegi, bahar nikalo toh marr jayegi!", None),
-            (f"Titli udi, bus pe chadi, seat na mili toh rone lagi! Driver ne bola aaja mere paas, titli boli na baba na!", None),
+            ("Chalo ek chhoti rhyme gaate hain! Chanda mama door ke!", None),
+            ("Machhli jal ki rani hai, jeevan uska paani hai!", None),
+            ("Titli udi, bus pe chadi, seat na mili toh rone lagi!", None),
         ]
 
         stage_4_prompts = [
-            (f"Champ {name}! Kya aap drawing karna chahte ho ya mere sath koi naya game khelna hai?", None),
-            (f"Arey superstar, Puruva AI aapka wait kar rahi hai! Kuch bolo na pyare dost!", None),
-            (f"Agar aap sun rahe ho {name}, toh jaldi se bolo 'Haan Didi'!", None),
+            (f"{name}, kya drawing karna hai ya naya game khelna hai?", None),
+            ("Main wait kar rahi hoon — jab baat karni ho bolo!", None),
+            (f"Koi naya sawaal poochho {name}, ya Menu se apna favourite topic chuno!", None),
         ]
 
         if stage == 1:
@@ -252,9 +255,9 @@ class WatchImageEngagement:
         logger.info(f"🌙 [WatchImage] Child inactive after {self.consecutive_silence_count} nudges. Entering SLEEP mode...")
 
         sleep_farewells = [
-            f"Aisa lagta hai mera pyara champ {name} thak gaya hai aur so gaya hai! Good night superstar, sweet dreams! Hum kal fir milenge!",
-            f"Lagta hai {name} superstar busy ho gaya! Main ab sone ja rahi hoon. Kal bohot saari masti karenge! Bye bye champ, take care!",
-            f"Arey wah, {name} ko neend aa rahi hai! Chalo main bhi aaraam karti hoon. Kal subah fir baat karenge dost! Bye bye!",
+            f"Lagta hai {name} ab aaraam kar rahe ho! Sweet dreams, kal phir milenge!",
+            f"Lagta hai {name} busy ho gaye! Main ab chalti hoon, phir baat karenge! Bye!",
+            f"Chalo {name}, baad me masti karte hain! Bye bye!",
         ]
         farewell = random.choice(sleep_farewells)
 

@@ -67,9 +67,13 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
   // Offline/Online universal Text-to-Speech Engine
   final FlutterTts _flutterTts = FlutterTts();
 
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+
   // Call & Presence timers
   Timer? _callTimer;
   Timer? _presenceTimer;
+  Timer? _controlsHideTimer;
+  bool _showCharacterControls = false;
   int _callDurationSeconds = 0;
   final ValueNotifier<int> _callDurationNotifier = ValueNotifier<int>(0);
 
@@ -80,7 +84,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
   final StarCelebrationController _celebrationController = StarCelebrationController();
 
   // Speech, Captions & Karaoke State
-  String _liveSubtitle = 'Namaste superstar! Main hoon aapki pyari Puruva AI! 🌸';
+  String _liveSubtitle = 'Namaste! Main hoon aapki Puruva AI 🌸';
   String _lastKidTranscription = '';
   String _activeSpeakerRole = 'assistant'; // 'assistant' | 'user' | 'idle'
   List<String> _karaokeWords = [];
@@ -1167,6 +1171,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
     KidsContentSyncService.instance.removeListener(_onKidsContentSynced);
     _callTimer?.cancel();
     _presenceTimer?.cancel();
+    _controlsHideTimer?.cancel();
     _karaokeTimer?.cancel();
     _callDurationNotifier.dispose();
     _listeningRippleController.dispose();
@@ -1189,6 +1194,39 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
     super.dispose();
   }
 
+  void _showControlsTemporarily() {
+    _controlsHideTimer?.cancel();
+    setState(() => _showCharacterControls = true);
+    _controlsHideTimer = Timer(const Duration(seconds: 5), () {
+      if (mounted) {
+        setState(() => _showCharacterControls = false);
+      }
+    });
+  }
+
+  void _toggleAiPause() {
+    HapticFeedback.mediumImpact();
+    final nextPaused = !_isAiPaused;
+    setState(() {
+      _isAiPaused = nextPaused;
+      if (nextPaused) {
+        _isAiSpeaking = false;
+        _currentAudioLevel = 0.0;
+        _karaokeTimer?.cancel();
+        _liveSubtitle = "Paused — Double-tap or say 'Hey Puruva'";
+      } else {
+        _liveSubtitle = 'Haan, main sun rahi hoon! Bolo kya karein?';
+      }
+    });
+    if (nextPaused) {
+      try { _flutterTts.stop(); } catch (_) {}
+    }
+    try {
+      final pkt = jsonEncode({'type': 'ai_pause_control', 'paused': nextPaused});
+      _room?.localParticipant?.publishData(utf8.encode(pkt), reliable=true);
+    } catch (_) {}
+  }
+
   @override
   Widget build(BuildContext context) {
     return PopScope(
@@ -1201,7 +1239,9 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
         }
       },
       child: Scaffold(
+        key: _scaffoldKey,
         backgroundColor: const Color(0xff060511),
+        drawer: _buildNormalKidsDrawer(),
         body: SafeArea(
           child: Stack(
             children: [
@@ -1290,32 +1330,21 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            // Top-Left Menu Button containing Adventure World, Mystery Box, Friends, Quiz, Puzzle, Settings & Profile
+                            // Normal Top-Left Hamburger Menu Button (opens standard left Drawer)
                             GestureDetector(
                               onTap: () {
                                 HapticFeedback.selectionClick();
-                                setState(() => _isMenuOpen = !_isMenuOpen);
+                                _scaffoldKey.currentState?.openDrawer();
                               },
                               child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                padding: const EdgeInsets.all(7),
                                 margin: const EdgeInsets.only(right: 8),
                                 decoration: BoxDecoration(
-                                  gradient: _isMenuOpen
-                                      ? const LinearGradient(colors: [Color(0xffef4444), Color(0xfff97316)])
-                                      : const LinearGradient(colors: [Color(0xff8b5cf6), Color(0xff3b82f6)]),
-                                  borderRadius: BorderRadius.circular(14),
+                                  color: Colors.white.withOpacity(0.10),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: Colors.white.withOpacity(0.16)),
                                 ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(_isMenuOpen ? Icons.close_rounded : Icons.menu_rounded, color: Colors.white, size: 15),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      _isMenuOpen ? 'Close' : 'Menu',
-                                      style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
-                                    ),
-                                  ],
-                                ),
+                                child: const Icon(Icons.menu_rounded, color: Colors.white, size: 19),
                               ),
                             ),
                             AnimatedBuilder(
@@ -1376,15 +1405,42 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
                                 ),
                                 const SizedBox(width: 6),
 
-                                // Center Interactive AI Animated Character (with headphones & blinking eyes)
-                                RiveAnimatedBuddy(
-                                  isAiSpeaking: _isAiSpeaking,
-                                  audioLevel: _currentAudioLevel,
-                                  character: _activeCharacter,
-                                  themeColor: themeColor,
-                                  size: avatarSize,
-                                  emotion: _characterEmotion,
-                                  riveAsset: _currentRiveCharacter,
+                                // Center Interactive AI Animated Character:
+                                // Single tap = show Pause/Mute/Disconnect/Speaker for 5s
+                                // Double tap = toggle Pause / Resume immediately!
+                                GestureDetector(
+                                  onTap: _showControlsTemporarily,
+                                  onDoubleTap: _toggleAiPause,
+                                  child: Stack(
+                                    alignment: Alignment.center,
+                                    children: [
+                                      Opacity(
+                                        opacity: _isAiPaused ? 0.65 : 1.0,
+                                        child: RiveAnimatedBuddy(
+                                          isAiSpeaking: _isAiPaused ? false : _isAiSpeaking,
+                                          audioLevel: _isAiPaused ? 0.0 : _currentAudioLevel,
+                                          character: _activeCharacter,
+                                          themeColor: themeColor,
+                                          size: avatarSize,
+                                          emotion: _isAiPaused ? 'neutral' : _characterEmotion,
+                                          riveAsset: _currentRiveCharacter,
+                                        ),
+                                      ),
+                                      if (_isAiPaused)
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xd9110e24),
+                                            borderRadius: BorderRadius.circular(14),
+                                            border: Border.all(color: Colors.amberAccent),
+                                          ),
+                                          child: const Text(
+                                            '⏸️ PAUSED',
+                                            style: TextStyle(color: Colors.amberAccent, fontSize: 11, fontWeight: FontWeight.w800),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
                                 ),
 
                                 const SizedBox(width: 6),
@@ -1441,17 +1497,10 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
                             ),
                     ),
 
-                    // Relative compact listening mic + live transcript directly below character
+                    // Speech text on TOP, controls on tap (5s auto-hide), and speaking/listening icon CENTERED below
                     _buildCompactRelativeTranscript(themeColor),
                   ],
                 ),
-              ),
-
-              // Floating Expandable Call Controls (Mute, Call End, Speaker)
-              Positioned(
-                right: 0,
-                bottom: 2,
-                child: _buildFloatingCallControls(),
               ),
             ],
           ),
@@ -1464,10 +1513,12 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
     final bool isUserSpeaking = !_isAiSpeaking &&
         (_isUserSpeaking || _activeSpeakerRole == 'user');
     final String displayText;
-    if (_isAiSpeaking) {
+    if (_isAiPaused) {
+      displayText = "⏸️ Paused • Double-tap character or say 'Continue'";
+    } else if (_isAiSpeaking) {
       displayText = _liveSubtitle.isNotEmpty
           ? _formatSingleLineText(_liveSubtitle)
-          : (_karaokeWords.isNotEmpty ? _karaokeWords.join(' ') : 'Puruva AI bol rahi hai...');
+          : (_karaokeWords.isNotEmpty ? _karaokeWords.join(' ') : 'Puruva bol rahi hai...');
     } else if (_lastKidTranscription.isNotEmpty) {
       displayText = '“${_formatSingleLineText(_lastKidTranscription)}”';
     } else if (_liveSubtitle.isNotEmpty) {
@@ -1477,49 +1528,172 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
     } else if (isUserSpeaking) {
       displayText = 'Sun rahi hoon...';
     } else {
-      displayText = 'Tap or speak...';
+      displayText = 'Tap character for controls • Double-tap to pause';
     }
 
     return Padding(
-      padding: const EdgeInsets.only(top: 4, left: 6, right: 48, bottom: 2),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
+      padding: const EdgeInsets.only(top: 4, left: 10, right: 10, bottom: 2),
+      child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (_isAiSpeaking)
-            Icon(Icons.graphic_eq_rounded, size: 15, color: themeColor)
-          else
-            AnimatedBuilder(
-              animation: _listeningRippleController,
-              builder: (context, _) {
-                final scale = 0.92 + (_listeningRippleController.value * 0.18);
-                return Transform.scale(
-                  scale: scale,
-                  child: Icon(
-                    isUserSpeaking ? Icons.record_voice_over_rounded : Icons.mic_rounded,
-                    size: 15,
-                    color: isUserSpeaking ? const Color(0xff10b981) : const Color(0xff06b6d4),
+          // 1. Speech Text ON TOP OR 5-sec Auto-Hide Control Pill Bar (Pause, Mute, Disconnect, Speaker)
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 200),
+            child: _showCharacterControls
+                ? Container(
+                    key: const ValueKey('char_ctrl_bar'),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: const Color(0xf0181436),
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(color: Colors.white24),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _buildOverlayActionChip(
+                          icon: _isAiPaused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                          label: _isAiPaused ? 'Resume' : 'Pause',
+                          color: Colors.amber,
+                          onTap: () {
+                            _toggleAiPause();
+                            _showControlsTemporarily();
+                          },
+                        ),
+                        const SizedBox(width: 6),
+                        _buildOverlayActionChip(
+                          icon: _isMuted ? Icons.mic_off_rounded : Icons.mic_rounded,
+                          label: _isMuted ? 'Unmute' : 'Mute',
+                          color: _isMuted ? Colors.amber : const Color(0xff38bdf8),
+                          onTap: () {
+                            _toggleMute();
+                            _showControlsTemporarily();
+                          },
+                        ),
+                        const SizedBox(width: 6),
+                        _buildOverlayActionChip(
+                          icon: _isSpeakerOn ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+                          label: 'Speaker',
+                          color: _isSpeakerOn ? const Color(0xff10b981) : Colors.grey,
+                          onTap: () {
+                            _toggleSpeaker();
+                            _showControlsTemporarily();
+                          },
+                        ),
+                        const SizedBox(width: 6),
+                        _buildOverlayActionChip(
+                          icon: Icons.call_end_rounded,
+                          label: 'End',
+                          color: const Color(0xffef4444),
+                          onTap: () {
+                            setState(() => _showCharacterControls = false);
+                            if (_isConnected) {
+                              _disconnectCall(showSummary: true);
+                            } else {
+                              _connectToLiveKit();
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                  )
+                : Padding(
+                    key: const ValueKey('speech_text_top'),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    child: Text(
+                      displayText,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: _isAiPaused
+                            ? Colors.amberAccent
+                            : (_isAiSpeaking ? Colors.white : (isUserSpeaking ? const Color(0xff6ee7b7) : Colors.white70)),
+                        fontSize: 12,
+                        fontWeight: (_isAiSpeaking || isUserSpeaking) ? FontWeight.w600 : FontWeight.w500,
+                      ),
+                    ),
                   ),
-                );
-              },
-            ),
-          const SizedBox(width: 6),
-          Flexible(
-            child: Text(
-              displayText,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: _isAiSpeaking
-                    ? Colors.white
-                    : (isUserSpeaking ? const Color(0xff6ee7b7) : Colors.white70),
-                fontSize: 11.5,
-                fontWeight: (_isAiSpeaking || isUserSpeaking) ? FontWeight.w600 : FontWeight.w500,
+          ),
+
+          const SizedBox(height: 4),
+
+          // 2. Speaking / Listening Mic Icon CENTERED BELOW
+          Center(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              decoration: BoxDecoration(
+                color: (_isAiPaused
+                        ? Colors.amber
+                        : (_isAiSpeaking ? themeColor : (isUserSpeaking ? const Color(0xff10b981) : const Color(0xff06b6d4))))
+                    .withOpacity(0.18),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: (_isAiPaused
+                          ? Colors.amber
+                          : (_isAiSpeaking ? themeColor : (isUserSpeaking ? const Color(0xff10b981) : const Color(0xff06b6d4))))
+                      .withOpacity(0.5),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_isAiPaused)
+                    const Icon(Icons.pause_rounded, size: 15, color: Colors.amberAccent)
+                  else if (_isAiSpeaking)
+                    Icon(Icons.graphic_eq_rounded, size: 15, color: themeColor)
+                  else
+                    AnimatedBuilder(
+                      animation: _listeningRippleController,
+                      builder: (context, _) {
+                        final scale = 0.92 + (_listeningRippleController.value * 0.18);
+                        return Transform.scale(
+                          scale: scale,
+                          child: Icon(
+                            isUserSpeaking ? Icons.record_voice_over_rounded : Icons.mic_rounded,
+                            size: 15,
+                            color: isUserSpeaking ? const Color(0xff10b981) : const Color(0xff06b6d4),
+                          ),
+                        );
+                      },
+                    ),
+                  const SizedBox(width: 5),
+                  Text(
+                    _isAiPaused ? 'Paused' : (_isAiSpeaking ? 'Speaking' : (isUserSpeaking ? 'Listening' : 'Mic On')),
+                    style: const TextStyle(color: Colors.white70, fontSize: 10.5, fontWeight: FontWeight.w700),
+                  ),
+                ],
               ),
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildOverlayActionChip({
+    required IconData icon,
+    required String label,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.20),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: color.withOpacity(0.6)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: Colors.white, size: 14),
+            const SizedBox(width: 3),
+            Text(label, style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700)),
+          ],
+        ),
       ),
     );
   }
@@ -1735,60 +1909,278 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
   // ==========================================
   // STATE 1 & 2: User Listening & Inline Karaoke View
   // ==========================================
+  Widget _buildNormalKidsDrawer() {
+    final childName = KidsProfileService.instance.childName.isNotEmpty
+        ? KidsProfileService.instance.childName
+        : (ApiClient.user?['name']?.toString() ?? 'Puruva Explorer');
+    final ageLabel = KidsProfileService.instance.hasAge ? ' • Age ${KidsProfileService.instance.age}' : '';
+    final subActivities = [
+      {'id': 'topic_story', 'emoji': '📚', 'title': '10-Scene Moral Stories'},
+      {'id': 'topic_abcd', 'emoji': '🔤', 'title': 'English Phonics (A–Z)'},
+      {'id': 'topic_hindi', 'emoji': '📖', 'title': 'Hindi Varnamala (अ–ज्ञ)'},
+      {'id': 'topic_maths', 'emoji': '🔢', 'title': 'Maths Magic & Counting'},
+      {'id': 'topic_animals', 'emoji': '🦁', 'title': 'Animals, Birds & Water World'},
+      {'id': 'topic_places', 'emoji': '🏛️', 'title': 'India Favourite Places'},
+      {'id': 'topic_games', 'emoji': '🎮', 'title': 'Brain Games & Puzzles'},
+      {'id': 'topic_painting', 'emoji': '🎨', 'title': 'Painting & Drawing Canvas'},
+      {'id': 'topic_music', 'emoji': '🎹', 'title': 'Rainbow Magic Piano'},
+      {'id': 'topic_rhymes', 'emoji': '🎶', 'title': 'Sweet Kids Rhymes'},
+      {'id': 'topic_habits', 'emoji': '⭐', 'title': 'Good Habits & Manners'},
+      {'id': 'topic_videos', 'emoji': '🎬', 'title': 'Animated Story Theatre'},
+    ];
+
+    return Drawer(
+      backgroundColor: const Color(0xff0e0b20),
+      width: 286,
+      child: SafeArea(
+        child: Column(
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [Color(0xff311b69), Color(0xff181236)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                border: Border(bottom: BorderSide(color: Colors.white12)),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: const LinearGradient(colors: [Color(0xff8b5cf6), Color(0xffec4899)]),
+                      border: Border.all(color: Colors.white30, width: 2),
+                    ),
+                    child: const Center(child: Text('🌟', style: TextStyle(fontSize: 22))),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          childName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '⭐ ${_celebrationController.totalStars} Stars$ageLabel',
+                          style: const TextStyle(color: Color(0xfffbbf24), fontSize: 11.5, fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                children: [
+                  ListTile(
+                    leading: const Text('🌴', style: TextStyle(fontSize: 20)),
+                    title: const Text('Puruva Adventure World (3D)', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13.5)),
+                    subtitle: const Text('Jungle, Zoo, Space & More', style: TextStyle(color: Color(0xff86efac), fontSize: 11)),
+                    trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white38),
+                    onTap: () {
+                      Navigator.pop(context);
+                      _openAdventureMap();
+                    },
+                  ),
+                  ListTile(
+                    leading: const Text('🎁', style: TextStyle(fontSize: 20)),
+                    title: const Text("Today's Mystery Box", style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13.5)),
+                    subtitle: const Text('Unlock bonus surprise rewards', style: TextStyle(color: Colors.white54, fontSize: 11)),
+                    onTap: () {
+                      Navigator.pop(context);
+                      _openMysteryBox();
+                    },
+                  ),
+                  ListTile(
+                    leading: const Text('👥', style: TextStyle(fontSize: 20)),
+                    title: const Text('Friends & Online Play', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13.5)),
+                    subtitle: const Text('Audio/Video call & 2-player games', style: TextStyle(color: Colors.white54, fontSize: 11)),
+                    onTap: () {
+                      Navigator.pop(context);
+                      _openSocialLobby();
+                    },
+                  ),
+                  const Divider(color: Colors.white12),
+                  Theme(
+                    data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                    child: ExpansionTile(
+                      initiallyExpanded: true,
+                      leading: const Text('🎯', style: TextStyle(fontSize: 20)),
+                      title: const Text('Learning Activities', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13.5)),
+                      subtitle: const Text('Opens right below Puruva (55%)', style: TextStyle(color: Color(0xffc084fc), fontSize: 10.5)),
+                      iconColor: Colors.white70,
+                      collapsedIconColor: Colors.white54,
+                      children: subActivities.map((act) {
+                        return ListTile(
+                          dense: true,
+                          contentPadding: const EdgeInsets.only(left: 26, right: 16),
+                          leading: Text(act['emoji']!, style: const TextStyle(fontSize: 16)),
+                          title: Text(act['title']!, style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600)),
+                          trailing: const Icon(Icons.play_arrow_rounded, color: Color(0xffa78bfa), size: 18),
+                          onTap: () {
+                            Navigator.pop(context);
+                            setState(() => _isMenuOpen = false);
+                            _startRandomActivity(act['id']!, act['title']!);
+                          },
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                  const Divider(color: Colors.white12),
+                  ListTile(
+                    leading: const Icon(Icons.bar_chart_rounded, color: Color(0xfff59e0b)),
+                    title: const Text('Learning Reports', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
+                    onTap: () {
+                      Navigator.pop(context);
+                      setState(() {
+                        _selectedMenuTab = 3;
+                        _isMenuOpen = true;
+                        _activeInteractiveSheetData = null;
+                        _activeQuizQuestionData = null;
+                      });
+                    },
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.tune_rounded, color: Color(0xff38bdf8)),
+                    title: const Text('Voice & App Settings', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
+                    onTap: () {
+                      Navigator.pop(context);
+                      setState(() {
+                        _selectedMenuTab = 1;
+                        _isMenuOpen = true;
+                        _activeInteractiveSheetData = null;
+                        _activeQuizQuestionData = null;
+                      });
+                    },
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.lock_person_rounded, color: Color(0xffa78bfa)),
+                    title: const Text('Child Profile & Parent Lock', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
+                    onTap: () {
+                      Navigator.pop(context);
+                      _promptParentMathUnlock(context);
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildUserListeningView() {
     return LayoutBuilder(
       builder: (context, constraints) {
         final isVeryCompact = constraints.maxHeight < 310;
-        final vSpacing = isVeryCompact ? 6.0 : 8.0;
 
         return Container(
           key: const ValueKey('listening_view'),
           width: double.infinity,
           padding: EdgeInsets.symmetric(
             horizontal: 14,
-            vertical: isVeryCompact ? 8 : 12,
+            vertical: isVeryCompact ? 8 : 10,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Clean Kids Idle Dashboard — Mystery Box, Adventure World & Friends stay inside Top-Left Menu
+              // Inviting Kids Home Quick Cards when App Loads
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    '🎙️ Ask Puruva Anything:',
-                    style: TextStyle(color: Colors.white70, fontSize: 12.5, fontWeight: FontWeight.w700),
+                  Expanded(
+                    child: _buildHomeQuickCard(
+                      emoji: '🌴',
+                      label: '3D World',
+                      colors: const [Color(0xff065f46), Color(0xff0f766e)],
+                      borderColor: const Color(0xff34d399),
+                      onTap: _openAdventureMap,
+                    ),
                   ),
-                  InkWell(
-                    onTap: () {
-                      HapticFeedback.lightImpact();
-                      _refreshRandomPromptStarters();
-                    },
-                    borderRadius: BorderRadius.circular(10),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: const Color(0x258b5cf6),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: const Color(0x408b5cf6)),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.refresh_rounded, size: 12, color: Color(0xffc084fc)),
-                          SizedBox(width: 4),
-                          Text(
-                            '🎲 Naye Sawaal',
-                            style: TextStyle(color: Color(0xffc084fc), fontSize: 10.5, fontWeight: FontWeight.bold),
-                          ),
-                        ],
-                      ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _buildHomeQuickCard(
+                      emoji: '🎁',
+                      label: 'Mystery Box',
+                      colors: const [Color(0xff78350f), Color(0xffb45309)],
+                      borderColor: const Color(0xfffbbf24),
+                      onTap: _openMysteryBox,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _buildHomeQuickCard(
+                      emoji: '📖',
+                      label: '10-Scene Story',
+                      colors: const [Color(0xff3b0764), Color(0xff6d28d9)],
+                      borderColor: const Color(0xffc084fc),
+                      onTap: () => _startRandomActivity('topic_story', 'Moral Stories'),
                     ),
                   ),
                 ],
               ),
+              SizedBox(height: isVeryCompact ? 8.0 : 12.0),
 
-              SizedBox(height: isVeryCompact ? 6.0 : 10.0),
+              // Clean Section Bar + Well-Proportioned "Naye Sawaal" Button
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: const Color(0xff14112c),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.white10),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      '✨ Aaj Kya Seekhein?',
+                      style: TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w800),
+                    ),
+                    Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: () {
+                          HapticFeedback.lightImpact();
+                          _refreshRandomPromptStarters();
+                        },
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(colors: [Color(0xff7c3aed), Color(0xff6366f1)]),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.refresh_rounded, size: 13, color: Colors.white),
+                              SizedBox(width: 4),
+                              Text(
+                                'Naye Sawaal',
+                                style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              SizedBox(height: isVeryCompact ? 6.0 : 8.0),
 
               Expanded(
                 child: ListView.builder(
@@ -1804,6 +2196,40 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
           ),
         );
       },
+    );
+  }
+
+  Widget _buildHomeQuickCard({
+    required String emoji,
+    required String label,
+    required List<Color> colors,
+    required Color borderColor,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 6),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(colors: colors, begin: Alignment.topLeft, end: Alignment.bottomRight),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: borderColor.withOpacity(0.65), width: 1.2),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(emoji, style: const TextStyle(fontSize: 18)),
+            const SizedBox(height: 3),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w800),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -2693,7 +3119,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
           'time_limit_sec': 12,
           'stars': 2,
           'dialogue': 'Two plus two equals four! You have four delicious apples!',
-          'explanation': '2 + 2 = 4! You are a maths superstar! 🍎',
+          'explanation': '2 + 2 = 4! Bilkul sahi jawab! 🍎',
         },
         {
           'category': '🔢 Maths Magic',
@@ -3134,7 +3560,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
         _activeQuizQuestionData = null;
         _activeInteractiveSheetData = null;
         _isMenuOpen = false;
-        _liveSubtitle = 'Namaste superstar! Main AI Mode mein hoon, mujhse kuch bhi pooch sakte ho!';
+        _liveSubtitle = 'AI Mode active hai! Mujhse kuch bhi poocho!';
         _updateKaraokeWords(_liveSubtitle);
       });
       _speakText('Main AI Mode mein hoon! Chalo baatein karte hain, sawaal poocho ya koi bhi kahani suno!');
@@ -3985,7 +4411,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
                             _activeQuizQuestionData = null;
                             _activeInteractiveSheetData = null;
                             _isMenuOpen = false;
-                            _liveSubtitle = 'Namaste superstar! Main AI Mode mein hoon, kuch bhi pooch sakte ho!';
+                            _liveSubtitle = 'AI Mode active hai! Kuch bhi pooch sakte ho!';
                             _updateKaraokeWords(_liveSubtitle);
                           });
                           _speakText('Main AI Mode mein hoon! Chalo baatein karte hain!');

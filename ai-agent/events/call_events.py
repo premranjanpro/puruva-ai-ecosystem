@@ -84,7 +84,28 @@ class CallLifecycleHandler:
                 payload = json.loads(raw_text)
                 p_type = payload.get("type")
                 comp = str(payload.get("component") or payload.get("sheet_id") or "").lower()
-                if p_type in ["interactive_ui_response", "quiz_answer"]:
+                if p_type == "ai_pause_control":
+                    paused = bool(payload.get("paused", False))
+                    if self.tools_ctx is not None:
+                        setattr(self.tools_ctx, "is_paused", paused)
+                        if paused and hasattr(self.tools_ctx, "cancel_quiz_timer"):
+                            self.tools_ctx.cancel_quiz_timer()
+                    if paused and self.watchdog:
+                        self.watchdog.cancel_timer()
+                    elif not paused and self.watchdog:
+                        self.watchdog.on_user_interaction("resume_tap")
+                    logger.info(f"⏯️ [CallLifecycle] DataChannel ai_pause_control: paused={paused}")
+                    async def _ack_pause():
+                        try:
+                            pkt = json.dumps({"type": "ai_pause_state", "paused": paused}).encode("utf-8")
+                            if self.room and self.room.local_participant:
+                                await self.room.local_participant.publish_data(pkt, reliable=True)
+                            if not paused and self.agent and hasattr(self.agent, "say"):
+                                await self.agent.say("Haan, bolo! Main sun rahi hoon.", allow_interruptions=True)
+                        except Exception:
+                            pass
+                    asyncio.create_task(_ack_pause())
+                elif p_type in ["interactive_ui_response", "quiz_answer"]:
                     if self.watchdog:
                         self.watchdog.on_user_interaction("screen_tap")
                     opt_id = payload.get("selected_option_id") or payload.get("option_index")

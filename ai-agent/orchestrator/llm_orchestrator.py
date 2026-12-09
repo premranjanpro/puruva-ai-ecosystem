@@ -322,7 +322,7 @@ class LlmOrchestrator:
                 else:
                     return f"Namaste {clean_name} ji! Main {persona_name} bol rahi hoon. Kahiye, aaj main aapki kya madad kar sakti hoon?", "name_welcome"
             if is_kids_persona:
-                return "Yaaay! Hello superstar! Main hoon aapki pyari Puruva AI! Aaj kya mazedaar seekhein ya khelein?", "kids_welcome"
+                return "Hello! Main Puruva hoon! Aaj kya mazedaar seekhein ya khelein?", "kids_welcome"
             return default_greeting, "default"
 
         total_calls = memory_data.get("totalCalls", 0)
