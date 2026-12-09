@@ -2,14 +2,23 @@ import React, { useState, useEffect } from 'react';
 import { Plus, Save, Trash2, CheckCircle2, XCircle, RefreshCw, Edit3, Eye, Layers } from 'lucide-react';
 import KidsModal from './KidsModal';
 
-const CATEGORIES = ['Alphabet', 'Math', 'Animals', 'Science', 'Stories', 'Hindi', 'GK', 'Puzzles', 'Nature'];
+const CATEGORIES = [
+  'Animals', 'Birds', 'Plants', 'Flowers', 'Vegetables', 'Fruits',
+  'India Places', 'Vehicles', 'Mammals', 'Water Animals',
+  'Alphabet', 'Hindi', 'Math', 'Science', 'Stories', 'GK', 'Puzzles', 'Nature',
+];
 const DIFFICULTIES = ['Easy', 'Medium', 'Hard'];
 const LANGUAGES = [
   { value: 'hindi', label: 'Hindi' },
   { value: 'english', label: 'English' },
   { value: 'hinglish', label: 'Hinglish' },
 ];
-const PRESET_TAGS = ['animals', 'jungle', 'space', 'math', 'phonics', 'science', 'mystery', 'bedtime', 'daily_quest', 'colors', 'series_first', 'random_after'];
+const PRESET_TAGS = [
+  'animals', 'birds', 'plants', 'flowers', 'vegetables', 'fruits',
+  'india_places', 'vehicles', 'mammals', 'water_animals',
+  'jungle', 'space', 'math', 'phonics', 'varnamala', 'science',
+  'mystery', 'bedtime', 'daily_quest', 'colors', 'series_first', 'random_after',
+];
 const AI_PERSONA_TONES = [
   'Playful Phonics Teacher',
   'Warm Hindi Didi Teacher',

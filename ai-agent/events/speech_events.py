@@ -91,21 +91,59 @@ class SpeechEventHandler:
                     self.tools_ctx.cancel_quiz_timer()
 
                 user_clean = clean_text.lower().strip()
+                # Ignore fast-path activity dispatch while AI is paused (until wake word arrives)
+                is_paused = bool(self.tools_ctx and getattr(self.tools_ctx, "is_paused", False))
+                wake_resume_hit = bool(re.search(r"\b(hey\s*puruva|hey\s*purva|puruva|continue|proceed|ok|okay|start|lets\s*go|chalo|resume)\b", user_clean))
+                if is_paused and not wake_resume_hit:
+                    logger.debug(f"⏸️ [SpeechEvents] Ignored while AI paused: '{clean_text}'")
+                    return
+                if re.search(r"\b(pause|ruk\s*jao|ruko|mute|stop|stopp|chup)\b", user_clean) and len(user_clean.split()) <= 5:
+                    return
+
                 activity_dispatched = False
 
+                def _mark_fast_path():
+                    if self.tools_ctx is not None:
+                        import time as _t
+                        setattr(self.tools_ctx, "_suppress_llm_until", _t.time() + 1.8)
+
+                # Voice Intent Dispatch: Friend Audio/Video Call
+                if any(w in user_clean for w in ["friend ko call", "dost ko call", "call my friend", "dost se baat", "friends call", "friend call"]):
+                    activity_dispatched = True
+                    _mark_fast_path()
+                    logger.info("📞 [SpeechEvents] Voice triggered Friend Call!")
+                    async def _launch_friend_call():
+                        import json as _json
+                        pkt = _json.dumps({
+                            "type": "open_friend_call",
+                            "mode": "audio_video",
+                            "spoken_text": clean_text,
+                        }).encode("utf-8")
+                        if self.room and self.room.local_participant:
+                            await self.room.local_participant.publish_data(pkt, reliable=True)
+                        if self.agent and hasattr(self.agent, "say"):
+                            await self.agent.say("Chalo tumhare dost ko call milate hain!", allow_interruptions=True)
+                    asyncio.create_task(_launch_friend_call())
                 # Voice Intent Dispatch: Directly launch requested activity
-                if any(w in user_clean for w in ["game khelna", "game khelo", "tic tac toe", "zero kaata", "zero kata", "khelna hai"]):
+                elif any(w in user_clean for w in ["game khelna", "game khelo", "tic tac toe", "zero kaata", "zero kata", "khelna hai", "mujhe game"]):
                     if hasattr(self.tools_ctx, "play_tic_tac_toe"):
                         activity_dispatched = True
-                        logger.info("🎮 [SpeechEvents] Voice triggered Tic-Tac-Toe game!")
+                        _mark_fast_path()
+                        logger.info("🎮 [SpeechEvents] Voice triggered Kids Game!")
                         async def _launch_game():
-                            res = await self.tools_ctx.play_tic_tac_toe(action="start")
+                            import random as _rnd
+                            choice = _rnd.choice(["tic_tac_toe", "memory"])
+                            if choice == "memory" and hasattr(self.tools_ctx, "start_photo_memory_game"):
+                                res = await self.tools_ctx.start_photo_memory_game(category="animals", num_pairs=3)
+                            else:
+                                res = await self.tools_ctx.play_tic_tac_toe(action="start")
                             if res and self.agent and hasattr(self.agent, "say"):
                                 await self.agent.say(res, allow_interruptions=True)
                         asyncio.create_task(_launch_game())
                 elif any(w in user_clean for w in ["drawing", "painting", "paint karna", "draw karna", "chitrakala"]):
                     if hasattr(self.tools_ctx, "open_painting_canvas"):
                         activity_dispatched = True
+                        _mark_fast_path()
                         logger.info("🎨 [SpeechEvents] Voice triggered Painting canvas!")
                         async def _launch_paint():
                             res = await self.tools_ctx.open_painting_canvas(topic="house")
@@ -115,15 +153,17 @@ class SpeechEventHandler:
                 elif any(w in user_clean for w in ["good habit", "bad habit", "acchi aadat"]):
                     if hasattr(self.tools_ctx, "teach_good_and_bad_habit"):
                         activity_dispatched = True
+                        _mark_fast_path()
                         logger.info("🌟 [SpeechEvents] Voice triggered Good Habits!")
                         async def _launch_habit():
                             res = await self.tools_ctx.teach_good_and_bad_habit(habit_topic="brush")
                             if res and self.agent and hasattr(self.agent, "say"):
                                 await self.agent.say(res, allow_interruptions=True)
                         asyncio.create_task(_launch_habit())
-                elif any(w in user_clean for w in ["kahani sunao", "story sunao", "kissa sunao"]):
+                elif any(w in user_clean for w in ["kahani sunao", "story sunao", "kissa sunao", "story dikhao", "kahani dikhao"]):
                     if hasattr(self.tools_ctx, "narrate_story"):
                         activity_dispatched = True
+                        _mark_fast_path()
                         logger.info("📖 [SpeechEvents] Voice triggered Story narration!")
                         async def _launch_story():
                             res = await self.tools_ctx.narrate_story()
@@ -133,6 +173,7 @@ class SpeechEventHandler:
                 elif any(w in user_clean for w in ["hindi sikhao", "varnamala", "swar vyanjan"]):
                     if hasattr(self.tools_ctx, "teach_hindi_varnamala"):
                         activity_dispatched = True
+                        _mark_fast_path()
                         logger.info("🔤 [SpeechEvents] Voice triggered Hindi Varnamala!")
                         async def _launch_hindi():
                             res = await self.tools_ctx.teach_hindi_varnamala(letter="next")
@@ -142,6 +183,7 @@ class SpeechEventHandler:
                 elif any(w in user_clean for w in ["english sikhao", "phonics", "a for apple"]):
                     if hasattr(self.tools_ctx, "show_alphabet_flashcard"):
                         activity_dispatched = True
+                        _mark_fast_path()
                         logger.info("🔡 [SpeechEvents] Voice triggered English Alphabet!")
                         async def _launch_eng():
                             res = await self.tools_ctx.show_alphabet_flashcard(letter="next")
@@ -151,24 +193,27 @@ class SpeechEventHandler:
                 elif any(w in user_clean for w in ["jigsaw puzzle", "slide puzzle", "puzzle khelo", "puzzle khelna", "puzzle lagao", "puzzle"]):
                     if hasattr(self.tools_ctx, "start_jigsaw_puzzle"):
                         activity_dispatched = True
+                        _mark_fast_path()
                         logger.info("🧩 [SpeechEvents] Fast-path voice triggered Puzzle!")
                         async def _launch_puzzle():
                             res = await self.tools_ctx.start_jigsaw_puzzle(topic="random")
                             if res and self.agent and hasattr(self.agent, "say"):
                                 await self.agent.say(res, allow_interruptions=True)
                         asyncio.create_task(_launch_puzzle())
-                elif any(w in user_clean for w in ["quiz question", "quiz khelo", "sawaal poocho", "question poocho", "photo dikhao", "janwar pehchano"]):
+                elif any(w in user_clean for w in ["quiz question", "quiz khelo", "sawaal poocho", "question poocho", "photo dikhao", "janwar pehchano", "image dikhao"]):
                     if hasattr(self.tools_ctx, "start_visual_image_quiz"):
                         activity_dispatched = True
+                        _mark_fast_path()
                         logger.info("❓ [SpeechEvents] Fast-path voice triggered Visual Quiz!")
                         async def _launch_quiz():
-                            res = await self.tools_ctx.start_visual_image_quiz(topic="random")
+                            res = await self.tools_ctx.start_visual_image_quiz(topic=clean_text)
                             if res and self.agent and hasattr(self.agent, "say"):
                                 await self.agent.say(res, allow_interruptions=True)
                         asyncio.create_task(_launch_quiz())
                 elif any(w in user_clean for w in ["memory game", "photo memory", "card match"]):
                     if hasattr(self.tools_ctx, "start_photo_memory_game"):
                         activity_dispatched = True
+                        _mark_fast_path()
                         logger.info("🃏 [SpeechEvents] Fast-path voice triggered Photo Memory!")
                         async def _launch_memory():
                             res = await self.tools_ctx.start_photo_memory_game(category="animals")
@@ -178,6 +223,7 @@ class SpeechEventHandler:
                 elif any(w in user_clean for w in ["pahada", "pahade", "maths sikhao", "ginti"]):
                     if hasattr(self.tools_ctx, "teach_maths_tables"):
                         activity_dispatched = True
+                        _mark_fast_path()
                         logger.info("🔢 [SpeechEvents] Voice triggered Maths Tables!")
                         async def _launch_maths():
                             res = await self.tools_ctx.teach_maths_tables(number=2)

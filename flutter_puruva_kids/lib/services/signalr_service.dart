@@ -108,11 +108,19 @@ class SignalRService {
         final data = Map<String, dynamic>.from(arguments.first as Map);
         final nav = navigatorKey.currentState;
         if (nav == null) return;
+        var lkUrl = (data['livekit_url'] ?? '').toString();
+        try {
+          final parsed = Uri.parse(lkUrl);
+          final apiHost = Uri.parse(ApiClient.baseUrl).host;
+          if ((parsed.host == 'localhost' || parsed.host == '127.0.0.1' || parsed.host == 'livekit') && apiHost.isNotEmpty) {
+            lkUrl = parsed.replace(host: apiHost).toString();
+          }
+        } catch (_) {}
         nav.push(
           MaterialPageRoute(
             builder: (_) => KidsAdminLiveCallScreen(
               roomName: (data['room_name'] ?? '').toString(),
-              liveKitUrl: (data['livekit_url'] ?? '').toString(),
+              liveKitUrl: lkUrl,
               token: (data['token'] ?? '').toString(),
               callMode: (data['call_mode'] ?? 'video').toString(),
               callerName: (data['caller_name'] ?? 'Puruva Admin').toString(),
@@ -122,18 +130,37 @@ class SignalRService {
         );
       });
 
+      _connection!.onreconnected(({connectionId}) async {
+        print('[SignalR] Reconnected to CallHub.');
+        await setHostOnline();
+      });
+
       await _connection!.start();
       print('[SignalR] Connected successfully to CallHub.');
 
-      // If user is a host, immediately notify online status
-      if (ApiClient.user != null && (ApiClient.user!['is_host'] == true || ApiClient.user!['isHost'] == true || ApiClient.user!['role'] == 'host')) {
+      // Mark EVERY signed-in kid/host online in user_presence & join user:{id} SignalR group
+      if (ApiClient.user != null && ApiClient.user!['id'] != null) {
         await setHostOnline();
+        await sendHttpHeartbeat();
       }
     } catch (e) {
       print('[SignalR] Connection failed: $e');
+      // Still mark HTTP presence online even if WebSocket SignalR temporarily failed
+      await sendHttpHeartbeat();
     } finally {
       _isConnecting = false;
     }
+  }
+
+  Future<void> sendHttpHeartbeat() async {
+    final userId = ApiClient.user?['id']?.toString();
+    if (userId == null || userId.isEmpty) return;
+    try {
+      await ApiClient.post('/api/kids/presence/heartbeat', {
+        'userId': userId,
+        'status': 'online',
+      });
+    } catch (_) {}
   }
 
   Future<bool> sendDirectMessage(String recipientUserId, String text, {String messageType = 'text'}) async {

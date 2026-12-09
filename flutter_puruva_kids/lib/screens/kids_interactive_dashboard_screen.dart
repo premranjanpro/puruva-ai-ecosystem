@@ -58,6 +58,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
   bool _isMuted = false;
   bool _isSpeakerOn = true;
   bool _isCallControlsExpanded = false;
+  bool _isAiPaused = false;
   bool _isAiSpeaking = false;
   bool _isUserSpeaking = false;
   double _currentAudioLevel = 0.0;
@@ -66,8 +67,9 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
   // Offline/Online universal Text-to-Speech Engine
   final FlutterTts _flutterTts = FlutterTts();
 
-  // Call duration timer
+  // Call & Presence timers
   Timer? _callTimer;
+  Timer? _presenceTimer;
   int _callDurationSeconds = 0;
   final ValueNotifier<int> _callDurationNotifier = ValueNotifier<int>(0);
 
@@ -165,6 +167,11 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
     _initProfileAndAgeSync();
     KidsAppControlService.instance.fetchAndApply();
     SignalRService().init();
+    SignalRService().sendHttpHeartbeat();
+    _presenceTimer = Timer.periodic(const Duration(seconds: 25), (_) {
+      SignalRService().sendHttpHeartbeat();
+      SignalRService().setHostOnline();
+    });
     _initTts();
     _updateKaraokeWords(_liveSubtitle);
     _connectToLiveKit();
@@ -480,22 +487,46 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
             } else if (type == 'character_emotion') {
               final emo = data['emotion']?.toString() ?? 'neutral';
               setState(() => _characterEmotion = emo);
+            } else if (type == 'ai_pause_state') {
+              final paused = data['paused'] == true;
+              setState(() {
+                _isAiPaused = paused;
+                if (paused) {
+                  _isAiSpeaking = false;
+                  _currentAudioLevel = 0.0;
+                  _karaokeTimer?.cancel();
+                  _liveSubtitle = "Paused — Say 'Hey Puruva' or 'Continue'";
+                } else {
+                  _liveSubtitle = 'Haan, main sun rahi hoon! Bolo kya karein?';
+                }
+              });
+              if (paused) {
+                try { _flutterTts.stop(); } catch (_) {}
+              }
+            } else if (type == 'open_friend_call') {
+              if (mounted) {
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const KidsSocialLobbyScreen(initialTab: 1)),
+                );
+              }
             } else if (type == 'interactive_sheet') {
-              final action = data['action']?.toString() ?? 'open';
+              final normalized = _normalizeSheetImageUrls(Map<String, dynamic>.from(data));
+              final action = normalized['action']?.toString() ?? 'open';
               if (action == 'open') {
                 setState(() {
-                  _activeInteractiveSheetData = Map<String, dynamic>.from(data);
+                  _activeInteractiveSheetData = normalized;
                   _activeQuizQuestionData = null;
                   _isMenuOpen = false; // Auto close menu to show activity!
                 });
               } else if (action == 'update') {
-                _interactiveSheetUpdateController.add(Map<String, dynamic>.from(data));
+                _interactiveSheetUpdateController.add(normalized);
               } else if (action == 'close') {
                 setState(() => _activeInteractiveSheetData = null);
               }
             } else if (type == 'quiz_question') {
+              final normalizedQ = _normalizeSheetImageUrls(Map<String, dynamic>.from(data));
               setState(() {
-                _activeQuizQuestionData = Map<String, dynamic>.from(data);
+                _activeQuizQuestionData = normalizedQ;
                 _activeInteractiveSheetData = null;
                 _isMenuOpen = false; // Auto close menu to show quiz!
               });
@@ -510,8 +541,32 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
       });
   }
 
+  Map<String, dynamic> _normalizeSheetImageUrls(Map<String, dynamic> src) {
+    dynamic walk(dynamic node) {
+      if (node is Map) {
+        final out = <String, dynamic>{};
+        node.forEach((k, v) {
+          if ((k == 'image_url' || k == 'poster_url' || k == 'url') && v is String && v.startsWith('/')) {
+            out[k.toString()] = '${ApiClient.baseUrl}$v';
+          } else {
+            out[k.toString()] = walk(v);
+          }
+        });
+        return out;
+      } else if (node is List) {
+        return node.map((e) {
+          if (e is String && e.startsWith('/')) return '${ApiClient.baseUrl}$e';
+          return walk(e);
+        }).toList();
+      }
+      return node;
+    }
+    return Map<String, dynamic>.from(walk(src) as Map);
+  }
+
   void _startTimer() {
     _callTimer?.cancel();
+    _presenceTimer?.cancel();
     _callTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) return;
       _callDurationSeconds++;
@@ -1024,6 +1079,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
 
   Future<void> _disconnectCall({bool showSummary = true}) async {
     _callTimer?.cancel();
+    _presenceTimer?.cancel();
     // Do not disable wakelock here; keep dashboard screen always on per user preference!
     await RingtoneService().stop();
     await RingtoneService().playDisconnectBeep();
@@ -1110,6 +1166,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
     WidgetsBinding.instance.removeObserver(this);
     KidsContentSyncService.instance.removeListener(_onKidsContentSynced);
     _callTimer?.cancel();
+    _presenceTimer?.cancel();
     _karaokeTimer?.cancel();
     _callDurationNotifier.dispose();
     _listeningRippleController.dispose();
@@ -1167,16 +1224,16 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
                       ],
                     );
                   } else {
-                    // Mobile Portrait: 43% AI Card Top & 57% Interactive Bottom
+                    // Mobile Portrait: Strictly Fixed 45% Top AI Character & 55% Bottom Clean Sheet/Home
                     return Column(
                       children: [
                         Expanded(
-                          flex: 43, // Generous height for larger animated character
+                          flex: 45,
                           child: _buildLeftPanel(),
                         ),
                         Container(height: 1.5, color: Colors.white.withOpacity(0.08)),
                         Expanded(
-                          flex: 57, // Clean interactive content area
+                          flex: 55,
                           child: _buildRightPanel(),
                         ),
                       ],
@@ -1226,22 +1283,54 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // Top Bar on Left Panel (Star Jar Counter + Call Timer & Status)
+                    // Top Bar on AI Panel: Top-Left Menu (☰) + Star Jar + Call Timer & Status
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        // Stars Jar Counter
-                        AnimatedBuilder(
-                          animation: _celebrationController,
-                          builder: (context, _) => StarJarWidget(starCount: _celebrationController.totalStars),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            // Top-Left Menu Button containing Adventure World, Mystery Box, Friends, Quiz, Puzzle, Settings & Profile
+                            GestureDetector(
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                setState(() => _isMenuOpen = !_isMenuOpen);
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                margin: const EdgeInsets.only(right: 8),
+                                decoration: BoxDecoration(
+                                  gradient: _isMenuOpen
+                                      ? const LinearGradient(colors: [Color(0xffef4444), Color(0xfff97316)])
+                                      : const LinearGradient(colors: [Color(0xff8b5cf6), Color(0xff3b82f6)]),
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(_isMenuOpen ? Icons.close_rounded : Icons.menu_rounded, color: Colors.white, size: 15),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      _isMenuOpen ? 'Close' : 'Menu',
+                                      style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            AnimatedBuilder(
+                              animation: _celebrationController,
+                              builder: (context, _) => StarJarWidget(starCount: _celebrationController.totalStars),
+                            ),
+                          ],
                         ),
-                        // Call Timer & Connection status
+                        // Call Timer & Pause/Connection status
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
                           decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.08),
+                            color: _isAiPaused ? const Color(0x33f59e0b) : Colors.white.withOpacity(0.08),
                             borderRadius: BorderRadius.circular(18),
-                            border: Border.all(color: Colors.white.withOpacity(0.12)),
+                            border: Border.all(color: _isAiPaused ? const Color(0xfff59e0b) : Colors.white.withOpacity(0.12)),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -1251,14 +1340,14 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
                                 height: 6,
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
-                                  color: _isConnected ? const Color(0xff10b981) : Colors.amber,
+                                  color: _isAiPaused ? Colors.amber : (_isConnected ? const Color(0xff10b981) : Colors.amber),
                                 ),
                               ),
                               const SizedBox(width: 5),
                               ValueListenableBuilder<int>(
                                 valueListenable: _callDurationNotifier,
                                 builder: (_, secs, __) => Text(
-                                  _formatDuration(secs),
+                                  _isAiPaused ? 'PAUSED' : _formatDuration(secs),
                                   style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.bold),
                                 ),
                               ),
@@ -1436,134 +1525,51 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
   }
 
   // ==========================================
-  // RIGHT PANEL (50%): Karaoke / Activity / Menu
+  // RIGHT / BOTTOM PANEL (55%): Full Question, Story, or Clean Kids Home
   // ==========================================
   Widget _buildRightPanel() {
+    final bool hasOverlay = _isMenuOpen || _activeInteractiveSheetData != null || _activeQuizQuestionData != null;
     return Container(
       decoration: const BoxDecoration(
         color: Color(0xff090718),
       ),
-      child: Column(
+      child: Stack(
         children: [
-          // Top Header with Mode Badge & Top-Right Menu Trigger Button
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            decoration: BoxDecoration(
-              color: const Color(0xff120f26),
-              border: Border(bottom: BorderSide(color: Colors.white.withOpacity(0.07))),
-            ),
-            child: Row(
-              children: [
-                // Mode Badge
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 240),
+            child: _buildRightPanelContent(),
+          ),
+          if (hasOverlay)
+            Positioned(
+              top: 6,
+              right: 8,
+              child: GestureDetector(
+                onTap: () {
+                  HapticFeedback.lightImpact();
+                  setState(() {
+                    _isMenuOpen = false;
+                    _activeInteractiveSheetData = null;
+                    _activeQuizQuestionData = null;
+                  });
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                   decoration: BoxDecoration(
-                    color: _getHeaderBadgeColor().withOpacity(0.18),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: _getHeaderBadgeColor().withOpacity(0.35)),
+                    color: const Color(0xcc1a1638),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.white24),
                   ),
-                  child: Row(
+                  child: const Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(_getHeaderBadgeEmoji(), style: const TextStyle(fontSize: 12)),
-                      const SizedBox(width: 5),
-                      Text(
-                        _getHeaderBadgeTitle(),
-                        style: TextStyle(
-                          color: _getHeaderBadgeColor(),
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
+                      Icon(Icons.close_rounded, color: Colors.white70, size: 13),
+                      SizedBox(width: 3),
+                      Text('Back', style: TextStyle(color: Colors.white70, fontSize: 10.5, fontWeight: FontWeight.w600)),
                     ],
                   ),
                 ),
-
-                const Spacer(),
-
-                // Close Activity button if an activity is active
-                if (_activeInteractiveSheetData != null || _activeQuizQuestionData != null) ...[
-                  GestureDetector(
-                    onTap: () {
-                      HapticFeedback.lightImpact();
-                      setState(() {
-                        _activeInteractiveSheetData = null;
-                        _activeQuizQuestionData = null;
-                      });
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                      margin: const EdgeInsets.only(right: 8),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.08),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.close_rounded, color: Colors.white70, size: 14),
-                          SizedBox(width: 4),
-                          Text('Back', style: TextStyle(color: Colors.white70, fontSize: 11)),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-
-                // Playful Menu Icon Button (Toggles Menu inside right panel)
-                GestureDetector(
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    setState(() => _isMenuOpen = !_isMenuOpen);
-                  },
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      gradient: _isMenuOpen
-                          ? const LinearGradient(colors: [Color(0xffef4444), Color(0xfff97316)])
-                          : const LinearGradient(colors: [Color(0xff8b5cf6), Color(0xff3b82f6)]),
-                      borderRadius: BorderRadius.circular(16),
-                      boxShadow: [
-                        BoxShadow(
-                          color: (_isMenuOpen ? const Color(0xffef4444) : const Color(0xff8b5cf6)).withOpacity(0.35),
-                          blurRadius: 8,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          _isMenuOpen ? Icons.close_rounded : Icons.grid_view_rounded,
-                          color: Colors.white,
-                          size: 15,
-                        ),
-                        const SizedBox(width: 5),
-                        Text(
-                          _isMenuOpen ? 'Close' : 'Menu',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
-          ),
-
-          // Main Body Area
-          Expanded(
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 260),
-              child: _buildRightPanelContent(),
-            ),
-          ),
         ],
       ),
     );
@@ -1602,11 +1608,11 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
       return _buildMenuWorkspace();
     }
 
-    // 2. Active Quiz Question if sent by AI
+    // 2. Active Quiz Question if sent by AI (Full 55% height fit)
     if (_activeQuizQuestionData != null) {
       return Padding(
         key: const ValueKey('quiz_view'),
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
         child: SingleChildScrollView(
           child: KidsQuizBottomSheet(
             isEmbedded: true,
@@ -1666,12 +1672,12 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
       );
     }
 
-    // 3. Active Interactive Sheet if sent by AI
+    // 3. Active Interactive Sheet if sent by AI (Full 55% height fit)
     if (_activeInteractiveSheetData != null) {
       final sheetKeyStr = '${_activeInteractiveSheetData!['sheet_id']}_${_activeInteractiveSheetData!['image_url']}_${_activeInteractiveSheetData!['question']}_${_activeInteractiveSheetData!['title']}';
       return Padding(
         key: ValueKey('sheet_view_$sheetKeyStr'),
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
         child: SingleChildScrollView(
           child: DynamicInteractiveBottomSheet(
             key: ValueKey(sheetKeyStr),
@@ -1740,28 +1746,18 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
           width: double.infinity,
           padding: EdgeInsets.symmetric(
             horizontal: 14,
-            vertical: isVeryCompact ? 6 : 8,
+            vertical: isVeryCompact ? 8 : 12,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // ── Admin Synced Notification Pill (if active) ────────────────────
-              if (KidsContentSyncService.instance.notifications.isNotEmpty) ...[
-                _buildSyncedNotificationPill(KidsContentSyncService.instance.notifications.first),
-                SizedBox(height: vSpacing),
-              ],
-
-              // ── Puruva Adventure World Banner ─────────────────────────────────
-              _buildAdventureWorldBanner(isCompact: isVeryCompact),
-              SizedBox(height: vSpacing),
-
-              // 4. Quick Voice Prompt Starters
+              // Clean Kids Idle Dashboard — Mystery Box, Adventure World & Friends stay inside Top-Left Menu
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   const Text(
-                    '💡 Tap to ask Puruva AI right now:',
-                    style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w600),
+                    '🎙️ Ask Puruva Anything:',
+                    style: TextStyle(color: Colors.white70, fontSize: 12.5, fontWeight: FontWeight.w700),
                   ),
                   InkWell(
                     onTap: () {
@@ -1770,7 +1766,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
                     },
                     borderRadius: BorderRadius.circular(10),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                       decoration: BoxDecoration(
                         color: const Color(0x258b5cf6),
                         borderRadius: BorderRadius.circular(8),
@@ -1779,11 +1775,11 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
                       child: const Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.refresh_rounded, size: 11, color: Color(0xffc084fc)),
-                          SizedBox(width: 3),
+                          Icon(Icons.refresh_rounded, size: 12, color: Color(0xffc084fc)),
+                          SizedBox(width: 4),
                           Text(
                             '🎲 Naye Sawaal',
-                            style: TextStyle(color: Color(0xffc084fc), fontSize: 10, fontWeight: FontWeight.bold),
+                            style: TextStyle(color: Color(0xffc084fc), fontSize: 10.5, fontWeight: FontWeight.bold),
                           ),
                         ],
                       ),
@@ -1792,7 +1788,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
                 ],
               ),
 
-              SizedBox(height: isVeryCompact ? 4.0 : 6.0),
+              SizedBox(height: isVeryCompact ? 6.0 : 10.0),
 
               Expanded(
                 child: ListView.builder(
@@ -2058,12 +2054,15 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
           'title': (apiRes['title'] ?? '').toString(),
           'question': questionText,
           'options': opts.isNotEmpty ? opts : ['Yes', 'No'],
-          'option_images': optImgs,
+          'option_images': optImgs.map((u) => u.startsWith('/') ? '${ApiClient.baseUrl}$u' : u).toList(),
           'correct_index': (apiRes['correct_index'] as num?)?.toInt() ?? 0,
           'explanation': exp,
           'stars': (apiRes['reward_stars'] as num?)?.toInt() ?? 3,
           'badge': badge,
-          'image_url': (apiRes['image_url'] ?? '').toString(),
+          'image_url': (() {
+            final u = (apiRes['image_url'] ?? '').toString();
+            return u.startsWith('/') ? '${ApiClient.baseUrl}$u' : u;
+          })(),
         };
         _liveSubtitle = questionText;
         _updateKaraokeWords(questionText);
@@ -2346,9 +2345,9 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
       color: const Color(0xff0e0b20),
       child: Column(
         children: [
-          // Menu Top Tab Switcher
+          // Menu Top Tab Switcher (leaves room on right for Back pill)
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            padding: const EdgeInsets.fromLTRB(10, 8, 62, 8),
             decoration: BoxDecoration(
               color: const Color(0xff15112f),
               border: Border(bottom: BorderSide(color: Colors.white.withOpacity(0.08))),
@@ -3592,9 +3591,19 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
     return ListView(
       physics: const BouncingScrollPhysics(),
       children: [
-        // ── Puruva Adventure World hero card (top of activities) ──────────
-        _buildAdventureWorldActivityCard(),
-        const SizedBox(height: 4),
+        // ── Quick Hub Cards inside Top-Left Menu (Clean Home stays uncluttered!) ──────────
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _buildMenuQuickAction('🌴', 'Adventure 3D', const Color(0xff16a34a), _openAdventureMap),
+            _buildMenuQuickAction('🎁', 'Mystery Box', const Color(0xfff59e0b), _openMysteryBox),
+            _buildMenuQuickAction('👥', 'Friends & Play', const Color(0xff6366f1), _openSocialLobby),
+            _buildMenuQuickAction('⚙️', 'Settings', const Color(0xff3b82f6), () => setState(() => _selectedMenuTab = 1)),
+            _buildMenuQuickAction('🔒', 'Child Profile', const Color(0xff8b5cf6), () => _promptParentMathUnlock(context)),
+          ],
+        ),
+        const SizedBox(height: 12),
         const Text(
           '🎯 Select an activity for Puruva AI:',
           style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold),
@@ -3636,6 +3645,28 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
           );
         }),
       ],
+    );
+  }
+
+  Widget _buildMenuQuickAction(String emoji, String label, Color col, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+        decoration: BoxDecoration(
+          color: col.withOpacity(0.16),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: col.withOpacity(0.5)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(emoji, style: const TextStyle(fontSize: 15)),
+            const SizedBox(width: 6),
+            Text(label, style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700)),
+          ],
+        ),
+      ),
     );
   }
 

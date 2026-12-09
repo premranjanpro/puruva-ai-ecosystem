@@ -3,7 +3,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:video_player/video_player.dart';
+import '../services/api_client.dart';
 import '../services/kids_sheet_coordinator.dart';
+
+String _resolveSheetImgUrl(String raw) {
+  final t = raw.trim();
+  if (t.startsWith('/')) return '${ApiClient.baseUrl}$t';
+  return t;
+}
 
 
 /// Server-driven dynamic multimodal bottom sheet.
@@ -159,21 +166,9 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
         comp == 'jigsaw_puzzle' ||
         comp == 'topic_preference';
 
-    // Inactivity Auto-Close Timer:
-    // Only auto-close if explicit auto_dismiss_seconds > 0.
-    // If auto_dismiss_seconds is 0 or not provided, sheet stays open persistently so the child can interact at their own pace!
-    final autoDismiss = (widget.sheetData['auto_dismiss_seconds'] as int?) ??
-        (widget.sheetData['timeout_seconds'] as int?) ??
-        0;
-    if (autoDismiss > 0) {
-      _inactivityTimer = Timer(Duration(seconds: autoDismiss), () {
-        if (mounted && !_isQuizAnswered && Navigator.canPop(context)) {
-          widget.onOptionSelected?.call('sheet_timeout', '${autoDismiss}s inactivity auto-close');
-          Navigator.pop(context);
-          widget.onDismissed?.call();
-        }
-      });
-    }
+    // Keep interactive bottom sheets persistently open while Puruva speaks & the child learns
+    // (no unexpected timer dismissal while reading/answering!)
+    _inactivityTimer?.cancel();
 
     // Initialize Video Player if component is video_player or media_player
     if (comp == 'video_player' || comp == 'media_player') {
@@ -2227,6 +2222,9 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
     final bool isSlideLeft = motion == 'slide_left';
     final bool isSlideRight = motion == 'slide_right';
 
+    final double frameH = widget.isEmbedded ? 128.0 : 190.0;
+    final resolvedUrl = _resolveSheetImgUrl(imgUrl);
+
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 550),
       transitionBuilder: (child, anim) {
@@ -2242,21 +2240,21 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
         return FadeTransition(opacity: anim, child: child);
       },
       child: SizedBox(
-        key: ValueKey('story_frame_${sceneIdx}_$imgUrl'),
-        height: 190,
+        key: ValueKey('story_frame_${sceneIdx}_$resolvedUrl'),
+        height: frameH,
         width: double.infinity,
         child: TweenAnimationBuilder<double>(
           key: ValueKey('story_tween_${sceneIdx}_$motion'),
           tween: Tween<double>(
-            begin: isZoomOut ? 1.16 : 1.0,
-            end: isZoomIn ? 1.16 : 1.0,
+            begin: isZoomOut ? 1.14 : 1.0,
+            end: isZoomIn ? 1.14 : 1.0,
           ),
           duration: const Duration(milliseconds: 4800),
           curve: Curves.easeInOut,
           builder: (ctx, scale, child) => Transform.scale(scale: scale, child: child),
           child: Image.network(
-            imgUrl,
-            height: 190,
+            resolvedUrl,
+            height: frameH,
             width: double.infinity,
             fit: BoxFit.cover,
             errorBuilder: (ctx, err, stack) => Container(
@@ -2289,11 +2287,11 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
     final isMoralScreen = activeScreen?['is_moral'] == true ||
         (screens.isNotEmpty && _activeStoryScreenIndex == screens.length - 1);
 
-    final imgUrl = activeScreen?['image_url']?.toString() ??
+    final imgUrl = _resolveSheetImgUrl(activeScreen?['image_url']?.toString() ??
         media?['image_url']?.toString() ??
         storyScene?['image_url']?.toString() ??
         story?['image_url']?.toString() ??
-        '';
+        '');
     final caption = media?['caption']?.toString() ?? '';
     final moral = story?['moral']?.toString() ??
         (caption.startsWith('Seekh:') ? caption.replaceFirst('Seekh:', '').trim() : caption);
@@ -6246,9 +6244,9 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
   // 🔍 Visual Image & Bilingual Vocabulary Quiz
   // ===========================================================================
   Widget _buildVisualImageQuizView() {
-    final imgUrl = widget.sheetData['image_url']?.toString() ?? '';
+    final imgUrl = _resolveSheetImgUrl(widget.sheetData['image_url']?.toString() ?? '');
     final options = (widget.sheetData['options'] as List?)?.map((e) => e.toString()).toList() ?? [];
-    final optionImages = (widget.sheetData['option_images'] as List?)?.map((e) => e.toString()).toList() ?? [];
+    final optionImages = (widget.sheetData['option_images'] as List?)?.map((e) => _resolveSheetImgUrl(e.toString())).toList() ?? [];
     final hasOptionImages = optionImages.any((u) => u.trim().isNotEmpty);
     final correctAns = widget.sheetData['correct_answer']?.toString() ?? '';
 
@@ -6341,17 +6339,8 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
                             widget.onDismissed?.call();
                           });
                         } else {
-                          _isQuizAnswered = false; // Allow child to try another option!
+                          _isQuizAnswered = false; // Allow child to try another option cleanly without timeout
                           _inactivityTimer?.cancel();
-                          _inactivityTimer = Timer(const Duration(seconds: 10), () {
-                            if (mounted && !_isQuizAnswered) {
-                              widget.onOptionSelected?.call('sheet_timeout', '10s inactivity timeout');
-                              if (!widget.isEmbedded && Navigator.canPop(context)) {
-                                Navigator.pop(context);
-                              }
-                              widget.onDismissed?.call();
-                            }
-                          });
                         }
                       });
 

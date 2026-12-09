@@ -171,18 +171,25 @@ def build_dynamic_kids_greeting(
         time_greeting = "Hello"
         time_phrase = "aaj"
 
-    # 1. First-time ever caller: Deliver full canonical persona greeting
-    if total_prev_calls == 0 and not has_history:
-        greeting = PersonaCompiler.get_character_greeting(
-            character_id=char_id,
-            language=language,
-            child_name=child_name,
-        )
-        return greeting, f"kids_first_welcome_{char_id}"
-
-    # 2. Repeat caller: Short, natural, varied greetings using the child's actual name (no repetitive "superstar")
-    has_real_name = bool(child_name and child_name.strip() and child_name.strip().lower() not in {"superstar", "champ", "guest", "user", "kid"})
+    # 1. Name resolution (never force repetitive "superstar" or "champ")
+    has_real_name = bool(child_name and child_name.strip() and child_name.strip().lower() not in {"superstar", "champ", "guest", "user", "kid", "child"})
     name_call = child_name.strip() if has_real_name else ""
+
+    if total_prev_calls == 0 and not has_history:
+        first_opts = (
+            [
+                f"Hello {name_call}! Main Puruva hoon! Bolo aaj kya karein?",
+                f"Hi {name_call}! Main aapki dost Puruva! Kahani sunein ya quiz khelein?",
+                f"{time_greeting} {name_call}! Ready ho kuch naya seekhne ke liye?",
+            ]
+            if name_call
+            else [
+                "Hello! Main Puruva hoon! Bolo aaj kya karein?",
+                "Hi! Main aapki dost Puruva! Kahani sunein ya khel khelein?",
+                f"{time_greeting}! Ready ho masti aur learning ke liye?",
+            ]
+        )
+        return random.choice(first_opts), f"kids_first_welcome_{char_id}"
 
     if name_call:
         options = [
@@ -1022,8 +1029,77 @@ async def entrypoint(ctx: JobContext):
             puruva_ctx = None
     # ─────────────────────────────────────────────────────────────────────────
 
-    # Build VoicePipelineAgent
+    # Build VoicePipelineAgent with native Pause/Resume + "Hey Puruva" wake guard + fast-path dedup
     llm_instance = orchestrator.get_livekit_llm(temperature=persona.temperature)
+
+    def _broadcast_pause_state(paused: bool):
+        if ctx.room and ctx.room.local_participant:
+            try:
+                pkt = json.dumps({"type": "ai_pause_state", "paused": paused}).encode("utf-8")
+                asyncio.create_task(ctx.room.local_participant.publish_data(pkt, reliable=True))
+            except Exception:
+                pass
+
+    def _before_llm_cb(agent_ref, chat_ctx_copy):
+        import re as _re
+        import time as _time
+        if not tools_ctx:
+            return llm_instance.chat(chat_ctx=chat_ctx_copy, fnc_ctx=getattr(agent_ref, "fnc_ctx", None))
+
+        # Check last user message
+        last_user_text = ""
+        for _m in reversed(getattr(chat_ctx_copy, "messages", [])):
+            if getattr(_m, "role", "") == "user":
+                c = getattr(_m, "content", "")
+                last_user_text = (c if isinstance(c, str) else str(c or "")).strip()
+                break
+        low = _re.sub(r"[^\w\s]", " ", last_user_text.lower()).strip()
+        low = _re.sub(r"\s+", " ", low)
+
+        # 1. Voice Pause / Stop / Mute commands
+        pause_re = _re.compile(r"\b(pause|ruk\s*jao|ruko|mute|stop|stopp|chup|shant\s*ho\s*jao)\b")
+        wake_re = _re.compile(r"\b(hey\s*puruva|hey\s*purva|hi\s*puruva|hi\s*purva|hello\s*puruva|puruva|purva)\b")
+        resume_re = _re.compile(r"\b(continue|proceed|ok|okay|start|lets\s*go|let\s*s\s*go|chalo|shuru\s*karo|aage\s*badho|resume)\b")
+
+        if is_kids and pause_re.search(low) and len(low.split()) <= 5:
+            was_paused = getattr(tools_ctx, "is_paused", False)
+            setattr(tools_ctx, "is_paused", True)
+            if hasattr(tools_ctx, "cancel_quiz_timer"):
+                tools_ctx.cancel_quiz_timer()
+            _broadcast_pause_state(True)
+            logger.info(f"⏸️ [VoiceControl] Paused by voice: '{last_user_text}'")
+            if not was_paused:
+                asyncio.create_task(agent_ref.say("Theek hai, main ruk gayi! Jab bolna ho, Hey Puruva ya Continue kehna.", allow_interruptions=True))
+            return False
+
+        # 2. If currently paused -> only wake on Resume or Hey Puruva
+        if is_kids and getattr(tools_ctx, "is_paused", False):
+            has_wake = bool(wake_re.search(low) or resume_re.search(low))
+            if not has_wake:
+                logger.debug(f"⏸️ [VoiceControl] Ignored while paused: '{last_user_text}'")
+                return False
+            setattr(tools_ctx, "is_paused", False)
+            _broadcast_pause_state(False)
+            logger.info(f"▶️ [VoiceControl] Resumed by voice: '{last_user_text}'")
+            # Strip wake words to see if child also gave a command in the same breath
+            rem = wake_re.sub("", low)
+            rem = resume_re.sub("", rem).strip()
+            if len(rem) < 3:
+                asyncio.create_task(agent_ref.say("Haan, main sun rahi hoon! Bolo kya karein?", allow_interruptions=True))
+                return False
+
+        # 3. Standalone "Hey Puruva" wake word when active
+        if is_kids and wake_re.fullmatch(low):
+            asyncio.create_task(agent_ref.say("Haan, bolo! Main sun rahi hoon.", allow_interruptions=True))
+            return False
+
+        # 4. Suppress duplicate LLM turn if fast-path SpeechEventHandler just handled this utterance
+        if _time.time() < getattr(tools_ctx, "_suppress_llm_until", 0.0):
+            logger.debug(f"⚡ [FastPath] Skipped duplicate LLM call for fast-path turn: '{last_user_text}'")
+            return False
+
+        return llm_instance.chat(chat_ctx=chat_ctx_copy, fnc_ctx=getattr(agent_ref, "fnc_ctx", None))
+
     agent = VoicePipelineBuilder.build(
         llm_instance=llm_instance,
         chat_ctx=initial_chat_ctx,
@@ -1034,6 +1110,7 @@ async def entrypoint(ctx: JobContext):
         rate=active_rate,
         language=language,
         gender=gender,
+        before_llm_cb=_before_llm_cb,
     )
 
     # Log exact LLM / TTS / STT model attribution for this session in Admin
@@ -1149,16 +1226,6 @@ async def entrypoint(ctx: JobContext):
             child_name=known_name,
             memory_data=memory_data,
         )
-
-        # Proactively open initial visual Activity Choice sheet with randomized topic so the screen is NEVER empty or repeated!
-        try:
-            if tools_ctx and hasattr(tools_ctx, "ask_topic_preference"):
-                init_topics = ["quiz", "puzzle", "alphabet", "story", "drawing"]
-                selected_init = random.choice(init_topics)
-                logger.info(f"🎨 [Agent] Proactively opening initial activity sheet with topic '{selected_init}'...")
-                asyncio.create_task(tools_ctx.ask_topic_preference(current_topic=selected_init))
-        except Exception as e:
-            logger.warning(f"Failed to open initial activity sheet: {e}")
     elif known_name:
         greeting_text = f"Namaste {known_name} ji! {greeting_text}"
         used_opening_style = "named_welcome"

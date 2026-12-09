@@ -29,7 +29,9 @@ class InteractiveUiEmitterMixin:
         payload["title"] = sheet_payload.get("title", "")
         payload["subtitle"] = sheet_payload.get("subtitle", "")
         payload["badge"] = sheet_payload.get("badge", "")
-        payload["auto_dismiss_seconds"] = sheet_payload.get("auto_dismiss_seconds", 0)
+        # Persistent interactive learning sheets should stay open until user answers or closes manually
+        # (never vanish abruptly while Puruva is still talking!)
+        payload["auto_dismiss_seconds"] = 0
         payload["speech_hint"] = sheet_payload.get("speech_hint", "")
 
         # Store in session memory for context tracking

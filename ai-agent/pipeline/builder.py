@@ -32,6 +32,7 @@ class VoicePipelineBuilder:
         language: str = "hinglish",
         gender: str = "female",
         config: Optional[CallingPipelineConfig] = None,
+        before_llm_cb: Optional[Any] = None,
     ) -> VoicePipelineAgent:
         cfg = config or CallingPipelineConfig()
 
@@ -53,7 +54,7 @@ class VoicePipelineBuilder:
             f"TTS(voice={voice or 'default'})"
         )
 
-        agent = VoicePipelineAgent(
+        kwargs: dict = dict(
             vad=vad,
             stt=stt,
             llm=llm_instance,
@@ -68,5 +69,9 @@ class VoicePipelineBuilder:
             preemptive_synthesis=cfg.preemptive_synthesis,
             max_nested_fnc_calls=cfg.max_nested_fnc_calls,
         )
+        if before_llm_cb is not None:
+            kwargs["before_llm_cb"] = before_llm_cb
+
+        agent = VoicePipelineAgent(**kwargs)
 
         return agent

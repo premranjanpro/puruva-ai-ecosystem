@@ -424,7 +424,7 @@ class KidsGamesToolsMixin:
             "title": f"Curriculum: {t.capitalize()} Explorer 🚀",
             "subtitle": f"Level: {gam_meta['level_title']} • {gam_meta['stars']} Stars",
             "badge": "CURRICULUM ACTIVE",
-            "auto_dismiss_seconds": 15,
+            "auto_dismiss_seconds": 0,
             "gamification": {
                 "stars": gam_meta["stars"],
                 "level": gam_meta["level"],
@@ -2438,7 +2438,7 @@ class KidsGamesToolsMixin:
             "option_images": option_images,
             "correct_answer": final_correct,
             "topic": clean_topic,
-            "auto_dismiss_seconds": 15,
+            "auto_dismiss_seconds": 0,
         }
 
         if hasattr(self, "emit_interactive_sheet"):
@@ -2447,16 +2447,13 @@ class KidsGamesToolsMixin:
         # Cancel any previous watchdog and launch a new child-inactivity watchdog
         self._start_quiz_inactivity_watchdog(final_options, final_correct, clue)
 
-        return (
-            random.choice([
-                f"Dekho screen par! {final_question} ",
-                f"Ye dekho! {final_question} ",
-                f"Naya sawaal! {final_question} ",
-                f"Batao toh — {final_question} ",
-                f"Chalo dekhein! {final_question} ",
-            ])
-            + "Bolke batao ya screen par touch karo!"
-        )
+        return random.choice([
+            f"Dekho screen par! {final_question}",
+            f"Ye dekho! {final_question}",
+            f"Naya sawaal! {final_question}",
+            f"Batao toh — {final_question}",
+            f"Chalo dekhein! {final_question}",
+        ])
 
     def cancel_quiz_timer(self):
         """Cancels the inactivity hint timer when the child speaks or clicks."""
@@ -2477,47 +2474,27 @@ class KidsGamesToolsMixin:
                 if not quiz or quiz.get("answered"):
                     return
 
-                # Child took time: Read options aloud like a loving teacher
-                logger.info("⏳ [VisualQuiz] Child is thinking/quiet for 6s. Reading options aloud...")
-                opt_str = f"Pehla hai {options[0]}, doosra hai {options[1]}, aur teesra hai {options[2]}"
+                # Gently pause instead of auto-closing the screen while child is thinking or AI is talking
                 prompt_speech = random.choice([
-                    f"Soch rahe ho? Options hain: {opt_str}. Kaun sa sahi lagta hai?",
-                    f"Ek chhota hint — screen par {opt_str} hain! Touch karo ya bolke batao.",
-                    f"Koi jaldi nahi! {opt_str} me se sahi wala chuno!",
+                    f"Soch rahe ho? Options hain: {opt_str}.",
+                    f"Ek chhota hint — screen par {opt_str} hain.",
+                    f"Aaram se dekho, {opt_str} me se sahi wala chuno!",
                 ])
 
                 agent = getattr(self, "agent", None)
                 if agent and hasattr(agent, "say"):
                     await agent.say(prompt_speech, allow_interruptions=True)
 
-                # Second wait: Another 7.5 seconds for clue
-                await asyncio.sleep(7.5)
+                # Optional second gentle clue after 10s — keep sheet open persistently!
+                await asyncio.sleep(10.0)
                 quiz = self.session_data.get("active_visual_quiz")
                 if not quiz or quiz.get("answered"):
                     return
 
-                logger.info("⏳ [VisualQuiz] Still thinking. Providing gentle clue...")
-                clue_speech = f"Ek pyara sa clue doon champ? {clue} Jaldi se jo sahi hai us par ungli se tap kardo!"
+                logger.info("⏳ [VisualQuiz] Still thinking. Providing gentle clue (keeping sheet open)...")
+                clue_speech = f"Ek hint: {clue}"
                 if agent and hasattr(agent, "say"):
                     await agent.say(clue_speech, allow_interruptions=True)
-
-                # Third wait: 6.5 more seconds — then auto-advance to next animal (GAP 3 fix)
-                await asyncio.sleep(6.5)
-                quiz = self.session_data.get("active_visual_quiz")
-                if not quiz or quiz.get("answered"):
-                    return
-
-                logger.info("⏳ [VisualQuiz] No response after 20s total. Auto-advancing to next animal.")
-                # Dismiss current sheet
-                if hasattr(self, "dismiss_interactive_sheet"):
-                    await self.dismiss_interactive_sheet(f"visual_quiz_{quiz.get('topic', 'animal')}")
-                # Auto-advance topic
-                advance_reply = await self.handle_bottom_sheet_closure(
-                    component="visual_image_quiz",
-                    is_timeout=True
-                )
-                if agent and hasattr(agent, "say"):
-                    await agent.say(advance_reply, allow_interruptions=True)
 
             except asyncio.CancelledError:
                 pass

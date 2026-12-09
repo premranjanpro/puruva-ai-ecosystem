@@ -88,11 +88,10 @@ class PersonaCompiler:
         greeting = greetings.get(language.lower(), greetings.get("hinglish", ""))
 
         if child_name and greeting:
-            # Inject name naturally at start: "Hello {name} superstar!"
-            greeting = greeting.replace("Hello superstar!", f"Hello {child_name} superstar!", 1)
-            greeting = greeting.replace("Yaaaay! Hello superstar!", f"Yaaaay! Hello {child_name} superstar!", 1)
-            greeting = greeting.replace("Yeepee! Hi champ!", f"Yeepee! Hi {child_name}!", 1)
-            greeting = greeting.replace("Hello buddy!", f"Hello {child_name} buddy!", 1)
+            greeting = greeting.replace("Hello superstar!", f"Hello {child_name}!", 1)
+            greeting = greeting.replace("Hello!", f"Hello {child_name}!", 1)
+            greeting = greeting.replace("Namaste!", f"Namaste {child_name}!", 1)
+            greeting = greeting.replace("Hi there!", f"Hi {child_name}!", 1)
 
         return greeting
 

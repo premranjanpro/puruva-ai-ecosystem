@@ -127,16 +127,25 @@ class KidsContentClient:
             if diff_matched:
                 pool = diff_matched
         if topic and topic.lower().strip() not in ("", "random", "any", "quiz", "puzzle", "story", "animal", "janwar"):
-            t_low = topic.lower().strip()
-            topic_matched = [
-                it for it in pool
-                if t_low in str(it.get("title", "")).lower()
-                or t_low in str(it.get("prompt_text", "")).lower()
-                or t_low in str(it.get("category", "")).lower()
-                or t_low in str(it.get("tags", "")).lower()
+            raw_tokens = [
+                tok.strip(".,!? ")
+                for tok in topic.lower().replace(",", " ").split()
+                if len(tok.strip(".,!? ")) >= 3
+                and tok.strip(".,!? ") not in {"ka", "ki", "ke", "ko", "mein", "hai", "aur", "show", "dikhao", "image", "photo", "picture", "quiz", "batao", "mujhe", "ek"}
             ]
-            if topic_matched:
-                pool = topic_matched
+            if raw_tokens:
+                topic_matched = []
+                for it in pool:
+                    hay = " ".join([
+                        str(it.get("title", "")),
+                        str(it.get("prompt_text", "")),
+                        str(it.get("category", "")),
+                        str(it.get("tags", "")),
+                    ]).lower()
+                    if any(tok in hay for tok in raw_tokens):
+                        topic_matched.append(it)
+                if topic_matched:
+                    pool = topic_matched
         return pool
 
     async def pick_quiz(

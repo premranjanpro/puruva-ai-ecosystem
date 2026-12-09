@@ -6,7 +6,8 @@ import 'kids_buddy_call_screen.dart';
 /// Tab 1: Random Safe Match (Age-Band Filtered Audio/Video + Online Game)
 /// Tab 2: Approved Friends (Add Friend & 1-Tap Audio/Video Call)
 class KidsSocialLobbyScreen extends StatefulWidget {
-  const KidsSocialLobbyScreen({super.key});
+  final int initialTab;
+  const KidsSocialLobbyScreen({super.key, this.initialTab = 0});
 
   @override
   State<KidsSocialLobbyScreen> createState() => _KidsSocialLobbyScreenState();
@@ -29,7 +30,7 @@ class _KidsSocialLobbyScreenState extends State<KidsSocialLobbyScreen>
   @override
   void initState() {
     super.initState();
-    _tabCtrl = TabController(length: 2, vsync: this);
+    _tabCtrl = TabController(length: 2, vsync: this, initialIndex: widget.initialTab.clamp(0, 1));
     _loadFriends();
   }
 

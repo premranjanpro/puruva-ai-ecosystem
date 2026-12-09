@@ -1,6 +1,13 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../services/api_client.dart';
 import '../services/kids_sheet_coordinator.dart';
+
+String _resolveQuizImgUrl(String raw) {
+  final t = raw.trim();
+  if (t.startsWith('/')) return '${ApiClient.baseUrl}$t';
+  return t;
+}
 
 class KidsQuizBottomSheet extends StatefulWidget {
   final Map<String, dynamic> questionData;
@@ -84,13 +91,15 @@ class _KidsQuizBottomSheetState extends State<KidsQuizBottomSheet> with SingleTi
           _hasAnswered = true;
         });
 
-        // Auto close after 3 seconds of showing results
-        Future.delayed(const Duration(milliseconds: 3200), () {
-          if (!widget.isEmbedded && mounted && Navigator.canPop(context)) {
-            Navigator.pop(context);
-          }
-          widget.onDismissed?.call();
-        });
+        // Only close modal bottom sheet automatically (keep embedded 55% panel open until next activity)
+        if (!widget.isEmbedded) {
+          Future.delayed(const Duration(milliseconds: 3200), () {
+            if (mounted && Navigator.canPop(context)) {
+              Navigator.pop(context);
+            }
+            widget.onDismissed?.call();
+          });
+        }
       });
     }
   }
@@ -222,7 +231,7 @@ class _KidsQuizBottomSheetState extends State<KidsQuizBottomSheet> with SingleTi
             ],
           ),
 
-          const SizedBox(height: 12),
+          SizedBox(height: widget.isEmbedded ? 6 : 12),
 
           // Animated 10s Countdown Progress Bar
           AnimatedBuilder(
@@ -239,7 +248,7 @@ class _KidsQuizBottomSheetState extends State<KidsQuizBottomSheet> with SingleTi
                 borderRadius: BorderRadius.circular(6),
                 child: LinearProgressIndicator(
                   value: progress,
-                  minHeight: 6,
+                  minHeight: 5,
                   backgroundColor: Colors.white12,
                   valueColor: AlwaysStoppedAnimation<Color>(barColor),
                 ),
@@ -247,50 +256,50 @@ class _KidsQuizBottomSheetState extends State<KidsQuizBottomSheet> with SingleTi
             },
           ),
 
-          const SizedBox(height: 18),
+          SizedBox(height: widget.isEmbedded ? 8 : 18),
 
           // Question Card
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.all(widget.isEmbedded ? 10 : 16),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
                 colors: [Color(0xff26214d), Color(0xff1e1a3d)],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(14),
               border: Border.all(color: const Color(0xfff97316).withOpacity(0.3), width: 1.2),
             ),
             child: Text(
               question,
-              style: const TextStyle(
+              style: TextStyle(
                 color: Colors.white,
-                fontSize: 16,
+                fontSize: widget.isEmbedded ? 14 : 16,
                 fontWeight: FontWeight.w700,
-                height: 1.35,
+                height: 1.3,
               ),
               textAlign: TextAlign.center,
             ),
           ),
 
-          const SizedBox(height: 16),
+          SizedBox(height: widget.isEmbedded ? 8 : 16),
 
           // 4 Option Cards (2x2 Distinct Image Grid when option_images provided, else clean text list)
           if (hasOptionImages)
             GridView.builder(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 2,
-                mainAxisSpacing: 10,
-                crossAxisSpacing: 10,
-                childAspectRatio: 1.05,
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                childAspectRatio: widget.isEmbedded ? 1.42 : 1.05,
               ),
               itemCount: options.length,
               itemBuilder: (ctx, idx) {
                 final opt = options[idx];
-                final imgUrl = idx < optionImages.length ? optionImages[idx].trim() : '';
+                final imgUrl = idx < optionImages.length ? _resolveQuizImgUrl(optionImages[idx]) : '';
                 final optLabel = String.fromCharCode(65 + idx);
                 Color borderCol = Colors.white24;
                 Color bgCol = const Color(0xff221d42);

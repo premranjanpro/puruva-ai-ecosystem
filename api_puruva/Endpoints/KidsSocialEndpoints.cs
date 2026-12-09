@@ -29,6 +29,19 @@ public static class KidsSocialEndpoints
             return appType is "puruva_kids" or "kids" or "";
         }
 
+        // Serve uniform Kids-Painting PNG illustrations cleanly through /api proxy & LAN IP
+        app.MapGet("/api/kids/art/{fileName}", (string fileName, IWebHostEnvironment env) =>
+        {
+            var safe = Path.GetFileName(fileName ?? "");
+            if (string.IsNullOrWhiteSpace(safe) || !safe.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+                return Results.NotFound();
+            var root = env.WebRootPath ?? Path.Combine(AppContext.BaseDirectory, "wwwroot");
+            var path = Path.Combine(root, "kids-art", safe);
+            if (!File.Exists(path))
+                return Results.NotFound();
+            return Results.File(path, "image/png");
+        });
+
         static async Task EnsureSocialTablesAsync(IDbConnection db)
         {
             await db.ExecuteAsync(@"
@@ -1065,6 +1078,22 @@ public static class KidsSocialEndpoints
             return Results.Ok(new { success = true, config = cfg });
         });
 
+        // 22b. Kids Presence Heartbeat (marks child online even before/during SignalR reconnect)
+        app.MapPost("/api/kids/presence/heartbeat", async (KidsPresenceHeartbeatDto dto, IDbConnection db, IHubContext<CallHub> hubContext) =>
+        {
+            if (string.IsNullOrWhiteSpace(dto.UserId) || !Guid.TryParse(dto.UserId, out var uid))
+                return Results.BadRequest(new { error = "Invalid userId" });
+            var st = string.IsNullOrWhiteSpace(dto.Status) ? "online" : dto.Status.Trim().ToLowerInvariant();
+            await db.ExecuteAsync(@"
+                INSERT INTO user_presence (user_id, status, last_seen_at, updated_at)
+                VALUES (@Uid, @St, now(), now())
+                ON CONFLICT (user_id) DO UPDATE
+                    SET status = @St, last_seen_at = now(), updated_at = now()",
+                new { Uid = uid, St = st });
+            await hubContext.Clients.All.SendAsync("presenceChanged", new { userId = uid.ToString(), status = st });
+            return Results.Ok(new { success = true, status = st });
+        });
+
         // 23. Admin: List Kids Users with Live Presence (Online / Offline) & Age Group
         app.MapGet("/api/admin/kids/users", async (string? age_group, string? status, IDbConnection db) =>
         {
@@ -1077,15 +1106,21 @@ public static class KidsSocialEndpoints
                     COALESCE(p.age_group, '5-8') AS age_group,
                     COALESCE(p.preferred_language, 'hinglish') AS language,
                     COALESCE(p.total_stars, 0) AS total_stars,
-                    COALESCE(up.status, 'offline') AS presence_status,
+                    CASE
+                        WHEN COALESCE(up.status, 'offline') = 'online'
+                          OR (up.updated_at IS NOT NULL AND up.updated_at >= now() - interval '2 minutes')
+                        THEN 'online'
+                        ELSE 'offline'
+                    END AS presence_status,
                     up.updated_at AS last_seen_at,
                     EXISTS (SELECT 1 FROM user_device ud WHERE ud.user_id = u.id AND ud.fcm_token IS NOT NULL AND ud.fcm_token <> '') AS has_fcm
                 FROM app_user u
                 LEFT JOIN user_presence up ON up.user_id = u.id
                 LEFT JOIN kids_learning_progress p ON p.user_id = u.id
                 WHERE (@AgeGroup IS NULL OR @AgeGroup = '' OR COALESCE(p.age_group, '5-8') = @AgeGroup)
-                  AND (@Status IS NULL OR @Status = '' OR COALESCE(up.status, 'offline') = @Status)
-                ORDER BY (CASE WHEN COALESCE(up.status, 'offline') = 'online' THEN 0 ELSE 1 END),
+                  AND (@Status IS NULL OR @Status = '' OR
+                       (CASE WHEN COALESCE(up.status, 'offline') = 'online' OR (up.updated_at IS NOT NULL AND up.updated_at >= now() - interval '2 minutes') THEN 'online' ELSE 'offline' END) = @Status)
+                ORDER BY (CASE WHEN COALESCE(up.status, 'offline') = 'online' OR (up.updated_at IS NOT NULL AND up.updated_at >= now() - interval '2 minutes') THEN 0 ELSE 1 END),
                          up.updated_at DESC NULLS LAST,
                          u.created_at DESC
                 LIMIT 100",
@@ -1136,7 +1171,7 @@ public static class KidsSocialEndpoints
                 targets = (await db.QueryAsync<dynamic>(@"
                     SELECT u.id AS user_id,
                            COALESCE((SELECT ud.fcm_token FROM user_device ud WHERE ud.user_id = u.id AND ud.fcm_token IS NOT NULL AND ud.fcm_token <> '' ORDER BY ud.last_seen_at DESC LIMIT 1), '') AS fcm_token,
-                           COALESCE(up.status, 'offline') AS status
+                           CASE WHEN COALESCE(up.status, 'offline') = 'online' OR (up.updated_at IS NOT NULL AND up.updated_at >= now() - interval '3 minutes') THEN 'online' ELSE 'offline' END AS status
                     FROM app_user u
                     LEFT JOIN user_presence up ON up.user_id = u.id
                     WHERE u.id = @Uid", new { Uid = dto.TargetUserId.Value })).ToList();
@@ -1146,7 +1181,7 @@ public static class KidsSocialEndpoints
                 targets = (await db.QueryAsync<dynamic>(@"
                     SELECT u.id AS user_id,
                            COALESCE((SELECT ud.fcm_token FROM user_device ud WHERE ud.user_id = u.id AND ud.fcm_token IS NOT NULL AND ud.fcm_token <> '' ORDER BY ud.last_seen_at DESC LIMIT 1), '') AS fcm_token,
-                           COALESCE(up.status, 'offline') AS status
+                           CASE WHEN COALESCE(up.status, 'offline') = 'online' OR (up.updated_at IS NOT NULL AND up.updated_at >= now() - interval '3 minutes') THEN 'online' ELSE 'offline' END AS status
                     FROM app_user u
                     LEFT JOIN user_presence up ON up.user_id = u.id
                     LEFT JOIN kids_learning_progress p ON p.user_id = u.id
@@ -1157,7 +1192,7 @@ public static class KidsSocialEndpoints
                 targets = (await db.QueryAsync<dynamic>(@"
                     SELECT u.id AS user_id,
                            COALESCE((SELECT ud.fcm_token FROM user_device ud WHERE ud.user_id = u.id AND ud.fcm_token IS NOT NULL AND ud.fcm_token <> '' ORDER BY ud.last_seen_at DESC LIMIT 1), '') AS fcm_token,
-                           COALESCE(up.status, 'offline') AS status
+                           CASE WHEN COALESCE(up.status, 'offline') = 'online' OR (up.updated_at IS NOT NULL AND up.updated_at >= now() - interval '3 minutes') THEN 'online' ELSE 'offline' END AS status
                     FROM app_user u
                     LEFT JOIN user_presence up ON up.user_id = u.id
                     ORDER BY up.updated_at DESC NULLS LAST
@@ -1649,3 +1684,4 @@ public record SessionModelLogDto(
     string? TtsProvider = "",
     string? SttProvider = ""
 );
+public record KidsPresenceHeartbeatDto(string? UserId = "", string? Status = "online");
