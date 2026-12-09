@@ -269,8 +269,14 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
 
       try {
         final hostIp = Uri.parse(ApiClient.baseUrl).host;
-        if (hostIp.isNotEmpty && (liveKitUrl.contains('localhost') || liveKitUrl.contains('127.0.0.1'))) {
-          liveKitUrl = liveKitUrl.replaceAll('localhost', hostIp).replaceAll('127.0.0.1', hostIp);
+        if (hostIp.isNotEmpty &&
+            (liveKitUrl.contains('localhost') ||
+                liveKitUrl.contains('127.0.0.1') ||
+                liveKitUrl.contains('livekit'))) {
+          liveKitUrl = liveKitUrl
+              .replaceAll('localhost', hostIp)
+              .replaceAll('127.0.0.1', hostIp)
+              .replaceAll('livekit', hostIp);
         }
       } catch (_) {}
 
@@ -1207,6 +1213,9 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
                         ),
                       ],
                     ),
+
+                    // Relative compact listening mic + live transcript directly below character
+                    _buildCompactRelativeTranscript(themeColor),
                   ],
                 ),
               ),
@@ -1221,6 +1230,70 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
           ),
         );
       },
+    );
+  }
+
+  Widget _buildCompactRelativeTranscript(Color themeColor) {
+    final bool isUserSpeaking = !_isAiSpeaking &&
+        (_isUserSpeaking || _activeSpeakerRole == 'user');
+    final String displayText;
+    if (_isAiSpeaking) {
+      displayText = _liveSubtitle.isNotEmpty
+          ? _formatSingleLineText(_liveSubtitle)
+          : (_karaokeWords.isNotEmpty ? _karaokeWords.join(' ') : 'Puruva AI bol rahi hai...');
+    } else if (_lastKidTranscription.isNotEmpty) {
+      displayText = '“${_formatSingleLineText(_lastKidTranscription)}”';
+    } else if (_liveSubtitle.isNotEmpty) {
+      displayText = _formatSingleLineText(_liveSubtitle);
+    } else if (_isConnecting) {
+      displayText = 'Connecting...';
+    } else if (isUserSpeaking) {
+      displayText = 'Sun rahi hoon...';
+    } else {
+      displayText = 'Tap or speak...';
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, left: 6, right: 48, bottom: 2),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (_isAiSpeaking)
+            Icon(Icons.graphic_eq_rounded, size: 15, color: themeColor)
+          else
+            AnimatedBuilder(
+              animation: _listeningRippleController,
+              builder: (context, _) {
+                final scale = 0.92 + (_listeningRippleController.value * 0.18);
+                return Transform.scale(
+                  scale: scale,
+                  child: Icon(
+                    isUserSpeaking ? Icons.record_voice_over_rounded : Icons.mic_rounded,
+                    size: 15,
+                    color: isUserSpeaking ? const Color(0xff10b981) : const Color(0xff06b6d4),
+                  ),
+                );
+              },
+            ),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              displayText,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: _isAiSpeaking
+                    ? Colors.white
+                    : (isUserSpeaking ? const Color(0xff6ee7b7) : Colors.white70),
+                fontSize: 11.5,
+                fontWeight: (_isAiSpeaking || isUserSpeaking) ? FontWeight.w600 : FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1519,13 +1592,9 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
   // STATE 1 & 2: User Listening & Inline Karaoke View
   // ==========================================
   Widget _buildUserListeningView() {
-    final bool isUserSpeaking = !_isAiSpeaking &&
-        (_isUserSpeaking || _activeSpeakerRole == 'user');
-
     return LayoutBuilder(
       builder: (context, constraints) {
         final isVeryCompact = constraints.maxHeight < 310;
-        final speechCardHeight = isVeryCompact ? 68.0 : 74.0;
         final vSpacing = isVeryCompact ? 6.0 : 8.0;
 
         return Container(
@@ -1538,196 +1607,6 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // 1. Dynamic Real-Time Speech Card (Switches between AI speech & User speech)
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 250),
-                height: speechCardHeight,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: _isAiSpeaking
-                        ? [const Color(0xff3b0764), const Color(0xff1e1b4b)]
-                        : (isUserSpeaking
-                            ? [const Color(0xff064e3b), const Color(0xff0f172a)]
-                            : [const Color(0xff122822), const Color(0xff101c2d)]),
-                  ),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: _isAiSpeaking
-                        ? const Color(0xffec4899)
-                        : (isUserSpeaking ? const Color(0xff10b981) : const Color(0x3310b981)),
-                    width: 1.2,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: (_isAiSpeaking
-                              ? const Color(0xffec4899)
-                              : (isUserSpeaking ? const Color(0xff10b981) : const Color(0xff10b981)))
-                          .withOpacity(0.18),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  children: [
-                    // Icon (Equalizer for AI, Green pulsing mic for User)
-                    if (_isAiSpeaking)
-                      Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: const LinearGradient(colors: [Color(0xffec4899), Color(0xff8b5cf6)]),
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xffec4899).withOpacity(0.4),
-                              blurRadius: 6,
-                            ),
-                          ],
-                        ),
-                        child: const Icon(Icons.graphic_eq_rounded, color: Colors.white, size: 18),
-                      )
-                    else
-                      AnimatedBuilder(
-                        animation: _listeningRippleController,
-                        builder: (context, _) {
-                          return Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              Container(
-                                width: 30 + (_listeningRippleController.value * 8),
-                                height: 30 + (_listeningRippleController.value * 8),
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: (isUserSpeaking ? const Color(0xff10b981) : const Color(0xff06b6d4))
-                                      .withOpacity(0.25 * (1 - _listeningRippleController.value)),
-                                ),
-                              ),
-                              Container(
-                                width: 28,
-                                height: 28,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: isUserSpeaking ? const Color(0xff10b981) : const Color(0xff06b6d4),
-                                ),
-                                child: Icon(
-                                  isUserSpeaking ? Icons.record_voice_over_rounded : Icons.mic_rounded,
-                                  color: Colors.white,
-                                  size: 16,
-                                ),
-                              ),
-                            ],
-                          );
-                        },
-                      ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          // Header Label: AI Speaking vs User Speaking vs Idle
-                          Text(
-                            _isAiSpeaking
-                                ? '🎶 Puruva AI bol rahi hai:'
-                                : (isUserSpeaking
-                                    ? '🗣️ Aap bol rahe ho:'
-                                    : '👂 Main sun rahi hoon...'),
-                            style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 2),
-
-                          // Real-time Text Output: AI words or User words (strictly 1 line, never 2 lines)
-                          if (_isAiSpeaking)
-                            if (_karaokeWords.isNotEmpty)
-                              SingleChildScrollView(
-                                scrollDirection: Axis.horizontal,
-                                physics: const BouncingScrollPhysics(),
-                                child: Row(
-                                  children: List.generate(_karaokeWords.length, (idx) {
-                                    final word = _karaokeWords[idx];
-                                    final isCurrent = idx == _highlightedWordIndex;
-                                    final isHighlighted = idx <= _highlightedWordIndex;
-                                    return Container(
-                                      margin: const EdgeInsets.symmetric(horizontal: 2),
-                                      padding: EdgeInsets.symmetric(
-                                        horizontal: isCurrent ? 5 : 3,
-                                        vertical: 1,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: isCurrent ? const Color(0x44fde047) : Colors.transparent,
-                                        borderRadius: BorderRadius.circular(4),
-                                      ),
-                                      child: Text(
-                                        word,
-                                        style: TextStyle(
-                                          color: isCurrent
-                                              ? const Color(0xfffde047)
-                                              : (isHighlighted ? Colors.white : Colors.white60),
-                                          fontSize: isCurrent ? 12 : 11,
-                                          fontWeight: isHighlighted ? FontWeight.bold : FontWeight.normal,
-                                        ),
-                                      ),
-                                    );
-                                  }),
-                                ),
-                              )
-                            else
-                              Text(
-                                _formatSingleLineText(_liveSubtitle.isNotEmpty ? _liveSubtitle : 'Puruva AI is speaking...'),
-                                style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w600),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              )
-                          else if (isUserSpeaking)
-                            Text(
-                              _lastKidTranscription.isNotEmpty
-                                  ? '“${_formatSingleLineText(_lastKidTranscription)}”'
-                                  : 'Boliye beta, main dhyan se sun rahi hoon... 👂',
-                              style: TextStyle(
-                                color: _lastKidTranscription.isNotEmpty ? const Color(0xff6ee7b7) : const Color(0xffa7f3d0),
-                                fontSize: 12,
-                                fontWeight: _lastKidTranscription.isNotEmpty ? FontWeight.w700 : FontWeight.w500,
-                                fontStyle: _lastKidTranscription.isNotEmpty ? FontStyle.normal : FontStyle.italic,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            )
-                          else if (_lastKidTranscription.isNotEmpty)
-                            Text(
-                              'Aapne kaha: “${_formatSingleLineText(_lastKidTranscription)}”',
-                              style: const TextStyle(color: Colors.white70, fontSize: 11),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            )
-                          else if (_liveSubtitle.isNotEmpty)
-                            Text(
-                              _formatSingleLineText(_liveSubtitle),
-                              style: const TextStyle(color: Colors.white70, fontSize: 11),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            )
-                          else
-                            Text(
-                              _isConnecting
-                                  ? 'Connecting to Puruva AI...'
-                                  : 'Bolo beta, main sun rahi hoon!',
-                              style: const TextStyle(color: Colors.white70, fontSize: 11),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              SizedBox(height: vSpacing),
-
               // ── Puruva Adventure World Banner ─────────────────────────────────
               _buildAdventureWorldBanner(isCompact: isVeryCompact),
               SizedBox(height: vSpacing),

@@ -1,6 +1,8 @@
 package hello24.app
 
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import org.godotengine.godot.GodotActivity
 
@@ -67,16 +69,20 @@ class GodotAdventureActivity : GodotActivity() {
 
     override fun onGodotSetupCompleted() {
         super.onGodotSetupCompleted()
-        Log.d(TAG, "Godot setup completed ✓ — launching adventure: $adventureId")
-        if (adventureId.isNotEmpty()) {
-            val actionJson = """{"type":"launch_adventure","adventure_id":"$adventureId"}"""
-            GodotBridgePlugin.instance?.receiveFlutterAction(actionJson)
-        }
+        Log.d(TAG, "Godot setup completed ✓ (waiting for main loop before launching $adventureId)")
     }
 
     override fun onGodotMainLoopStarted() {
         super.onGodotMainLoopStarted()
-        Log.d(TAG, "Godot main loop started ✓")
+        Log.d(TAG, "Godot main loop started ✓ — scheduling launch_adventure: $adventureId")
+        if (adventureId.isNotEmpty()) {
+            // Delay slightly so AIBridge._ready() finishes connecting to GodotBridgePlugin signal
+            Handler(Looper.getMainLooper()).postDelayed({
+                val actionJson = """{"type":"launch_adventure","adventure_id":"$adventureId"}"""
+                Log.d(TAG, "Dispatching delayed launch_adventure → Godot: $actionJson")
+                GodotBridgePlugin.instance?.receiveFlutterAction(actionJson)
+            }, 300L)
+        }
     }
 
 

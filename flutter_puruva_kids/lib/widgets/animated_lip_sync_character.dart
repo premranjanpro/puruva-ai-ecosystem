@@ -272,14 +272,14 @@ class _HeadphonesPainter extends CustomPainter {
       ).createShader(Rect.fromLTWH(shiftX, 0, size, size * 0.4));
 
     final bandPath = Path();
-    bandPath.moveTo(size * 0.13 + shiftX, size * 0.46);
+    bandPath.moveTo(size * 0.16 + shiftX, size * 0.48);
     bandPath.cubicTo(
-      size * 0.13 + shiftX,
-      size * 0.03,
-      size * 0.87 + shiftX,
-      size * 0.03,
-      size * 0.87 + shiftX,
-      size * 0.46,
+      size * 0.16 + shiftX,
+      size * 0.11,
+      size * 0.84 + shiftX,
+      size * 0.11,
+      size * 0.84 + shiftX,
+      size * 0.48,
     );
 
     // Draw outer dark headband + glowing cyber neon stripe
@@ -289,71 +289,71 @@ class _HeadphonesPainter extends CustomPainter {
     // Headband Top Cushion Grip
     final cushionPaint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = size * 0.032
+      ..strokeWidth = size * 0.030
       ..strokeCap = StrokeCap.round
       ..color = const Color(0xff0f0e1f);
     final cushionPath = Path();
-    cushionPath.moveTo(size * 0.35 + shiftX, size * 0.048);
+    cushionPath.moveTo(size * 0.36 + shiftX, size * 0.195);
     cushionPath.cubicTo(
-      size * 0.42 + shiftX,
-      size * 0.032,
-      size * 0.58 + shiftX,
-      size * 0.032,
-      size * 0.65 + shiftX,
-      size * 0.048,
+      size * 0.43 + shiftX,
+      size * 0.180,
+      size * 0.57 + shiftX,
+      size * 0.180,
+      size * 0.64 + shiftX,
+      size * 0.195,
     );
     canvas.drawPath(cushionPath, cushionPaint);
 
-    // 2. Earcups (Shifted to right to snugly match character head position)
-    final earcupW = size * 0.13;
-    final earcupH = size * 0.28;
+    // 2. Earcups (Snugly clamped to avatar ears at x=0.19/0.81, y=0.49)
+    final earcupW = size * 0.115;
+    final earcupH = size * 0.24;
     final pulseScale = 1.0 + (isAiSpeaking ? (0.10 * audioLevel.clamp(0.0, 1.0)) : 0.0);
 
     // Left Earcup
     _drawEarcup(
       canvas: canvas,
-      center: Offset(size * 0.13 + shiftX, size * 0.48),
+      center: Offset(size * 0.16 + shiftX, size * 0.49),
       width: earcupW,
       height: earcupH,
       pulseScale: pulseScale,
       isLeft: true,
     );
 
-    // Right Earcup - positioned on character's visible right ear
+    // Right Earcup
     _drawEarcup(
       canvas: canvas,
-      center: Offset(size * 0.87 + shiftX, size * 0.48),
+      center: Offset(size * 0.84 + shiftX, size * 0.49),
       width: earcupW,
       height: earcupH,
       pulseScale: pulseScale,
       isLeft: false,
     );
 
-    // 3. Microphone Boom (positioned on right side, curving from right ear towards mouth)
+    // 3. Microphone Boom (curving cleanly from right earcup to lower-right mouth corner)
     final boomPaint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.6
+      ..strokeWidth = 2.4
       ..strokeCap = StrokeCap.round
       ..color = const Color(0xff2d2b45);
 
+    final micCenter = Offset(size * 0.59 + (shiftX * 0.4), size * 0.665);
     final boomPath = Path();
-    boomPath.moveTo(size * 0.86 + shiftX, size * 0.54);
+    boomPath.moveTo(size * 0.82 + shiftX, size * 0.55);
     boomPath.cubicTo(
-      size * 0.85 + shiftX,
-      size * 0.66,
-      size * 0.74 + (shiftX * 0.5),
-      size * 0.68,
-      size * 0.62 + (shiftX * 0.4),
-      size * 0.62,
+      size * 0.81 + shiftX,
+      size * 0.67,
+      size * 0.71 + (shiftX * 0.5),
+      size * 0.695,
+      micCenter.dx,
+      micCenter.dy,
     );
     canvas.drawPath(boomPath, boomPaint);
 
-    // Mic Capsule at right side of mouth
-    final micCenter = Offset(size * 0.62 + (shiftX * 0.4), size * 0.62);
+    // Subtle Mic Capsule beside mouth corner
     final micBodyPaint = Paint()
       ..style = PaintingStyle.fill
       ..color = const Color(0xff181433);
-    canvas.drawCircle(micCenter, size * 0.034, micBodyPaint);
+    canvas.drawCircle(micCenter, size * 0.022, micBodyPaint);
 
     // Mic LED Indicator Tip
     final ledColor = isAiSpeaking
@@ -361,14 +361,14 @@ class _HeadphonesPainter extends CustomPainter {
         : const Color(0xff10b981);
     final ledGlow = Paint()
       ..style = PaintingStyle.fill
-      ..color = ledColor.withOpacity(0.6)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5);
-    canvas.drawCircle(micCenter, size * 0.024, ledGlow);
+      ..color = ledColor.withOpacity(0.55)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4);
+    canvas.drawCircle(micCenter, size * 0.016, ledGlow);
 
     final ledDot = Paint()
       ..style = PaintingStyle.fill
       ..color = Colors.white;
-    canvas.drawCircle(micCenter, size * 0.012, ledDot);
+    canvas.drawCircle(micCenter, size * 0.008, ledDot);
   }
 
   void _drawEarcup({

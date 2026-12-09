@@ -1,22 +1,30 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
+import '../services/api_client.dart';
 import 'godot_adventure_screen.dart';
 
-/// Adventure card definition — all 7 adventures, all playable, no downloads.
+/// Adventure card definition — synced from Admin/API with versioned caching.
 class _AdventureCard {
   final String id;
   final String title;
   final String titleHindi;
   final String description;
   final String emoji;
+  final String imageUrl;
   final Color themeColor;
   final Color bgGradientStart;
   final Color bgGradientEnd;
   final int estimatedMinutes;
   final String difficulty;
   final List<int> ageRange;
+  final String ageRangeLabel;
+  final bool isGodotEnabled;
 
   const _AdventureCard({
     required this.id,
@@ -24,13 +32,41 @@ class _AdventureCard {
     required this.titleHindi,
     required this.description,
     required this.emoji,
+    this.imageUrl = '',
     required this.themeColor,
     required this.bgGradientStart,
     required this.bgGradientEnd,
     required this.estimatedMinutes,
     required this.difficulty,
     required this.ageRange,
+    this.ageRangeLabel = '',
+    this.isGodotEnabled = true,
   });
+
+  factory _AdventureCard.fromJson(Map<String, dynamic> j) {
+    final hexStr = (j['color_hex'] ?? '#10B981').toString().replaceAll('#', '');
+    Color themeColor = const Color(0xFF10B981);
+    try {
+      themeColor = Color(int.parse(hexStr.length == 6 ? 'FF$hexStr' : hexStr, radix: 16));
+    } catch (_) {}
+    final ageLabel = (j['age_range'] ?? '4-12 yrs').toString();
+    return _AdventureCard(
+      id: (j['id'] ?? '').toString(),
+      title: (j['title'] ?? '').toString(),
+      titleHindi: (j['title_hi'] ?? '').toString(),
+      description: (j['description'] ?? '').toString(),
+      emoji: (j['emoji'] ?? '🌟').toString(),
+      imageUrl: (j['image_url'] ?? '').toString(),
+      themeColor: themeColor,
+      bgGradientStart: themeColor.withOpacity(0.22),
+      bgGradientEnd: const Color(0xFF0A0F18),
+      estimatedMinutes: (j['estimated_minutes'] as num?)?.toInt() ?? 10,
+      difficulty: (j['difficulty'] ?? 'Easy').toString(),
+      ageRange: const [4, 12],
+      ageRangeLabel: ageLabel,
+      isGodotEnabled: j['is_godot_enabled'] as bool? ?? true,
+    );
+  }
 }
 
 /// All 7 adventures — all playable, all bundled locally.
@@ -195,8 +231,12 @@ class AdventureMapScreen extends StatefulWidget {
 
 class _AdventureMapScreenState extends State<AdventureMapScreen>
     with SingleTickerProviderStateMixin {
+  static const _cacheVersionKey = 'kids_adventures_cache_version';
+  static const _cacheJsonKey = 'kids_adventures_cache_json';
+
   late AnimationController _entryController;
   late Animation<double> _entryAnimation;
+  List<_AdventureCard> _items = List<_AdventureCard>.of(_adventures);
 
   @override
   void initState() {
@@ -210,6 +250,51 @@ class _AdventureMapScreenState extends State<AdventureMapScreen>
       curve: Curves.easeOutCubic,
     );
     _entryController.forward();
+    _loadCachedAndSyncAdventures();
+  }
+
+  Future<void> _loadCachedAndSyncAdventures() async {
+    String cachedVersion = '';
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      cachedVersion = prefs.getString(_cacheVersionKey) ?? '';
+      final cachedJson = prefs.getString(_cacheJsonKey);
+      if (cachedJson != null && cachedJson.isNotEmpty) {
+        final decoded = jsonDecode(cachedJson);
+        if (decoded is List && decoded.isNotEmpty && mounted) {
+          setState(() {
+            _items = decoded
+                .whereType<Map<String, dynamic>>()
+                .map(_AdventureCard.fromJson)
+                .toList();
+          });
+        }
+      }
+
+      final uri = Uri.parse(
+        '${ApiClient.baseUrl}/api/kids/adventures${cachedVersion.isNotEmpty ? '?version=${Uri.encodeComponent(cachedVersion)}' : ''}',
+      );
+      final res = await http.get(uri, headers: ApiClient.headers).timeout(const Duration(seconds: 6));
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        final upToDate = data['up_to_date'] == true;
+        if (!upToDate && data['adventures'] is List) {
+          final list = (data['adventures'] as List)
+              .whereType<Map<String, dynamic>>()
+              .toList();
+          final newVersion = (data['version'] ?? '').toString();
+          await prefs.setString(_cacheVersionKey, newVersion);
+          await prefs.setString(_cacheJsonKey, jsonEncode(list));
+          if (mounted) {
+            setState(() {
+              _items = list.map(_AdventureCard.fromJson).toList();
+            });
+          }
+        }
+      }
+    } catch (_) {
+      // Offline / transient network error — keep cached or bundled fallback list
+    }
   }
 
   @override
@@ -233,9 +318,9 @@ class _AdventureMapScreenState extends State<AdventureMapScreen>
               Expanded(
                 child: ListView.builder(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  itemCount: _adventures.length,
+                  itemCount: _items.length,
                   itemBuilder: (ctx, i) =>
-                      _buildAdventureCard(_adventures[i], i),
+                      _buildAdventureCard(_items[i], i),
                 ),
               ),
             ],
@@ -414,7 +499,9 @@ class _AdventureMapScreenState extends State<AdventureMapScreen>
                                 _pill(adventure.difficulty, adventure.themeColor),
                                 const SizedBox(width: 4),
                                 _pill(
-                                    'Age ${adventure.ageRange[0]}-${adventure.ageRange[1]}',
+                                    adventure.ageRangeLabel.isNotEmpty
+                                        ? 'Age ${adventure.ageRangeLabel}'
+                                        : 'Age ${adventure.ageRange[0]}-${adventure.ageRange[1]}',
                                     adventure.themeColor),
                               ],
                             ),
@@ -452,9 +539,20 @@ class _AdventureMapScreenState extends State<AdventureMapScreen>
           ],
         ),
       ),
-      child: Center(
-        child: Text(adventure.emoji, style: const TextStyle(fontSize: 20)),
-      ),
+      child: adventure.imageUrl.isNotEmpty
+          ? ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Image.network(
+                adventure.imageUrl,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => Center(
+                  child: Text(adventure.emoji, style: const TextStyle(fontSize: 20)),
+                ),
+              ),
+            )
+          : Center(
+              child: Text(adventure.emoji, style: const TextStyle(fontSize: 20)),
+            ),
     );
   }
 
@@ -525,6 +623,15 @@ class _AdventureMapScreenState extends State<AdventureMapScreen>
 
   void _launchAdventure(_AdventureCard adventure) {
     HapticFeedback.mediumImpact();
+    if (!adventure.isGodotEnabled) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${adventure.title} 3D mode is currently paused by Admin ✨'),
+          backgroundColor: const Color(0xff1e293b),
+        ),
+      );
+      return;
+    }
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => GodotAdventureScreen(
