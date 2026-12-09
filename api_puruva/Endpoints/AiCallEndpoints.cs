@@ -375,31 +375,40 @@ public static class AiCallEndpoints
                 cleanPersonaId = "persona_role_kids_learning";
             }
 
+            // Kids app (puruva_kids / persona_role_kids_learning) is free — never block on wallet balance
+            var isKidsCall = string.Equals(httpContext.Request.Headers["X-App-Type"].FirstOrDefault(), "puruva_kids", StringComparison.OrdinalIgnoreCase)
+                             || string.Equals(cleanPersonaId, "persona_role_kids_learning", StringComparison.OrdinalIgnoreCase);
+
             // Fetch per-persona rate
-            var personaRate = await db.ExecuteScalarAsync<decimal?>("SELECT rate_per_minute FROM ai_persona_config WHERE id=@cleanPersonaId", new { cleanPersonaId }) ?? 3.00m;
+            var personaRate = isKidsCall
+                ? 0m
+                : (await db.ExecuteScalarAsync<decimal?>("SELECT rate_per_minute FROM ai_persona_config WHERE id=@cleanPersonaId", new { cleanPersonaId }) ?? 3.00m);
 
-            // Check caller wallet balance (must have at least 2 minutes of balance)
-            var accBalance = await db.ExecuteScalarAsync<decimal?>("SELECT balance FROM wallet_account WHERE user_id=@callerId", new { callerId }) ?? 0m;
-            var txnBalance = await db.ExecuteScalarAsync<decimal?>("SELECT COALESCE(SUM(amount), 0) FROM wallet_transaction WHERE user_id=@callerId", new { callerId }) ?? 0m;
-            var balance = Math.Max(accBalance, txnBalance);
-
-            if (balance > accBalance)
+            if (!isKidsCall)
             {
-                await db.ExecuteAsync("INSERT INTO wallet_account (user_id, balance, currency, updated_at) VALUES (@callerId, @balance, 'INR', now()) ON CONFLICT (user_id) DO UPDATE SET balance=@balance, updated_at=now()", new { callerId, balance });
-            }
+                // Check caller wallet balance (must have at least 2 minutes of balance)
+                var accBalance = await db.ExecuteScalarAsync<decimal?>("SELECT balance FROM wallet_account WHERE user_id=@callerId", new { callerId }) ?? 0m;
+                var txnBalance = await db.ExecuteScalarAsync<decimal?>("SELECT COALESCE(SUM(amount), 0) FROM wallet_transaction WHERE user_id=@callerId", new { callerId }) ?? 0m;
+                var balance = Math.Max(accBalance, txnBalance);
 
-            var minRequired = personaRate * 2.0m;
-            if (balance < minRequired)
-            {
-                return Results.BadRequest(new
+                if (balance > accBalance)
                 {
-                    error = "Insufficient wallet balance",
-                    code = "LOW_BALANCE",
-                    message = $"AI Call requires at least ₹{minRequired:F2} (2 minutes balance @ ₹{personaRate:F2}/min). Current balance: ₹{balance:F2}",
-                    currentBalance = balance,
-                    requiredBalance = minRequired,
-                    ratePerMinute = personaRate
-                });
+                    await db.ExecuteAsync("INSERT INTO wallet_account (user_id, balance, currency, updated_at) VALUES (@callerId, @balance, 'INR', now()) ON CONFLICT (user_id) DO UPDATE SET balance=@balance, updated_at=now()", new { callerId, balance });
+                }
+
+                var minRequired = personaRate * 2.0m;
+                if (balance < minRequired)
+                {
+                    return Results.BadRequest(new
+                    {
+                        error = "Insufficient wallet balance",
+                        code = "LOW_BALANCE",
+                        message = $"AI Call requires at least ₹{minRequired:F2} (2 minutes balance @ ₹{personaRate:F2}/min). Current balance: ₹{balance:F2}",
+                        currentBalance = balance,
+                        requiredBalance = minRequired,
+                        ratePerMinute = personaRate
+                    });
+                }
             }
 
             var roomName = $"ai_call_{cleanPersonaId}_{Guid.NewGuid():N}";
