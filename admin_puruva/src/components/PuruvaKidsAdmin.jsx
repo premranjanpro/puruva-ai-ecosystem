@@ -1,7 +1,22 @@
 import React, { useState, useEffect } from 'react';
-import { Sparkles, Shield, BookOpen, Globe, Star, Search, MessageSquare, RefreshCw, Mic, MessageCircle, ArrowUp, ArrowDown, Save, CheckCircle2, XCircle, Plus } from 'lucide-react';
+import { Sparkles, Shield, BookOpen, Globe, Star, Search, MessageSquare, RefreshCw, Mic, MessageCircle, ArrowUp, ArrowDown, Save, CheckCircle2, XCircle, Plus, HelpCircle, Puzzle, Gift, Bell } from 'lucide-react';
+import KidsResourceManager from './KidsResourceManager';
+import KidsNotificationsManager from './KidsNotificationsManager';
+
+const ADMIN_TABS = [
+  { id: 'sessions', label: 'Sessions & Progress', icon: '💬' },
+  { id: 'worlds', label: 'Adventure Worlds', icon: '🌍' },
+  { id: 'question', label: 'Questions', icon: '❓' },
+  { id: 'puzzle', label: 'Puzzles & Quests', icon: '🧩' },
+  { id: 'story', label: 'Stories', icon: '📖' },
+  { id: 'mystery_box', label: 'Mystery Box', icon: '🎁' },
+  { id: 'notifications', label: 'Notifications', icon: '🔔' },
+  { id: 'creator', label: 'AI Creator', icon: '✨' },
+];
 
 export default function PuruvaKidsAdmin() {
+  const [activeTab, setActiveTab] = useState('sessions');
+  const [contentSyncVersion, setContentSyncVersion] = useState('');
   const [userIdInput, setUserIdInput] = useState('');
   const [progress, setProgress] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -230,13 +245,49 @@ export default function PuruvaKidsAdmin() {
             Session-Wise Kids Conversations • Unified Persona: <code>persona_role_kids_learning</code> • Strict <code>app_type = puruva_kids</code>
           </p>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.35)', padding: '8px 14px', borderRadius: '10px', fontSize: '12px', color: '#34d399' }}>
-          <Shield size={15} />
-          Adult Personas, Wallet &amp; Host Calling Blocked
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          {contentSyncVersion && (
+            <div style={{ background: 'rgba(56, 189, 248, 0.12)', border: '1px solid rgba(56, 189, 248, 0.35)', padding: '7px 12px', borderRadius: '10px', fontSize: '12px', color: '#38bdf8' }}>
+              Content Sync: <code>{contentSyncVersion}</code>
+            </div>
+          )}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.35)', padding: '8px 14px', borderRadius: '10px', fontSize: '12px', color: '#34d399' }}>
+            <Shield size={15} />
+            Adult Personas, Wallet &amp; Host Calling Blocked
+          </div>
         </div>
       </div>
 
-      {/* Session-Wise Kids AI Conversation Viewer (Kid Said <-> AI Replied) */}
+      {/* Easy-to-Use Tab Navigation */}
+      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '20px', padding: '6px', background: '#0f172a', borderRadius: '12px', border: '1px solid #1e293b' }}>
+        {ADMIN_TABS.map((tab) => {
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              style={{
+                padding: '9px 14px',
+                borderRadius: '8px',
+                border: 'none',
+                cursor: 'pointer',
+                fontSize: '13px',
+                fontWeight: isActive ? 700 : 500,
+                background: isActive ? 'linear-gradient(135deg, #2563eb, #7c3aed)' : 'transparent',
+                color: isActive ? '#ffffff' : '#94a3b8',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+              }}
+            >
+              <span>{tab.icon}</span>
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {activeTab === 'sessions' && (
       <div style={{ background: '#111827', borderRadius: '12px', border: '1px solid #1f2937', padding: '20px', marginBottom: '24px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
           <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px', fontSize: '16px' }}>
@@ -324,8 +375,9 @@ export default function PuruvaKidsAdmin() {
           </div>
         </div>
       </div>
+      )}
 
-      {/* Adventure Worlds & Godot 4.3 Manager */}
+      {activeTab === 'worlds' && (
       <div style={{ background: '#111827', borderRadius: '12px', border: '1px solid #1f2937', padding: '20px', marginBottom: '24px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '14px' }}>
           <div>
@@ -443,8 +495,9 @@ export default function PuruvaKidsAdmin() {
           </table>
         </div>
       </div>
+      )}
 
-      {/* Child Learning Progress Lookup */}
+      {activeTab === 'sessions' && (
       <div style={{ background: '#111827', borderRadius: '12px', border: '1px solid #1f2937', padding: '20px' }}>
         <h3 style={{ margin: '0 0 12px', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '16px' }}>
           <BookOpen size={18} color="#f59e0b" />
@@ -474,9 +527,50 @@ export default function PuruvaKidsAdmin() {
           </div>
         )}
       </div>
+      )}
 
-      {/* AI Adventure Creator Studio */}
-      <div style={{ background: '#111827', borderRadius: '12px', border: '1px solid #1f2937', padding: '20px', marginTop: '24px' }}>
+      {activeTab === 'question' && (
+        <KidsResourceManager
+          activeTypes={['question']}
+          heading="Questions & Quizzes (Category / Class / Age)"
+          icon={<HelpCircle size={18} color="#38bdf8" />}
+          onVersionChange={setContentSyncVersion}
+        />
+      )}
+
+      {activeTab === 'puzzle' && (
+        <KidsResourceManager
+          activeTypes={['puzzle', 'quest']}
+          heading="Puzzles & Adventure Quests"
+          icon={<Puzzle size={18} color="#a78bfa" />}
+          onVersionChange={setContentSyncVersion}
+        />
+      )}
+
+      {activeTab === 'story' && (
+        <KidsResourceManager
+          activeTypes={['story']}
+          heading="Moral & Interactive Stories"
+          icon={<BookOpen size={18} color="#34d399" />}
+          onVersionChange={setContentSyncVersion}
+        />
+      )}
+
+      {activeTab === 'mystery_box' && (
+        <KidsResourceManager
+          activeTypes={['mystery_box']}
+          heading="Mystery Box Challenges"
+          icon={<Gift size={18} color="#f59e0b" />}
+          onVersionChange={setContentSyncVersion}
+        />
+      )}
+
+      {activeTab === 'notifications' && (
+        <KidsNotificationsManager onVersionChange={setContentSyncVersion} />
+      )}
+
+      {activeTab === 'creator' && (
+      <div style={{ background: '#111827', borderRadius: '12px', border: '1px solid #1f2937', padding: '20px' }}>
         <h3 style={{ margin: '0 0 12px', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '16px' }}>
           <Sparkles size={18} color="#a78bfa" />
           AI Adventure Creator Studio (Manifest & Asset Audit)
@@ -507,6 +601,7 @@ export default function PuruvaKidsAdmin() {
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }

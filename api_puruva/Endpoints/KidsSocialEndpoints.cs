@@ -394,6 +394,356 @@ public static class KidsSocialEndpoints
             var version = await ComputeAdventureWorldsVersionAsync(db);
             return Results.Ok(new { success = true, version });
         });
+
+        // 12. Public (App): Versioned Delta-Sync for ALL Kids Content (Questions, Puzzles, Quests, Stories, Mystery Boxes, Notifications)
+        app.MapGet("/api/kids/content/sync", async (string? version, int? age, string? class_level, IDbConnection db) =>
+        {
+            await EnsureKidsContentSeededAsync(db);
+            var currentVersion = await ComputeKidsContentVersionAsync(db);
+            if (!string.IsNullOrWhiteSpace(version) && string.Equals(version, currentVersion, StringComparison.Ordinal))
+            {
+                return Results.Ok(new
+                {
+                    success = true,
+                    up_to_date = true,
+                    version = currentVersion
+                });
+            }
+
+            var allResources = (await db.QueryAsync<dynamic>(@"
+                SELECT id, resource_type, category, class_level, age_min, age_max, language, difficulty,
+                       title, prompt_text, options_json::text AS options_json,
+                       accepted_answers_json::text AS accepted_answers_json,
+                       correct_index, hint_text, explanation, story_content, moral_text,
+                       image_url, emoji, reward_stars, world_tag, sort_order, is_active, updated_at
+                FROM kids_learning_resource
+                WHERE is_active = TRUE
+                  AND (@Age IS NULL OR (age_min <= @Age AND age_max >= @Age))
+                  AND (@ClassLevel IS NULL OR @ClassLevel = '' OR class_level = @ClassLevel OR class_level = 'All')
+                ORDER BY sort_order ASC, updated_at DESC",
+                new { Age = age, ClassLevel = class_level })).ToList();
+
+            var notifications = (await db.QueryAsync<dynamic>(@"
+                SELECT id, title, body, category, class_level, age_min, age_max,
+                       emoji, image_url, action_type, action_target, is_active, created_at, updated_at
+                FROM kids_notification
+                WHERE is_active = TRUE
+                  AND (@Age IS NULL OR (age_min <= @Age AND age_max >= @Age))
+                  AND (@ClassLevel IS NULL OR @ClassLevel = '' OR class_level = @ClassLevel OR class_level = 'All')
+                ORDER BY created_at DESC
+                LIMIT 30",
+                new { Age = age, ClassLevel = class_level })).ToList();
+
+            return Results.Ok(new
+            {
+                success = true,
+                up_to_date = false,
+                version = currentVersion,
+                questions = allResources.Where(r => (string)r.resource_type == "question").ToList(),
+                puzzles = allResources.Where(r => (string)r.resource_type == "puzzle").ToList(),
+                quests = allResources.Where(r => (string)r.resource_type == "quest").ToList(),
+                stories = allResources.Where(r => (string)r.resource_type == "story").ToList(),
+                mystery_boxes = allResources.Where(r => (string)r.resource_type == "mystery_box").ToList(),
+                notifications
+            });
+        });
+
+        // 13. Admin: List Kids Resources (filterable by type, category, class_level)
+        app.MapGet("/api/admin/kids/resources", async (string? type, string? category, string? class_level, IDbConnection db) =>
+        {
+            await EnsureKidsContentSeededAsync(db);
+            var version = await ComputeKidsContentVersionAsync(db);
+            var items = await db.QueryAsync<dynamic>(@"
+                SELECT id, resource_type, category, class_level, age_min, age_max, language, difficulty,
+                       title, prompt_text, options_json::text AS options_json,
+                       accepted_answers_json::text AS accepted_answers_json,
+                       correct_index, hint_text, explanation, story_content, moral_text,
+                       image_url, emoji, reward_stars, world_tag, sort_order, is_active, updated_at
+                FROM kids_learning_resource
+                WHERE (@Type IS NULL OR @Type = '' OR resource_type = @Type)
+                  AND (@Category IS NULL OR @Category = '' OR category = @Category)
+                  AND (@ClassLevel IS NULL OR @ClassLevel = '' OR class_level = @ClassLevel)
+                ORDER BY resource_type ASC, sort_order ASC, updated_at DESC",
+                new { Type = type, Category = category, ClassLevel = class_level });
+
+            return Results.Ok(new { success = true, version, resources = items });
+        });
+
+        // 14. Admin: Create or Upsert Kids Resource
+        app.MapPost("/api/admin/kids/resources", async (UpsertKidsResourceDto dto, IDbConnection db) =>
+        {
+            await EnsureKidsContentSeededAsync(db);
+            var id = string.IsNullOrWhiteSpace(dto.Id) ? $"res_{Guid.NewGuid().ToString("N")[..8]}" : dto.Id.Trim();
+            var optionsJson = string.IsNullOrWhiteSpace(dto.OptionsJson) ? "[]" : dto.OptionsJson;
+            var acceptedJson = string.IsNullOrWhiteSpace(dto.AcceptedAnswersJson) ? "[]" : dto.AcceptedAnswersJson;
+
+            await db.ExecuteAsync(@"
+                INSERT INTO kids_learning_resource
+                    (id, resource_type, category, class_level, age_min, age_max, language, difficulty,
+                     title, prompt_text, options_json, accepted_answers_json, correct_index,
+                     hint_text, explanation, story_content, moral_text, image_url, emoji,
+                     reward_stars, world_tag, sort_order, is_active, updated_at)
+                VALUES
+                    (@Id, @ResourceType, @Category, @ClassLevel, @AgeMin, @AgeMax, @Language, @Difficulty,
+                     @Title, @PromptText, @OptionsJson::jsonb, @AcceptedAnswersJson::jsonb, @CorrectIndex,
+                     @HintText, @Explanation, @StoryContent, @MoralText, @ImageUrl, @Emoji,
+                     @RewardStars, @WorldTag, @SortOrder, @IsActive, now())
+                ON CONFLICT (id) DO UPDATE SET
+                    resource_type = EXCLUDED.resource_type,
+                    category = EXCLUDED.category,
+                    class_level = EXCLUDED.class_level,
+                    age_min = EXCLUDED.age_min,
+                    age_max = EXCLUDED.age_max,
+                    language = EXCLUDED.language,
+                    difficulty = EXCLUDED.difficulty,
+                    title = EXCLUDED.title,
+                    prompt_text = EXCLUDED.prompt_text,
+                    options_json = EXCLUDED.options_json,
+                    accepted_answers_json = EXCLUDED.accepted_answers_json,
+                    correct_index = EXCLUDED.correct_index,
+                    hint_text = EXCLUDED.hint_text,
+                    explanation = EXCLUDED.explanation,
+                    story_content = EXCLUDED.story_content,
+                    moral_text = EXCLUDED.moral_text,
+                    image_url = EXCLUDED.image_url,
+                    emoji = EXCLUDED.emoji,
+                    reward_stars = EXCLUDED.reward_stars,
+                    world_tag = EXCLUDED.world_tag,
+                    sort_order = EXCLUDED.sort_order,
+                    is_active = EXCLUDED.is_active,
+                    updated_at = now()",
+                new
+                {
+                    Id = id,
+                    ResourceType = string.IsNullOrWhiteSpace(dto.ResourceType) ? "question" : dto.ResourceType.Trim(),
+                    Category = string.IsNullOrWhiteSpace(dto.Category) ? "GK" : dto.Category.Trim(),
+                    ClassLevel = string.IsNullOrWhiteSpace(dto.ClassLevel) ? "Class 1" : dto.ClassLevel.Trim(),
+                    AgeMin = dto.AgeMin > 0 ? dto.AgeMin : 4,
+                    AgeMax = dto.AgeMax >= dto.AgeMin && dto.AgeMax > 0 ? dto.AgeMax : 10,
+                    Language = string.IsNullOrWhiteSpace(dto.Language) ? "hinglish" : dto.Language.Trim(),
+                    Difficulty = string.IsNullOrWhiteSpace(dto.Difficulty) ? "Easy" : dto.Difficulty.Trim(),
+                    Title = dto.Title ?? "Kids Activity",
+                    PromptText = dto.PromptText ?? "",
+                    OptionsJson = optionsJson,
+                    AcceptedAnswersJson = acceptedJson,
+                    CorrectIndex = dto.CorrectIndex ?? 0,
+                    HintText = dto.HintText ?? "",
+                    Explanation = dto.Explanation ?? "",
+                    StoryContent = dto.StoryContent ?? "",
+                    MoralText = dto.MoralText ?? "",
+                    ImageUrl = dto.ImageUrl ?? "",
+                    Emoji = string.IsNullOrWhiteSpace(dto.Emoji) ? "🌟" : dto.Emoji.Trim(),
+                    RewardStars = dto.RewardStars > 0 ? dto.RewardStars : 3,
+                    WorldTag = string.IsNullOrWhiteSpace(dto.WorldTag) ? "general" : dto.WorldTag.Trim(),
+                    SortOrder = dto.SortOrder ?? 10,
+                    IsActive = dto.IsActive ?? true
+                });
+
+            var version = await ComputeKidsContentVersionAsync(db);
+            return Results.Ok(new { success = true, id, version });
+        });
+
+        // 15. Admin: Update Kids Resource
+        app.MapPut("/api/admin/kids/resources/{id}", async (string id, UpsertKidsResourceDto dto, IDbConnection db) =>
+        {
+            await EnsureKidsContentSeededAsync(db);
+            var rows = await db.ExecuteAsync(@"
+                UPDATE kids_learning_resource
+                SET resource_type = COALESCE(NULLIF(@ResourceType, ''), resource_type),
+                    category = COALESCE(NULLIF(@Category, ''), category),
+                    class_level = COALESCE(NULLIF(@ClassLevel, ''), class_level),
+                    age_min = CASE WHEN @AgeMin > 0 THEN @AgeMin ELSE age_min END,
+                    age_max = CASE WHEN @AgeMax > 0 THEN @AgeMax ELSE age_max END,
+                    language = COALESCE(NULLIF(@Language, ''), language),
+                    difficulty = COALESCE(NULLIF(@Difficulty, ''), difficulty),
+                    title = COALESCE(@Title, title),
+                    prompt_text = COALESCE(@PromptText, prompt_text),
+                    options_json = COALESCE(NULLIF(@OptionsJson, '')::jsonb, options_json),
+                    accepted_answers_json = COALESCE(NULLIF(@AcceptedAnswersJson, '')::jsonb, accepted_answers_json),
+                    correct_index = COALESCE(@CorrectIndex, correct_index),
+                    hint_text = COALESCE(@HintText, hint_text),
+                    explanation = COALESCE(@Explanation, explanation),
+                    story_content = COALESCE(@StoryContent, story_content),
+                    moral_text = COALESCE(@MoralText, moral_text),
+                    image_url = COALESCE(@ImageUrl, image_url),
+                    emoji = COALESCE(NULLIF(@Emoji, ''), emoji),
+                    reward_stars = CASE WHEN @RewardStars > 0 THEN @RewardStars ELSE reward_stars END,
+                    world_tag = COALESCE(NULLIF(@WorldTag, ''), world_tag),
+                    sort_order = COALESCE(@SortOrder, sort_order),
+                    is_active = COALESCE(@IsActive, is_active),
+                    updated_at = now()
+                WHERE id = @Id",
+                new
+                {
+                    Id = id,
+                    dto.ResourceType,
+                    dto.Category,
+                    dto.ClassLevel,
+                    dto.AgeMin,
+                    dto.AgeMax,
+                    dto.Language,
+                    dto.Difficulty,
+                    dto.Title,
+                    dto.PromptText,
+                    dto.OptionsJson,
+                    dto.AcceptedAnswersJson,
+                    dto.CorrectIndex,
+                    dto.HintText,
+                    dto.Explanation,
+                    dto.StoryContent,
+                    dto.MoralText,
+                    dto.ImageUrl,
+                    dto.Emoji,
+                    dto.RewardStars,
+                    dto.WorldTag,
+                    dto.SortOrder,
+                    dto.IsActive
+                });
+
+            if (rows == 0)
+                return Results.NotFound(new { success = false, error = "Resource not found" });
+
+            var version = await ComputeKidsContentVersionAsync(db);
+            return Results.Ok(new { success = true, id, version });
+        });
+
+        // 16. Admin: Delete Kids Resource
+        app.MapDelete("/api/admin/kids/resources/{id}", async (string id, IDbConnection db) =>
+        {
+            await EnsureKidsContentSeededAsync(db);
+            await db.ExecuteAsync("DELETE FROM kids_learning_resource WHERE id = @Id", new { Id = id });
+            var version = await ComputeKidsContentVersionAsync(db);
+            return Results.Ok(new { success = true, id, version });
+        });
+
+        // 17. Admin: List Kids Notifications
+        app.MapGet("/api/admin/kids/notifications", async (IDbConnection db) =>
+        {
+            await EnsureKidsContentSeededAsync(db);
+            var version = await ComputeKidsContentVersionAsync(db);
+            var items = await db.QueryAsync<dynamic>(@"
+                SELECT id, title, body, category, class_level, age_min, age_max,
+                       emoji, image_url, action_type, action_target, is_active, created_at, updated_at
+                FROM kids_notification
+                ORDER BY created_at DESC");
+            return Results.Ok(new { success = true, version, notifications = items });
+        });
+
+        // 18. Admin: Create/Upsert Kids Notification (optionally sends FCM topic push)
+        app.MapPost("/api/admin/kids/notifications", async (UpsertKidsNotificationDto dto, IDbConnection db, FcmService fcm) =>
+        {
+            await EnsureKidsContentSeededAsync(db);
+            var id = string.IsNullOrWhiteSpace(dto.Id) ? $"notif_{Guid.NewGuid().ToString("N")[..8]}" : dto.Id.Trim();
+            await db.ExecuteAsync(@"
+                INSERT INTO kids_notification
+                    (id, title, body, category, class_level, age_min, age_max,
+                     emoji, image_url, action_type, action_target, is_active, updated_at)
+                VALUES
+                    (@Id, @Title, @Body, @Category, @ClassLevel, @AgeMin, @AgeMax,
+                     @Emoji, @ImageUrl, @ActionType, @ActionTarget, @IsActive, now())
+                ON CONFLICT (id) DO UPDATE SET
+                    title = EXCLUDED.title,
+                    body = EXCLUDED.body,
+                    category = EXCLUDED.category,
+                    class_level = EXCLUDED.class_level,
+                    age_min = EXCLUDED.age_min,
+                    age_max = EXCLUDED.age_max,
+                    emoji = EXCLUDED.emoji,
+                    image_url = EXCLUDED.image_url,
+                    action_type = EXCLUDED.action_type,
+                    action_target = EXCLUDED.action_target,
+                    is_active = EXCLUDED.is_active,
+                    updated_at = now()",
+                new
+                {
+                    Id = id,
+                    Title = dto.Title ?? "Puruva Update!",
+                    Body = dto.Body ?? "",
+                    Category = string.IsNullOrWhiteSpace(dto.Category) ? "Daily Quest" : dto.Category.Trim(),
+                    ClassLevel = string.IsNullOrWhiteSpace(dto.ClassLevel) ? "All" : dto.ClassLevel.Trim(),
+                    AgeMin = dto.AgeMin > 0 ? dto.AgeMin : 3,
+                    AgeMax = dto.AgeMax >= dto.AgeMin && dto.AgeMax > 0 ? dto.AgeMax : 12,
+                    Emoji = string.IsNullOrWhiteSpace(dto.Emoji) ? "🔔" : dto.Emoji.Trim(),
+                    ImageUrl = dto.ImageUrl ?? "",
+                    ActionType = string.IsNullOrWhiteSpace(dto.ActionType) ? "open_dashboard" : dto.ActionType.Trim(),
+                    ActionTarget = dto.ActionTarget ?? "",
+                    IsActive = dto.IsActive ?? true
+                });
+
+            if (dto.SendPush == true)
+            {
+                try
+                {
+                    var tokens = await db.QueryAsync<string>(
+                        "SELECT DISTINCT fcm_token FROM app_user WHERE fcm_token IS NOT NULL AND fcm_token <> '' LIMIT 100");
+                    var pushData = new System.Collections.Generic.Dictionary<string, string>
+                    {
+                        ["type"] = "kids_notification",
+                        ["action_type"] = dto.ActionType ?? "open_dashboard",
+                        ["action_target"] = dto.ActionTarget ?? ""
+                    };
+                    foreach (var tok in tokens)
+                    {
+                        await fcm.SendNotificationAsync(db, tok, dto.Title ?? "Puruva Kids!", dto.Body ?? "", dto.ImageUrl, pushData);
+                    }
+                }
+                catch { /* Non-fatal if Firebase not configured locally */ }
+            }
+
+            var version = await ComputeKidsContentVersionAsync(db);
+            return Results.Ok(new { success = true, id, version });
+        });
+
+        // 19. Admin: Update / Toggle Kids Notification
+        app.MapPut("/api/admin/kids/notifications/{id}", async (string id, UpsertKidsNotificationDto dto, IDbConnection db) =>
+        {
+            await EnsureKidsContentSeededAsync(db);
+            var rows = await db.ExecuteAsync(@"
+                UPDATE kids_notification
+                SET title = COALESCE(@Title, title),
+                    body = COALESCE(@Body, body),
+                    category = COALESCE(NULLIF(@Category, ''), category),
+                    class_level = COALESCE(NULLIF(@ClassLevel, ''), class_level),
+                    age_min = CASE WHEN @AgeMin > 0 THEN @AgeMin ELSE age_min END,
+                    age_max = CASE WHEN @AgeMax > 0 THEN @AgeMax ELSE age_max END,
+                    emoji = COALESCE(NULLIF(@Emoji, ''), emoji),
+                    image_url = COALESCE(@ImageUrl, image_url),
+                    action_type = COALESCE(NULLIF(@ActionType, ''), action_type),
+                    action_target = COALESCE(@ActionTarget, action_target),
+                    is_active = COALESCE(@IsActive, is_active),
+                    updated_at = now()
+                WHERE id = @Id",
+                new
+                {
+                    Id = id,
+                    dto.Title,
+                    dto.Body,
+                    dto.Category,
+                    dto.ClassLevel,
+                    dto.AgeMin,
+                    dto.AgeMax,
+                    dto.Emoji,
+                    dto.ImageUrl,
+                    dto.ActionType,
+                    dto.ActionTarget,
+                    dto.IsActive
+                });
+
+            if (rows == 0)
+                return Results.NotFound(new { success = false, error = "Notification not found" });
+
+            var version = await ComputeKidsContentVersionAsync(db);
+            return Results.Ok(new { success = true, id, version });
+        });
+
+        // 20. Admin: Delete Kids Notification
+        app.MapDelete("/api/admin/kids/notifications/{id}", async (string id, IDbConnection db) =>
+        {
+            await EnsureKidsContentSeededAsync(db);
+            await db.ExecuteAsync("DELETE FROM kids_notification WHERE id = @Id", new { Id = id });
+            var version = await ComputeKidsContentVersionAsync(db);
+            return Results.Ok(new { success = true, id, version });
+        });
     }
 
     private static bool _adventureTableReady = false;
@@ -466,6 +816,126 @@ public static class KidsSocialEndpoints
             FROM kids_adventure_world");
         return $"v_{row.max_epoch}_{row.total_count}_{row.active_count}_{row.sort_sum}";
     }
+
+    private static bool _kidsContentTablesReady = false;
+
+    private static async Task EnsureKidsContentSeededAsync(IDbConnection db)
+    {
+        if (!_kidsContentTablesReady)
+        {
+            await db.ExecuteAsync(@"
+                CREATE TABLE IF NOT EXISTS kids_learning_resource (
+                    id TEXT PRIMARY KEY,
+                    resource_type TEXT NOT NULL,
+                    category TEXT NOT NULL DEFAULT 'GK',
+                    class_level TEXT NOT NULL DEFAULT 'Class 1',
+                    age_min INT NOT NULL DEFAULT 4,
+                    age_max INT NOT NULL DEFAULT 10,
+                    language TEXT NOT NULL DEFAULT 'hinglish',
+                    difficulty TEXT NOT NULL DEFAULT 'Easy',
+                    title TEXT NOT NULL,
+                    prompt_text TEXT NOT NULL DEFAULT '',
+                    options_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+                    accepted_answers_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+                    correct_index INT NOT NULL DEFAULT 0,
+                    hint_text TEXT NOT NULL DEFAULT '',
+                    explanation TEXT NOT NULL DEFAULT '',
+                    story_content TEXT NOT NULL DEFAULT '',
+                    moral_text TEXT NOT NULL DEFAULT '',
+                    image_url TEXT NOT NULL DEFAULT '',
+                    emoji TEXT NOT NULL DEFAULT '🌟',
+                    reward_stars INT NOT NULL DEFAULT 3,
+                    world_tag TEXT NOT NULL DEFAULT 'general',
+                    sort_order INT NOT NULL DEFAULT 10,
+                    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+
+                CREATE TABLE IF NOT EXISTS kids_notification (
+                    id TEXT PRIMARY KEY,
+                    title TEXT NOT NULL,
+                    body TEXT NOT NULL DEFAULT '',
+                    category TEXT NOT NULL DEFAULT 'Daily Quest',
+                    class_level TEXT NOT NULL DEFAULT 'All',
+                    age_min INT NOT NULL DEFAULT 3,
+                    age_max INT NOT NULL DEFAULT 12,
+                    emoji TEXT NOT NULL DEFAULT '🔔',
+                    image_url TEXT NOT NULL DEFAULT '',
+                    action_type TEXT NOT NULL DEFAULT 'open_dashboard',
+                    action_target TEXT NOT NULL DEFAULT '',
+                    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );");
+            _kidsContentTablesReady = true;
+        }
+
+        var resCount = await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM kids_learning_resource");
+        if (resCount == 0)
+        {
+            var seeds = new[]
+            {
+                // Questions
+                new { Id = "q_solar_sun", ResourceType = "question", Category = "Science", ClassLevel = "Class 2", AgeMin = 6, AgeMax = 9, Language = "hinglish", Difficulty = "Easy", Title = "Raat ko Sooraj kahan jata hai?", PromptText = "Raat ko Sooraj kahan chala jata hai?", OptionsJson = "[\"Prithvi ghumti hai isliye doosri taraf dikhta hai\", \"Sooraj so jata hai\", \"Samundar mein chhup jata hai\", \"Gayab ho jata hai\"]", AcceptedAnswersJson = "[\"prithvi ghumti hai\", \"earth rotates\"]", CorrectIndex = 0, HintText = "Earth spins like a top!", Explanation = "Prithvi apni axis par ghumti hai (Rotation), isliye jab hamare yahan raat hoti hai, doosri taraf din hota hai!", StoryContent = "", MoralText = "", ImageUrl = "", Emoji = "☀️", RewardStars = 3, WorldTag = "space", SortOrder = 1 },
+                new { Id = "q_animals_dino", ResourceType = "question", Category = "Animals", ClassLevel = "Class 1", AgeMin = 5, AgeMax = 8, Language = "hinglish", Difficulty = "Easy", Title = "Dinosaurs kaise gayab hue?", PromptText = "Dinosaurs prithvi se kaise khatam hue the?", OptionsJson = "[\"Ek bade Asteroid ke takrane se\", \"Sab jungle chale gaye\", \"Unhe neend aa gayi\", \"Sab ud gaye\"]", AcceptedAnswersJson = "[\"asteroid\", \"meteor\"]", CorrectIndex = 0, HintText = "A giant rock came from space!", Explanation = "Karib 6.6 crore saal pehle ek vishal Asteroid Prithvi se takraya tha!", StoryContent = "", MoralText = "", ImageUrl = "", Emoji = "🦕", RewardStars = 3, WorldTag = "museum", SortOrder = 2 },
+                new { Id = "q_math_apples", ResourceType = "question", Category = "Math", ClassLevel = "UKG", AgeMin = 4, AgeMax = 6, Language = "hinglish", Difficulty = "Easy", Title = "Apple Counting", PromptText = "Agar aapke paas 4 seb hain aur Puruva aapko 3 aur de de, toh kul kitne seb honge?", OptionsJson = "[\"7\", \"6\", \"8\", \"5\"]", AcceptedAnswersJson = "[\"7\", \"seven\", \"saat\"]", CorrectIndex = 0, HintText = "4 ke baad 3 ungli gino: 5, 6, ...", Explanation = "4 + 3 = 7 seb! Shabash!", StoryContent = "", MoralText = "", ImageUrl = "", Emoji = "🍎", RewardStars = 2, WorldTag = "school", SortOrder = 3 },
+                // Puzzles & Quests
+                new { Id = "puz_jungle_tracks", ResourceType = "puzzle", Category = "Puzzles", ClassLevel = "Class 1", AgeMin = 4, AgeMax = 8, Language = "hinglish", Difficulty = "Easy", Title = "Bade Footprints Kiske Hain?", PromptText = "Mitti par bade gol nishaan hain aur paas mein sookhe patte toote pade hain. Yeh kis jaanwar ke nishaan hain?", OptionsJson = "[\"Elephant (Haathi)\", \"Cat (Billi)\", \"Frog (Mendhak)\", \"Sparrow (Chidiya)\"]", AcceptedAnswersJson = "[\"elephant\", \"haathi\", \"hathi\"]", CorrectIndex = 0, HintText = "Iski lambi soond (trunk) aur bade kaan hote hain!", Explanation = "Bilkul sahi! Yeh Chhote Haathi ke footprints hain!", StoryContent = "", MoralText = "", ImageUrl = "", Emoji = "🐾", RewardStars = 5, WorldTag = "jungle", SortOrder = 1 },
+                new { Id = "qst_river_bridge", ResourceType = "quest", Category = "Nature", ClassLevel = "Class 2", AgeMin = 5, AgeMax = 9, Language = "hinglish", Difficulty = "Medium", Title = "River Bridge Color Quest", PromptText = "Nadi paar karne ke liye kaunsa rasta sabse surakshit aur mazboot hai?", OptionsJson = "[\"Wooden Bridge (Lakdi ka Pul)\", \"Tez paani mein koodna\", \"Patli si rassi par chalna\", \"Kichad mein chalna\"]", AcceptedAnswersJson = "[\"bridge\", \"pul\", \"wooden bridge\"]", CorrectIndex = 0, HintText = "Hamesha surakshit pul ka istemal karo!", Explanation = "Shabash Explorer! Pul se nadi paar karna sabse safe hai.", StoryContent = "Quest Step 1: Nadi ke paas jao -> Step 2: Pul check karo -> Step 3: Surakshit paar karo!", MoralText = "Safety first in every adventure!", ImageUrl = "", Emoji = "🌉", RewardStars = 5, WorldTag = "jungle", SortOrder = 2 },
+                // Stories
+                new { Id = "st_sher_chuha", ResourceType = "story", Category = "Stories", ClassLevel = "LKG", AgeMin = 3, AgeMax = 7, Language = "hinglish", Difficulty = "Easy", Title = "Sher aur Chuha (Lion & Mouse)", PromptText = "Ek chhote chuhe ne kaise jungle ke raja sher ki jaan bachayi?", OptionsJson = "[]", AcceptedAnswersJson = "[]", CorrectIndex = 0, HintText = "Chhota dost bhi badi madad kar sakta hai!", Explanation = "", StoryContent = "Ek baar ek sher so raha tha. Ek nanha chuha uspar kood gaya. Sher jaag gaya aur gussa hua, par chuhe ke maafi maangne par sher ne use chhod diya. Kuch din baad sher shikari ke jaal mein phans gaya. Chuhe ne apne tez daanton se jaal kaat diya aur sher ko azaad kar diya!", MoralText = "Koi bhi chhota nahi hota — dosti aur daya sabse badi taqat hai!", ImageUrl = "", Emoji = "🦁", RewardStars = 4, WorldTag = "zoo", SortOrder = 1 },
+                new { Id = "st_pyaasa_kauwa", ResourceType = "story", Category = "Stories", ClassLevel = "Nursery", AgeMin = 3, AgeMax = 6, Language = "hinglish", Difficulty = "Easy", Title = "Pyaasa Kauwa (Thirsty Crow)", PromptText = "Chatur kauwe ne matke se paani kaise piya?", OptionsJson = "[]", AcceptedAnswersJson = "[]", CorrectIndex = 0, HintText = "Kankad daal kar paani upar laya!", Explanation = "", StoryContent = "Garmi ke din mein ek pyaase kauwe ko ek matka mila jisme bahut kam paani tha. Usne apni chonch se chhote-chhote kankad matke mein daale. Paani upar aa gaya aur kauwe ne jee bhar kar paani piya!", MoralText = "Jahan chah wahan raah — dimaag aur mehnat se har mushkil aasan hoti hai!", ImageUrl = "", Emoji = "🐦", RewardStars = 4, WorldTag = "park", SortOrder = 2 },
+                // Mystery Boxes
+                new { Id = "mb_api_lion", ResourceType = "mystery_box", Category = "Animals", ClassLevel = "LKG", AgeMin = 3, AgeMax = 7, Language = "hinglish", Difficulty = "Easy", Title = "Jungle Mystery Box 🦁", PromptText = "Who is known as the King of the Jungle? (Type or Tap)", OptionsJson = "[\"Lion\", \"Elephant\", \"Deer\", \"Monkey\"]", AcceptedAnswersJson = "[\"lion\", \"sher\", \"the lion\"]", CorrectIndex = 0, HintText = "It has a big golden mane and roars loudly!", Explanation = "Lion (Sher) jungle ka raja kehlata hai!", StoryContent = "", MoralText = "", ImageUrl = "", Emoji = "🎁", RewardStars = 5, WorldTag = "zoo", SortOrder = 1 },
+                new { Id = "mb_api_rainbow", ResourceType = "mystery_box", Category = "Nature", ClassLevel = "Class 1", AgeMin = 4, AgeMax = 9, Language = "hinglish", Difficulty = "Easy", Title = "Sky Mystery Box 🌈", PromptText = "Barish ke baad aasman mein dikhne wale Indradhanush (Rainbow) mein kitne rang hote hain?", OptionsJson = "[\"7\", \"5\", \"9\", \"3\"]", AcceptedAnswersJson = "[\"7\", \"seven\", \"saat\"]", CorrectIndex = 0, HintText = "VIBGYOR gin kar dekho!", Explanation = "Rainbow mein 7 sundar rang hote hain: Violet, Indigo, Blue, Green, Yellow, Orange, Red!", StoryContent = "", MoralText = "", ImageUrl = "", Emoji = "🌈", RewardStars = 5, WorldTag = "hill_station", SortOrder = 2 }
+            };
+
+            foreach (var s in seeds)
+            {
+                await db.ExecuteAsync(@"
+                    INSERT INTO kids_learning_resource
+                        (id, resource_type, category, class_level, age_min, age_max, language, difficulty,
+                         title, prompt_text, options_json, accepted_answers_json, correct_index,
+                         hint_text, explanation, story_content, moral_text, image_url, emoji,
+                         reward_stars, world_tag, sort_order, is_active)
+                    VALUES
+                        (@Id, @ResourceType, @Category, @ClassLevel, @AgeMin, @AgeMax, @Language, @Difficulty,
+                         @Title, @PromptText, @OptionsJson::jsonb, @AcceptedAnswersJson::jsonb, @CorrectIndex,
+                         @HintText, @Explanation, @StoryContent, @MoralText, @ImageUrl, @Emoji,
+                         @RewardStars, @WorldTag, @SortOrder, TRUE)
+                    ON CONFLICT (id) DO NOTHING", s);
+            }
+        }
+
+        var notifCount = await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM kids_notification");
+        if (notifCount == 0)
+        {
+            await db.ExecuteAsync(@"
+                INSERT INTO kids_notification
+                    (id, title, body, category, class_level, age_min, age_max, emoji, action_type, action_target, is_active)
+                VALUES
+                    ('notif_daily_mystery', '🎁 Aaj ka Mystery Box Khulo!', 'Sahi jawab do aur 5 bonus stars jeeto!', 'Mystery Alert', 'All', 3, 12, '🎁', 'open_mystery_box', '', TRUE),
+                    ('notif_jungle_story', '🌴 Jungle Mystery Adventure Ready!', 'Chhote Haathi ko dhoondhne Puruva ke saath chalo!', 'Daily Quest', 'All', 4, 10, '🌴', 'open_adventure', 'jungle_mystery_01', TRUE)
+                ON CONFLICT (id) DO NOTHING");
+        }
+    }
+
+    private static async Task<string> ComputeKidsContentVersionAsync(IDbConnection db)
+    {
+        var r = await db.QuerySingleAsync<dynamic>(@"
+            SELECT
+                COALESCE(MAX(EXTRACT(EPOCH FROM updated_at))::bigint, 0) AS max_epoch,
+                COUNT(*)::int AS total_count,
+                COALESCE(SUM(CASE WHEN is_active THEN 1 ELSE 0 END), 0)::int AS active_count
+            FROM kids_learning_resource");
+        var n = await db.QuerySingleAsync<dynamic>(@"
+            SELECT
+                COALESCE(MAX(EXTRACT(EPOCH FROM updated_at))::bigint, 0) AS max_epoch,
+                COUNT(*)::int AS total_count,
+                COALESCE(SUM(CASE WHEN is_active THEN 1 ELSE 0 END), 0)::int AS active_count
+            FROM kids_notification");
+        return $"kc_{r.max_epoch}_{r.total_count}_{r.active_count}_{n.max_epoch}_{n.total_count}_{n.active_count}";
+    }
 }
 
 public record KidsMatchmakingDto(Guid UserId, string? ChildName = "Champion", string? AgeBand = "6-8", string? GameId = "memory_match", string? CallMode = "audio_video");
@@ -489,3 +959,43 @@ public record UpsertKidsAdventureDto(
 );
 public record ReorderKidsAdventureItemDto(string Id, int SortOrder);
 public record ReorderKidsAdventuresDto(List<ReorderKidsAdventureItemDto> Items);
+public record UpsertKidsResourceDto(
+    string? Id = null,
+    string? ResourceType = null,
+    string? Category = null,
+    string? ClassLevel = null,
+    int AgeMin = 0,
+    int AgeMax = 0,
+    string? Language = null,
+    string? Difficulty = null,
+    string? Title = null,
+    string? PromptText = null,
+    string? OptionsJson = null,
+    string? AcceptedAnswersJson = null,
+    int? CorrectIndex = null,
+    string? HintText = null,
+    string? Explanation = null,
+    string? StoryContent = null,
+    string? MoralText = null,
+    string? ImageUrl = null,
+    string? Emoji = null,
+    int RewardStars = 0,
+    string? WorldTag = null,
+    int? SortOrder = null,
+    bool? IsActive = null
+);
+public record UpsertKidsNotificationDto(
+    string? Id = null,
+    string? Title = null,
+    string? Body = null,
+    string? Category = null,
+    string? ClassLevel = null,
+    int AgeMin = 0,
+    int AgeMax = 0,
+    string? Emoji = null,
+    string? ImageUrl = null,
+    string? ActionType = null,
+    string? ActionTarget = null,
+    bool? IsActive = null,
+    bool? SendPush = false
+);
