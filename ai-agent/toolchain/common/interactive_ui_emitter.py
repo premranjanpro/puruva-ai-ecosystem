@@ -48,7 +48,12 @@ class InteractiveUiEmitterMixin:
             try:
                 raw_bytes = json.dumps(payload).encode("utf-8")
                 await room.local_participant.publish_data(raw_bytes, reliable=True)
-                logger.info(f"📱 [InteractiveUI] Published '{payload['component']}' sheet (id={payload['sheet_id']}) to LiveKit room.")
+                logger.info(f"📱 [AUDIT:SHEET] action={payload['action']} component={payload['component']} id={payload['sheet_id']} title='{payload['title']}' subtitle='{payload['subtitle']}'")
+                if hasattr(self, "_persist_audit_trace"):
+                    self._persist_audit_trace(
+                        "ui_sheet",
+                        f"📱 BOTTOM SHEET [{payload['action']}]: component={payload['component']} | id={payload['sheet_id']} | title={payload['title']} | subtitle={payload['subtitle']}"
+                    )
                 return True
             except Exception as e:
                 logger.warning(f"⚠️ [InteractiveUI] Failed to publish sheet packet: {e}")

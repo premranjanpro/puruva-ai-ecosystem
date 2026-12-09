@@ -66,12 +66,29 @@ class BaseToolContext(llm.FunctionContext):
         self.disconnect_pending = val
 
     def record_tool_invocation(self, tool_name: str, details: Dict[str, Any]):
-        """Tracks every tool invocation in in-memory session history."""
+        """Tracks every tool invocation in memory AND persists a structured trace to Admin session log."""
         self.session_data["tool_history"].append({
             "tool": tool_name,
             "timestamp": time.time(),
             **details
         })
+        logger.info(f"🔧 [AUDIT:TOOL] call={self.call_session_id} tool={tool_name} params={details}")
+        self._persist_audit_trace("tool", f"🔧 TOOL: {tool_name} | params={json.dumps(details, ensure_ascii=False)[:400]}")
+
+    def _persist_audit_trace(self, role: str, content: str):
+        """Fire-and-forget async log of tool/UI events into Admin session messages."""
+        if not self.call_session_id or not self.api_base_url:
+            return
+        try:
+            import asyncio, aiohttp
+            async def _send():
+                url = f"{self.api_base_url}/api/ai/calls/{self.call_session_id}/messages"
+                async with aiohttp.ClientSession() as sess:
+                    await sess.post(url, json={"role": role, "content": content}, timeout=aiohttp.ClientTimeout(total=3))
+            loop = asyncio.get_running_loop()
+            loop.create_task(_send())
+        except Exception:
+            pass
 
     def request_disconnect(self, reason: str = "user_requested"):
         """

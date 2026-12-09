@@ -2448,7 +2448,13 @@ class KidsGamesToolsMixin:
         self._start_quiz_inactivity_watchdog(final_options, final_correct, clue)
 
         return (
-            f"Dekho superstar! Screen par ek pyari si tasveer aa gayi hai! {final_question} "
+            random.choice([
+                f"Dekho screen par! {final_question} ",
+                f"Ye dekho! {final_question} ",
+                f"Naya sawaal! {final_question} ",
+                f"Batao toh — {final_question} ",
+                f"Chalo dekhein! {final_question} ",
+            ])
             f"Bolke batao ya screen par touch karo!"
         )
 
@@ -2474,7 +2480,11 @@ class KidsGamesToolsMixin:
                 # Child took time: Read options aloud like a loving teacher
                 logger.info("⏳ [VisualQuiz] Child is thinking/quiet for 6s. Reading options aloud...")
                 opt_str = f"Pehla hai {options[0]}, doosra hai {options[1]}, aur teesra hai {options[2]}"
-                prompt_speech = f"Arey champ! Lagta hai aap soch rahe ho! Dekho screen par options hain: {opt_str}! Kaun sa sahi lagta hai? Bolke batao ya screen pe touch karo!"
+                prompt_speech = random.choice([
+                    f"Soch rahe ho? Options hain: {opt_str}. Kaun sa sahi lagta hai?",
+                    f"Ek chhota hint — screen par {opt_str} hain! Touch karo ya bolke batao.",
+                    f"Koi jaldi nahi! {opt_str} me se sahi wala chuno!",
+                ])
 
                 agent = getattr(self, "agent", None)
                 if agent and hasattr(agent, "say"):
