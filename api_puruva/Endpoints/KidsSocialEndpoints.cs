@@ -918,11 +918,16 @@ public static class KidsSocialEndpoints
             HttpContext httpContext) =>
         {
             await EnsureKidsContentSeededAsync(db);
-            var credJson = await db.ExecuteScalarAsync<string>("SELECT config_json::text FROM integration_credential WHERE provider_type='livekit' AND is_active=true");
+            string? credJson = null;
+            try
+            {
+                credJson = await db.ExecuteScalarAsync<string?>("SELECT config_json::text FROM integration_credential WHERE provider_type='livekit' AND is_active=true LIMIT 1");
+            }
+            catch { }
             var config = string.IsNullOrWhiteSpace(credJson) ? null : JsonSerializer.Deserialize<Dictionary<string, string>>(credJson);
-            var apiKey = config != null && config.TryGetValue("apiKey", out var ak) ? ak : "devkey";
-            var apiSecret = config != null && config.TryGetValue("apiSecret", out var asec) ? asec : "devsecretkeyshouldbe48characterslongforsecurity!";
-            var rawLiveKitUrl = config != null && config.TryGetValue("url", out var u) ? u : "ws://localhost:7880";
+            var apiKey = config != null && config.TryGetValue("apiKey", out var ak) ? ak : (Environment.GetEnvironmentVariable("LiveKit__ApiKey") ?? "devkey");
+            var apiSecret = config != null && config.TryGetValue("apiSecret", out var asec) ? asec : (Environment.GetEnvironmentVariable("LiveKit__ApiSecret") ?? "devsecretkeyshouldbe48characterslongforsecurity!");
+            var rawLiveKitUrl = config != null && config.TryGetValue("url", out var u) ? u : (Environment.GetEnvironmentVariable("LiveKit__Url") ?? "ws://livekit:7880");
             var requestHost = httpContext.Request.Host.Host;
             if (Uri.TryCreate(rawLiveKitUrl, UriKind.Absolute, out var lkUri) &&
                 (lkUri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||

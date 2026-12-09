@@ -411,12 +411,7 @@ public static class AiCallEndpoints
                 new { callerId, roomName, personaRate }
             );
 
-            // Fetch LiveKit credentials
-            var credJson = await db.ExecuteScalarAsync<string>("SELECT config_json::text FROM integration_credential WHERE provider_type='livekit' AND is_active=true");
-            var config = string.IsNullOrWhiteSpace(credJson) ? null : JsonSerializer.Deserialize<Dictionary<string, string>>(credJson);
-            var apiKey = config != null && config.TryGetValue("apiKey", out var ak) ? ak : "devkey";
-            var apiSecret = config != null && config.TryGetValue("apiSecret", out var asec) ? asec : "devsecretkeyshouldbe48characterslongforsecurity!";
-            var rawLiveKitUrl = config != null && config.TryGetValue("url", out var u) ? u : "ws://localhost:7880";
+            var (apiKey, apiSecret, rawLiveKitUrl) = await GetLiveKitConfigAsync(db);
             var liveKitUrl = ResolvePublicLiveKitUrl(rawLiveKitUrl, httpContext.Request.Host.Host);
 
             // Build metadata payload for Python Agent
@@ -670,10 +665,7 @@ public static class AiCallEndpoints
             string hostCity = (string)(host.city ?? "Online");
 
             // Generate LiveKit token for the host into the SAME room
-            var credJson = await db.ExecuteScalarAsync<string>("SELECT config_json::text FROM integration_credential WHERE provider_type='livekit' AND is_active=true");
-            var config = string.IsNullOrWhiteSpace(credJson) ? null : JsonSerializer.Deserialize<Dictionary<string, string>>(credJson);
-            var apiKey = config != null && config.TryGetValue("apiKey", out var ak) ? ak : "devkey";
-            var apiSecret = config != null && config.TryGetValue("apiSecret", out var asec) ? asec : "devsecretkeyshouldbe48characterslongforsecurity!";
+            var (apiKey, apiSecret, _) = await GetLiveKitConfigAsync(db);
             var hostToken = livekit.CreateToken(apiKey, apiSecret, dto.RoomName, hostUserId.ToString());
 
             // Create call_session entry for this bridged call so /api/calls/{callId}/accept succeeds
@@ -815,12 +807,7 @@ public static class AiCallEndpoints
                 new { callerId, roomName }
             );
 
-            // Fetch LiveKit credentials
-            var credJson = await db.ExecuteScalarAsync<string>("SELECT config_json::text FROM integration_credential WHERE provider_type='livekit' AND is_active=true");
-            var config = string.IsNullOrWhiteSpace(credJson) ? null : JsonSerializer.Deserialize<Dictionary<string, string>>(credJson);
-            var apiKey = config != null && config.TryGetValue("apiKey", out var ak) ? ak : "devkey";
-            var apiSecret = config != null && config.TryGetValue("apiSecret", out var asec) ? asec : "devsecretkeyshouldbe48characterslongforsecurity!";
-            var rawLiveKitUrl = config != null && config.TryGetValue("url", out var u) ? u : "ws://localhost:7880";
+            var (apiKey, apiSecret, rawLiveKitUrl) = await GetLiveKitConfigAsync(db);
             var liveKitUrl = ResolvePublicLiveKitUrl(rawLiveKitUrl, httpContext.Request.Host.Host);
 
             // Build metadata payload for Python Agent
@@ -1940,12 +1927,7 @@ public static class AiCallEndpoints
                 VALUES(@adminId, @targetUserId, @roomName, 'ringing', @personaRate, TRUE, now()) RETURNING id",
                 new { adminId, targetUserId, roomName, personaRate });
 
-            // Fetch LiveKit credentials
-            var credJson = await db.ExecuteScalarAsync<string>("SELECT config_json::text FROM integration_credential WHERE provider_type='livekit' AND is_active=true");
-            var config = string.IsNullOrWhiteSpace(credJson) ? null : JsonSerializer.Deserialize<Dictionary<string, string>>(credJson);
-            var apiKey = config != null && config.TryGetValue("apiKey", out var ak) ? ak : "devkey";
-            var apiSecret = config != null && config.TryGetValue("apiSecret", out var asec) ? asec : "devsecretkeyshouldbe48characterslongforsecurity!";
-            var rawLiveKitUrl = config != null && config.TryGetValue("url", out var u) ? u : "ws://localhost:7880";
+            var (apiKey, apiSecret, rawLiveKitUrl) = await GetLiveKitConfigAsync(db);
             var liveKitUrl = ResolvePublicLiveKitUrl(rawLiveKitUrl, httpContext.Request.Host.Host);
 
             var metadataObj = new
@@ -2129,11 +2111,7 @@ public static class AiCallEndpoints
             await db.ExecuteAsync("UPDATE ai_campaign_lead SET call_session_id=@callId WHERE id=@leadId", new { callId, leadId });
 
             // LiveKit token
-            var credJson = await db.ExecuteScalarAsync<string>("SELECT config_json::text FROM integration_credential WHERE provider_type='livekit' AND is_active=true");
-            var config = string.IsNullOrWhiteSpace(credJson) ? null : JsonSerializer.Deserialize<Dictionary<string, string>>(credJson);
-            var apiKey = config != null && config.TryGetValue("apiKey", out var ak) ? ak : "devkey";
-            var apiSecret = config != null && config.TryGetValue("apiSecret", out var asec) ? asec : "devsecretkeyshouldbe48characterslongforsecurity!";
-            var rawLiveKitUrl = config != null && config.TryGetValue("url", out var u) ? u : "ws://localhost:7880";
+            var (apiKey, apiSecret, rawLiveKitUrl) = await GetLiveKitConfigAsync(db);
             var liveKitUrl = ResolvePublicLiveKitUrl(rawLiveKitUrl, httpContext.Request.Host.Host);
 
             var metadataObj = new
@@ -2615,6 +2593,31 @@ public static class AiCallEndpoints
 
             return Results.Ok(new { success = true, user_id = dto.UserId });
         });
+    }
+
+    private static async Task<(string apiKey, string apiSecret, string url)> GetLiveKitConfigAsync(IDbConnection db)
+    {
+        var fallbackUrl = Environment.GetEnvironmentVariable("LiveKit__Url") ?? "ws://livekit:7880";
+        var fallbackKey = Environment.GetEnvironmentVariable("LiveKit__ApiKey") ?? "devkey";
+        var fallbackSecret = Environment.GetEnvironmentVariable("LiveKit__ApiSecret") ?? "devsecretkeyshouldbe48characterslongforsecurity!";
+        try
+        {
+            var credJson = await db.ExecuteScalarAsync<string?>(
+                "SELECT config_json::text FROM integration_credential WHERE provider_type='livekit' AND is_active=true LIMIT 1");
+            if (!string.IsNullOrWhiteSpace(credJson))
+            {
+                var config = JsonSerializer.Deserialize<Dictionary<string, string>>(credJson);
+                if (config != null)
+                {
+                    var key = config.TryGetValue("apiKey", out var ak) && !string.IsNullOrWhiteSpace(ak) ? ak : fallbackKey;
+                    var sec = config.TryGetValue("apiSecret", out var asec) && !string.IsNullOrWhiteSpace(asec) ? asec : fallbackSecret;
+                    var url = config.TryGetValue("url", out var u) && !string.IsNullOrWhiteSpace(u) ? u : fallbackUrl;
+                    return (key, sec, url);
+                }
+            }
+        }
+        catch { /* integration_credential table may not exist; use env/default fallback */ }
+        return (fallbackKey, fallbackSecret, fallbackUrl);
     }
 
     private static string ResolvePublicLiveKitUrl(string rawUrl, string? requestHost)

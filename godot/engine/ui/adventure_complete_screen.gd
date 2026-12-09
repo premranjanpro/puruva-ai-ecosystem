@@ -37,9 +37,11 @@ func _on_adventure_complete(badge: String, stars: int) -> void:
 		_message_label.text = "Wah! Kya baat hai! Tumne poora adventure complete kar liya! 🎉"
 
 	visible = true
-	modulate.a = 0.0
-	var tween := create_tween()
-	tween.tween_property(self, "modulate:a", 1.0, 0.4)
+	var panel := get_node_or_null("Panel") as Control
+	if panel:
+		panel.modulate.a = 0.0
+		var tween := create_tween()
+		tween.tween_property(panel, "modulate:a", 1.0, 0.4)
 
 	_auto_dismiss_timer = get_tree().create_timer(6.0)
 	_auto_dismiss_timer.timeout.connect(_on_continue)

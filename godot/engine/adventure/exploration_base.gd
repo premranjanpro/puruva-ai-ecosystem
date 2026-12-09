@@ -25,7 +25,7 @@ func _ready() -> void:
 		back_btn.pressed.connect(func(): WorldManager.return_to_hub())
 
 func _input(event: InputEvent) -> void:
-	var screen_w := get_viewport().size.x
+	var screen_w: float = float(get_viewport().get_visible_rect().size.x)
 	if event is InputEventScreenTouch:
 		if event.pressed and event.position.x < screen_w * 0.45:
 			_joystick_active = true
@@ -48,11 +48,11 @@ func _input(event: InputEvent) -> void:
 					_joystick_base.visible = false
 	elif event is InputEventScreenDrag:
 		if event.index == _orbit_touch_index:
-			var cam_delta := event.position - _orbit_last_pos
+			var cam_delta: Vector2 = event.position - _orbit_last_pos
 			_orbit_yaw -= cam_delta.x * 0.006
 			_orbit_last_pos = event.position
 		elif _joystick_active:
-			var delta := (event.position - _joystick_origin).limit_length(50.0)
+			var delta: Vector2 = (event.position - _joystick_origin).limit_length(50.0)
 			_joystick_dir = delta / 50.0
 			if _joystick_knob:
 				_joystick_knob.position = Vector2(30, 30) + delta

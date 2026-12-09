@@ -66,8 +66,6 @@ custom_minimum_size = Vector2(0, 44)
 ; Global dialogue UI (persists across scene transitions — shown by EventBus signals)
 [node name="GlobalDialogueLayer" type="CanvasLayer" parent="."]
 layer = 15
-
-[node name="GlobalDialogueUI" type="Node" parent="GlobalDialogueLayer"]
 script = ExtResource("4_dialogue")
 
 [node name="BubblePanel" type="PanelContainer" parent="GlobalDialogueLayer"]
