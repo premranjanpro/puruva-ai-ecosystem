@@ -11,6 +11,8 @@ import '../services/api_client.dart';
 import '../services/ai_call_service.dart';
 import '../services/kids_app_control_service.dart';
 import '../services/kids_content_sync_service.dart';
+import '../services/kids_profile_service.dart';
+import '../widgets/kids_profile_modal.dart';
 import '../services/ringtone_service.dart';
 import '../services/signalr_service.dart';
 import '../services/agent_skill_bridge.dart';
@@ -159,7 +161,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
 
     _refreshRandomPromptStarters();
     KidsContentSyncService.instance.addListener(_onKidsContentSynced);
-    KidsContentSyncService.instance.syncIfNeeded();
+    _initProfileAndAgeSync();
     KidsAppControlService.instance.fetchAndApply();
     SignalRService().init();
     _initTts();
@@ -1068,6 +1070,29 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
     if (!mounted) return;
     setState(() => _characterEmotion = 'neutral');
     _startRandomActivity(_currentActivityId, _selectedCategory);
+  }
+
+  Future<void> _initProfileAndAgeSync() async {
+    await KidsProfileService.instance.load();
+    if (!mounted) return;
+    if (!KidsProfileService.instance.hasAge) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) return;
+        await KidsProfileModal.show(context, isFirstTime: true);
+        _pushProfileToAgent();
+      });
+    } else {
+      await KidsContentSyncService.instance.syncIfNeeded(age: KidsProfileService.instance.age);
+    }
+  }
+
+  void _pushProfileToAgent() {
+    try {
+      final p = KidsProfileService.instance;
+      if (!p.hasAge || _room?.localParticipant == null) return;
+      final payload = jsonEncode({'type': 'kids_profile_update', ...p.toPayload()});
+      _room!.localParticipant!.publishData(utf8.encode(payload), reliable: true);
+    } catch (_) {}
   }
 
   @override

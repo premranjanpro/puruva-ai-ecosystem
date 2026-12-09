@@ -15,6 +15,7 @@ class KidsContentSyncService extends ChangeNotifier {
   static const _payloadKey = 'kids_content_sync_payload';
 
   String _version = '';
+  int? _syncedAge;
   bool _initialized = false;
 
   List<Map<String, dynamic>> _questions = [];
@@ -22,22 +23,30 @@ class KidsContentSyncService extends ChangeNotifier {
   List<Map<String, dynamic>> _quests = [];
   List<Map<String, dynamic>> _stories = [];
   List<Map<String, dynamic>> _mysteryBoxes = [];
+  List<Map<String, dynamic>> _alphabets = [];
+  List<Map<String, dynamic>> _varnamala = [];
+  List<Map<String, dynamic>> _counting = [];
   List<Map<String, dynamic>> _notifications = [];
 
   String get version => _version;
+  int? get syncedAge => _syncedAge;
   List<Map<String, dynamic>> get questions => _questions;
   List<Map<String, dynamic>> get puzzles => _puzzles;
   List<Map<String, dynamic>> get quests => _quests;
   List<Map<String, dynamic>> get stories => _stories;
   List<Map<String, dynamic>> get mysteryBoxes => _mysteryBoxes;
+  List<Map<String, dynamic>> get alphabets => _alphabets;
+  List<Map<String, dynamic>> get varnamala => _varnamala;
+  List<Map<String, dynamic>> get counting => _counting;
   List<Map<String, dynamic>> get notifications => _notifications;
 
-  /// Loads cached payload immediately (zero network latency) and checks API version.
-  Future<void> syncIfNeeded({int? age, String? classLevel}) async {
+  /// Loads cached payload immediately (zero network latency) and checks API version + age filter.
+  Future<void> syncIfNeeded({int? age, String? classLevel, bool forceRefresh = false}) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       if (!_initialized) {
         _version = prefs.getString(_versionKey) ?? '';
+        _syncedAge = prefs.getInt('kids_content_sync_age');
         final cached = prefs.getString(_payloadKey);
         if (cached != null && cached.isNotEmpty) {
           _applyPayload(jsonDecode(cached) as Map<String, dynamic>);
@@ -45,8 +54,9 @@ class KidsContentSyncService extends ChangeNotifier {
         _initialized = true;
       }
 
+      final ageChanged = age != null && _syncedAge != age;
       final params = <String, String>{
-        if (_version.isNotEmpty) 'version': _version,
+        if (_version.isNotEmpty && !forceRefresh && !ageChanged) 'version': _version,
         if (age != null) 'age': age.toString(),
         if (classLevel != null && classLevel.isNotEmpty) 'class_level': classLevel,
       };
@@ -63,8 +73,10 @@ class KidsContentSyncService extends ChangeNotifier {
         if (!upToDate) {
           final newVersion = (data['version'] ?? '').toString();
           _version = newVersion;
+          _syncedAge = age;
           _applyPayload(data);
           await prefs.setString(_versionKey, newVersion);
+          if (age != null) await prefs.setInt('kids_content_sync_age', age);
           await prefs.setString(_payloadKey, jsonEncode(data));
           notifyListeners();
         }
@@ -80,6 +92,9 @@ class KidsContentSyncService extends ChangeNotifier {
     _quests = _toList(data['quests']);
     _stories = _toList(data['stories']);
     _mysteryBoxes = _toList(data['mystery_boxes']);
+    _alphabets = _toList(data['alphabets']);
+    _varnamala = _toList(data['varnamala']);
+    _counting = _toList(data['counting']);
     _notifications = _toList(data['notifications']);
   }
 

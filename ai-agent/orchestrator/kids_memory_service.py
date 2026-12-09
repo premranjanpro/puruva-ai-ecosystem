@@ -197,4 +197,28 @@ class KidsMemoryService:
                 f"favorite_world={long_term.get('favorite_world', 'zoo')}"
             )
 
+        # Pull recent answer history for warm personal recall (zero extra tokens bloat)
+        if user_id:
+            try:
+                async with aiohttp.ClientSession() as session:
+                    async with session.get(
+                        f"{API_BASE_URL}/api/admin/kids/answers",
+                        params={"user_id": user_id, "limit": 8},
+                        timeout=aiohttp.ClientTimeout(total=2.0),
+                    ) as resp:
+                        if resp.status == 200:
+                            ans_data = await resp.json()
+                            rows = ans_data.get("answers") or []
+                            if rows:
+                                correct_cnt = sum(1 for r in rows if r.get("is_correct"))
+                                last_q = rows[0].get("question_id", "")
+                                last_diff = rows[0].get("difficulty", "Easy")
+                                parts.append(
+                                    f"Recent Practice: {correct_cnt}/{len(rows)} correct, "
+                                    f"last_activity={last_q}, level={last_diff}. "
+                                    "Warmly recall this in conversation!"
+                                )
+            except Exception:
+                pass
+
         return "\n".join(parts)
