@@ -9,6 +9,7 @@ import 'package:flutter_tts/flutter_tts.dart';
 
 import '../services/api_client.dart';
 import '../services/ai_call_service.dart';
+import '../services/kids_content_sync_service.dart';
 import '../services/ringtone_service.dart';
 import '../services/agent_skill_bridge.dart';
 import '../widgets/dynamic_voice_waveform.dart';
@@ -98,8 +99,38 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
   // Dynamic Random Voice Prompt Starters (Refreshes dynamically with rich kids curiosities)
   List<Map<String, dynamic>> _randomPromptStarters = [];
 
+  void _onKidsContentSynced() {
+    if (!mounted) return;
+    _refreshRandomPromptStarters();
+  }
+
   void _refreshRandomPromptStarters() {
-    final list = List<Map<String, dynamic>>.from(_masterPromptStarters);
+    final sync = KidsContentSyncService.instance;
+    final List<Map<String, dynamic>> syncedList = [];
+    for (final item in [...sync.questions, ...sync.puzzles, ...sync.quests, ...sync.stories]) {
+      final type = (item['resource_type'] ?? 'question').toString();
+      final cat = (item['category'] ?? 'GK').toString();
+      final cls = (item['class_level'] ?? 'Class 1').toString();
+      final ageMin = item['age_min'] ?? 4;
+      final ageMax = item['age_max'] ?? 10;
+      syncedList.add({
+        'id': item['id'],
+        'emoji': item['emoji'] ?? '🌟',
+        'title': '${item['title']} ($cat • $cls)',
+        'topicKey': type == 'story' ? 'api_story' : 'api_quiz',
+        'gradient': type == 'story'
+            ? [const Color(0xff10b981), const Color(0xff06b6d4)]
+            : (type == 'puzzle' || type == 'quest'
+                ? [const Color(0xff8b5cf6), const Color(0xffec4899)]
+                : [const Color(0xfff59e0b), const Color(0xffef4444)]),
+        'api_resource': item,
+        'meta_label': '$cat • $cls • Age $ageMin-$ageMax',
+      });
+    }
+
+    final list = syncedList.isNotEmpty
+        ? syncedList
+        : List<Map<String, dynamic>>.from(_masterPromptStarters);
     list.shuffle();
     setState(() {
       _randomPromptStarters = list.take(5).toList();
@@ -125,6 +156,8 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
     )..repeat();
 
     _refreshRandomPromptStarters();
+    KidsContentSyncService.instance.addListener(_onKidsContentSynced);
+    KidsContentSyncService.instance.syncIfNeeded();
     _initTts();
     _updateKaraokeWords(_liveSubtitle);
     _connectToLiveKit();
@@ -1018,6 +1051,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    KidsContentSyncService.instance.removeListener(_onKidsContentSynced);
     _callTimer?.cancel();
     _karaokeTimer?.cancel();
     _listeningRippleController.dispose();
@@ -1607,6 +1641,12 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // ── Admin Synced Notification Pill (if active) ────────────────────
+              if (KidsContentSyncService.instance.notifications.isNotEmpty) ...[
+                _buildSyncedNotificationPill(KidsContentSyncService.instance.notifications.first),
+                SizedBox(height: vSpacing),
+              ],
+
               // ── Puruva Adventure World Banner ─────────────────────────────────
               _buildAdventureWorldBanner(isCompact: isVeryCompact),
               SizedBox(height: vSpacing),
@@ -1706,8 +1746,109 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
     );
   }
 
+  Widget _buildSyncedNotificationPill(Map<String, dynamic> notif) {
+    final emoji = (notif['emoji'] ?? '🔔').toString();
+    final title = (notif['title'] ?? '').toString();
+    final body = (notif['body'] ?? '').toString();
+    final actionType = (notif['action_type'] ?? 'open_dashboard').toString();
+    return GestureDetector(
+      onTap: () {
+        HapticFeedback.lightImpact();
+        if (actionType == 'open_mystery_box') {
+          _openMysteryBox();
+        } else if (actionType == 'open_adventure') {
+          Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => AdventureMapScreen(callId: _currentCallId)),
+          );
+        } else {
+          _speakText('$title. $body');
+        }
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: const Color(0x22fbbf24),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: const Color(0x55fbbf24)),
+        ),
+        child: Row(
+          children: [
+            Text(emoji, style: const TextStyle(fontSize: 14)),
+            const SizedBox(width: 7),
+            Expanded(
+              child: Text(
+                '$title — $body',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Color(0xfffde68a), fontSize: 11.5, fontWeight: FontWeight.w600),
+              ),
+            ),
+            const Icon(Icons.chevron_right_rounded, color: Color(0xfffbbf24), size: 16),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _onPromptStartersTapped(Map<String, dynamic> prompt) {
     HapticFeedback.mediumImpact();
+    final apiRes = prompt['api_resource'] as Map<String, dynamic>?;
+    if (apiRes != null) {
+      final type = (apiRes['resource_type'] ?? 'question').toString();
+      final cat = (apiRes['category'] ?? 'GK').toString();
+      final cls = (apiRes['class_level'] ?? 'Class 1').toString();
+      final ageMin = apiRes['age_min'] ?? 4;
+      final ageMax = apiRes['age_max'] ?? 10;
+      final badge = '$cat • $cls • Age $ageMin-$ageMax';
+
+      if (type == 'story') {
+        final storyText = (apiRes['story_content'] ?? apiRes['prompt_text'] ?? '').toString();
+        final moral = (apiRes['moral_text'] ?? '').toString();
+        setState(() {
+          _activeQuizQuestionData = null;
+          _activeInteractiveSheetData = {
+            'sheet_id': 'story_${apiRes['id']}',
+            'component': 'story',
+            'title': (apiRes['title'] ?? 'Story').toString(),
+            'badge': badge.toUpperCase(),
+            'story': {
+              'title': (apiRes['title'] ?? '').toString(),
+              'body': storyText,
+              'moral': moral,
+              'image_url': (apiRes['image_url'] ?? '').toString(),
+            },
+            'dialogue': storyText,
+          };
+          _liveSubtitle = storyText;
+          _updateKaraokeWords(storyText);
+        });
+        _speakText(storyText);
+        return;
+      }
+
+      final opts = KidsContentSyncService.parseJsonStringList(apiRes['options_json']);
+      final questionText = (apiRes['prompt_text'] ?? apiRes['title'] ?? '').toString();
+      final exp = (apiRes['explanation'] ?? apiRes['hint_text'] ?? 'Shabash!').toString();
+      setState(() {
+        _activeInteractiveSheetData = null;
+        _activeQuizQuestionData = {
+          'id': apiRes['id'],
+          'title': (apiRes['title'] ?? '').toString(),
+          'question': questionText,
+          'options': opts.isNotEmpty ? opts : ['Yes', 'No'],
+          'correct_index': (apiRes['correct_index'] as num?)?.toInt() ?? 0,
+          'explanation': exp,
+          'stars': (apiRes['reward_stars'] as num?)?.toInt() ?? 3,
+          'badge': badge,
+          'image_url': (apiRes['image_url'] ?? '').toString(),
+        };
+        _liveSubtitle = questionText;
+        _updateKaraokeWords(questionText);
+      });
+      _speakText(questionText);
+      return;
+    }
+
     final topicKey = prompt['topicKey'] as String? ?? 'topic_curiosity';
     final title = prompt['title'] as String? ?? '';
     final explanation = prompt['explanation'] as String? ?? '';

@@ -1,0 +1,103 @@
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'api_client.dart';
+
+/// Versioned delta-sync service for all Kids content:
+/// Questions, Puzzles, Quests, Stories, Mystery Boxes, and Notifications.
+/// Caches locally in SharedPreferences and only re-downloads when API version changes.
+class KidsContentSyncService extends ChangeNotifier {
+  KidsContentSyncService._();
+  static final KidsContentSyncService instance = KidsContentSyncService._();
+
+  static const _versionKey = 'kids_content_sync_version';
+  static const _payloadKey = 'kids_content_sync_payload';
+
+  String _version = '';
+  bool _initialized = false;
+
+  List<Map<String, dynamic>> _questions = [];
+  List<Map<String, dynamic>> _puzzles = [];
+  List<Map<String, dynamic>> _quests = [];
+  List<Map<String, dynamic>> _stories = [];
+  List<Map<String, dynamic>> _mysteryBoxes = [];
+  List<Map<String, dynamic>> _notifications = [];
+
+  String get version => _version;
+  List<Map<String, dynamic>> get questions => _questions;
+  List<Map<String, dynamic>> get puzzles => _puzzles;
+  List<Map<String, dynamic>> get quests => _quests;
+  List<Map<String, dynamic>> get stories => _stories;
+  List<Map<String, dynamic>> get mysteryBoxes => _mysteryBoxes;
+  List<Map<String, dynamic>> get notifications => _notifications;
+
+  /// Loads cached payload immediately (zero network latency) and checks API version.
+  Future<void> syncIfNeeded({int? age, String? classLevel}) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!_initialized) {
+        _version = prefs.getString(_versionKey) ?? '';
+        final cached = prefs.getString(_payloadKey);
+        if (cached != null && cached.isNotEmpty) {
+          _applyPayload(jsonDecode(cached) as Map<String, dynamic>);
+        }
+        _initialized = true;
+      }
+
+      final params = <String, String>{
+        if (_version.isNotEmpty) 'version': _version,
+        if (age != null) 'age': age.toString(),
+        if (classLevel != null && classLevel.isNotEmpty) 'class_level': classLevel,
+      };
+      final uri = Uri.parse('${ApiClient.baseUrl}/api/kids/content/sync')
+          .replace(queryParameters: params.isEmpty ? null : params);
+
+      final res = await http
+          .get(uri, headers: ApiClient.headers)
+          .timeout(const Duration(seconds: 7));
+
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        final upToDate = data['up_to_date'] == true;
+        if (!upToDate) {
+          final newVersion = (data['version'] ?? '').toString();
+          _version = newVersion;
+          _applyPayload(data);
+          await prefs.setString(_versionKey, newVersion);
+          await prefs.setString(_payloadKey, jsonEncode(data));
+          notifyListeners();
+        }
+      }
+    } catch (e) {
+      debugPrint('[KidsContentSync] Offline or sync skipped: $e');
+    }
+  }
+
+  void _applyPayload(Map<String, dynamic> data) {
+    _questions = _toList(data['questions']);
+    _puzzles = _toList(data['puzzles']);
+    _quests = _toList(data['quests']);
+    _stories = _toList(data['stories']);
+    _mysteryBoxes = _toList(data['mystery_boxes']);
+    _notifications = _toList(data['notifications']);
+  }
+
+  List<Map<String, dynamic>> _toList(dynamic raw) {
+    if (raw is List) {
+      return raw.whereType<Map<String, dynamic>>().toList();
+    }
+    return [];
+  }
+
+  static List<String> parseJsonStringList(dynamic raw) {
+    if (raw is List) return raw.map((e) => e.toString()).toList();
+    if (raw is String && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) return decoded.map((e) => e.toString()).toList();
+      } catch (_) {}
+    }
+    return [];
+  }
+}

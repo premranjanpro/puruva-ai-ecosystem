@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'kids_content_sync_service.dart';
 import 'kids_social_service.dart';
 
 class MysteryChallenge {
@@ -92,10 +93,30 @@ class MysteryBoxService {
   final Set<String> _awardedChallengeIds = <String>{};
 
   MysteryChallenge nextChallenge({String? excludeId}) {
+    final synced = KidsContentSyncService.instance.mysteryBoxes;
+    final List<MysteryChallenge> sourcePool = synced.isNotEmpty
+        ? synced.map((m) {
+            final opts = KidsContentSyncService.parseJsonStringList(m['options_json']);
+            final acc = KidsContentSyncService.parseJsonStringList(m['accepted_answers_json']);
+            return MysteryChallenge(
+              id: (m['id'] ?? '').toString(),
+              title: (m['title'] ?? 'Mystery Box 🎁').toString(),
+              question: (m['prompt_text'] ?? '').toString(),
+              options: opts.isNotEmpty ? opts : ['Yes', 'No'],
+              acceptedAnswers: acc.isNotEmpty ? acc : (opts.isNotEmpty ? [opts.first.toLowerCase()] : ['yes']),
+              hint: (m['hint_text'] ?? '').toString(),
+              extraHint: (m['explanation'] ?? '').toString(),
+              rewardStars: (m['reward_stars'] as num?)?.toInt() ?? 5,
+              worldTag: (m['world_tag'] ?? 'general').toString(),
+            );
+          }).toList()
+        : _challenges;
+
     final pool = excludeId == null
-        ? _challenges
-        : _challenges.where((c) => c.id != excludeId).toList();
-    return pool[_rng.nextInt(pool.length)];
+        ? sourcePool
+        : sourcePool.where((c) => c.id != excludeId).toList();
+    final effective = pool.isEmpty ? sourcePool : pool;
+    return effective[_rng.nextInt(effective.length)];
   }
 
   bool evaluateAnswer(MysteryChallenge challenge, String userAnswer) {
