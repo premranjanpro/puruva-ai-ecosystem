@@ -249,24 +249,24 @@ export default function PuruvaKidsAdmin() {
   };
 
   return (
-    <div style={{ padding: '22px 24px 40px', maxWidth: '1360px', margin: '12px auto', background: '#0b1120', borderRadius: '16px', minHeight: '85vh', color: '#f8fafc', border: '1px solid #1e293b' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '12px', paddingBottom: '14px', borderBottom: '1px solid #1e293b' }}>
+    <div style={{ padding: '20px 24px 40px', maxWidth: '1360px', margin: '0 auto', color: '#0f172a' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '12px', paddingBottom: '14px', borderBottom: '1px solid #e2e8f0' }}>
         <div>
-          <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '10px', fontSize: '22px', color: '#f8fafc' }}>
-            <Sparkles size={22} color="#f59e0b" />
+          <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '10px', fontSize: '22px', color: '#0f172a' }}>
+            <Sparkles size={22} color="#d97706" />
             Puruva Kids Admin Workspace
           </h2>
-          <p style={{ margin: '6px 0 0', color: '#cbd5e1', fontSize: '13px' }}>
-            Session-Wise Kids Conversations • Unified Persona: <code style={{ color: '#38bdf8' }}>persona_role_kids_learning</code> • Strict <code style={{ color: '#38bdf8' }}>app_type = puruva_kids</code>
+          <p style={{ margin: '6px 0 0', color: '#475569', fontSize: '13px' }}>
+            Session-Wise Kids Conversations • Unified Persona: <code style={{ color: '#2563eb' }}>persona_role_kids_learning</code> • Strict <code style={{ color: '#2563eb' }}>app_type = puruva_kids</code>
           </p>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           {contentSyncVersion && (
-            <div style={{ background: 'rgba(56, 189, 248, 0.12)', border: '1px solid rgba(56, 189, 248, 0.35)', padding: '7px 12px', borderRadius: '10px', fontSize: '12px', color: '#38bdf8' }}>
+            <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', padding: '7px 12px', borderRadius: '10px', fontSize: '12px', color: '#1d4ed8', fontWeight: 600 }}>
               Content Sync: <code>{contentSyncVersion}</code>
             </div>
           )}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.35)', padding: '8px 14px', borderRadius: '10px', fontSize: '12px', color: '#34d399' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: '#ecfdf5', border: '1px solid #a7f3d0', padding: '8px 14px', borderRadius: '10px', fontSize: '12px', color: '#047857', fontWeight: 600 }}>
             <Shield size={15} />
             Adult Personas, Wallet &amp; Host Calling Blocked
           </div>
@@ -274,7 +274,7 @@ export default function PuruvaKidsAdmin() {
       </div>
 
       {/* Easy-to-Use Tab Navigation */}
-      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '20px', padding: '6px', background: '#0f172a', borderRadius: '12px', border: '1px solid #1e293b' }}>
+      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '20px', padding: '6px', background: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)' }}>
         {ADMIN_TABS.map((tab) => {
           const isActive = activeTab === tab.id;
           return (
@@ -289,7 +289,7 @@ export default function PuruvaKidsAdmin() {
                 fontSize: '13px',
                 fontWeight: isActive ? 700 : 500,
                 background: isActive ? 'linear-gradient(135deg, #2563eb, #7c3aed)' : 'transparent',
-                color: isActive ? '#ffffff' : '#94a3b8',
+                color: isActive ? '#ffffff' : '#475569',
                 display: 'flex',
                 alignItems: 'center',
                 gap: '6px',
@@ -307,10 +307,10 @@ export default function PuruvaKidsAdmin() {
       )}
 
       {activeTab === 'sessions' && (
-      <div style={{ background: '#111827', borderRadius: '12px', border: '1px solid #1f2937', padding: '20px', marginBottom: '24px' }}>
+      <div style={{ background: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '20px', marginBottom: '24px', color: '#0f172a', boxShadow: '0 1px 3px rgba(15, 23, 42, 0.05)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
-          <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px', fontSize: '16px' }}>
-            <MessageSquare size={18} color="#a78bfa" />
+          <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px', fontSize: '16px', color: '#0f172a' }}>
+            <MessageSquare size={18} color="#7c3aed" />
             Session-Wise Kids Conversations (Kid Said ↔ AI Replied)
           </h3>
           <button onClick={loadSessions} className="btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 12px', borderRadius: '8px', fontSize: '12px' }}>
@@ -321,7 +321,7 @@ export default function PuruvaKidsAdmin() {
 
         <div style={{ display: 'grid', gridTemplateColumns: '320px 1fr', gap: '16px', minHeight: '320px' }}>
           {/* Left: Sessions List */}
-          <div style={{ background: '#0f172a', borderRadius: '10px', border: '1px solid #1e293b', overflowY: 'auto', maxHeight: '400px', padding: '8px' }}>
+          <div style={{ background: '#f8fafc', borderRadius: '10px', border: '1px solid #e2e8f0', overflowY: 'auto', maxHeight: '400px', padding: '8px' }}>
             {sessions.length === 0 && (
               <div style={{ padding: '20px', color: '#64748b', fontSize: '13px', textAlign: 'center' }}>
                 No kids AI sessions recorded yet.
@@ -397,7 +397,7 @@ export default function PuruvaKidsAdmin() {
       )}
 
       {activeTab === 'worlds' && (
-      <div style={{ background: '#111827', borderRadius: '12px', border: '1px solid #1f2937', padding: '20px', marginBottom: '24px' }}>
+      <div style={{ background: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '20px', marginBottom: '24px', color: '#0f172a', boxShadow: '0 1px 3px rgba(15, 23, 42, 0.05)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '14px' }}>
           <div>
             <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px', fontSize: '16px' }}>
@@ -451,31 +451,31 @@ export default function PuruvaKidsAdmin() {
         </KidsModal>
 
         <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px', color: '#1e293b' }}>
             <thead>
-              <tr style={{ textAlign: 'left', color: '#94a3b8', borderBottom: '1px solid #1e293b' }}>
-                <th style={{ padding: '8px 6px' }}>Order</th>
-                <th style={{ padding: '8px 6px' }}>World</th>
-                <th style={{ padding: '8px 6px' }}>Description</th>
-                <th style={{ padding: '8px 6px' }}>Difficulty / Age / Time</th>
-                <th style={{ padding: '8px 6px' }}>App Visible</th>
-                <th style={{ padding: '8px 6px' }}>Godot 3D</th>
-                <th style={{ padding: '8px 6px' }}>Actions</th>
+              <tr style={{ textAlign: 'left', color: '#475569', borderBottom: '1px solid #e2e8f0', background: '#f8fafc' }}>
+                <th style={{ padding: '10px 8px' }}>Order</th>
+                <th style={{ padding: '10px 8px' }}>World</th>
+                <th style={{ padding: '10px 8px' }}>Description</th>
+                <th style={{ padding: '10px 8px' }}>Difficulty / Age / Time</th>
+                <th style={{ padding: '10px 8px' }}>App Visible</th>
+                <th style={{ padding: '10px 8px' }}>Godot 3D</th>
+                <th style={{ padding: '10px 8px' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
               {adventures.map((w, idx) => (
-                <tr key={w.id} style={{ borderBottom: '1px solid #1e293b', opacity: w.is_active ? 1 : 0.55 }}>
-                  <td style={{ padding: '10px 6px', whiteSpace: 'nowrap' }}>
+                <tr key={w.id} style={{ borderBottom: '1px solid #f1f5f9', opacity: w.is_active ? 1 : 0.55 }}>
+                  <td style={{ padding: '10px 8px', whiteSpace: 'nowrap' }}>
                     <span style={{ fontWeight: 700, marginRight: '6px' }}>#{w.sort_order}</span>
-                    <button onClick={() => moveAdventureOrder(idx, -1)} disabled={idx === 0} title="Move Up" style={{ background: '#1e293b', border: '1px solid #334155', color: '#cbd5e1', borderRadius: '4px', padding: '2px 4px', marginRight: '3px', cursor: idx === 0 ? 'not-allowed' : 'pointer' }}>
+                    <button onClick={() => moveAdventureOrder(idx, -1)} disabled={idx === 0} title="Move Up" style={{ background: '#ffffff', border: '1px solid #cbd5e1', color: '#334155', borderRadius: '4px', padding: '2px 4px', marginRight: '3px', cursor: idx === 0 ? 'not-allowed' : 'pointer' }}>
                       <ArrowUp size={12} />
                     </button>
-                    <button onClick={() => moveAdventureOrder(idx, 1)} disabled={idx === adventures.length - 1} title="Move Down" style={{ background: '#1e293b', border: '1px solid #334155', color: '#cbd5e1', borderRadius: '4px', padding: '2px 4px', cursor: idx === adventures.length - 1 ? 'not-allowed' : 'pointer' }}>
+                    <button onClick={() => moveAdventureOrder(idx, 1)} disabled={idx === adventures.length - 1} title="Move Down" style={{ background: '#ffffff', border: '1px solid #cbd5e1', color: '#334155', borderRadius: '4px', padding: '2px 4px', cursor: idx === adventures.length - 1 ? 'not-allowed' : 'pointer' }}>
                       <ArrowDown size={12} />
                     </button>
                   </td>
-                  <td style={{ padding: '10px 6px' }}>
+                  <td style={{ padding: '10px 8px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                       {w.image_url ? (
                         <img src={w.image_url} alt={w.title} style={{ width: '32px', height: '32px', borderRadius: '8px', objectFit: 'cover' }} />
@@ -483,32 +483,32 @@ export default function PuruvaKidsAdmin() {
                         <span style={{ fontSize: '20px' }}>{w.emoji || '🌟'}</span>
                       )}
                       <div>
-                        <div style={{ fontWeight: 600, color: '#f8fafc' }}>{w.title}</div>
-                        <div style={{ fontSize: '11px', color: '#94a3b8' }}>{w.title_hi} • <code>{w.id}</code></div>
+                        <div style={{ fontWeight: 600, color: '#0f172a' }}>{w.title}</div>
+                        <div style={{ fontSize: '11px', color: '#64748b' }}>{w.title_hi} • <code>{w.id}</code></div>
                       </div>
                     </div>
                   </td>
-                  <td style={{ padding: '10px 6px', maxWidth: '280px', color: '#cbd5e1' }}>
+                  <td style={{ padding: '10px 8px', maxWidth: '280px', color: '#334155' }}>
                     {w.description}
                   </td>
-                  <td style={{ padding: '10px 6px', whiteSpace: 'nowrap' }}>
-                    <span style={{ background: '#1e293b', padding: '2px 7px', borderRadius: '6px', marginRight: '4px' }}>{w.difficulty}</span>
-                    <span style={{ background: '#1e293b', padding: '2px 7px', borderRadius: '6px', marginRight: '4px' }}>{w.age_range}</span>
-                    <span style={{ background: '#1e293b', padding: '2px 7px', borderRadius: '6px' }}>{w.estimated_minutes} min</span>
+                  <td style={{ padding: '10px 8px', whiteSpace: 'nowrap' }}>
+                    <span style={{ background: '#f1f5f9', padding: '2px 7px', borderRadius: '6px', marginRight: '4px' }}>{w.difficulty}</span>
+                    <span style={{ background: '#f1f5f9', padding: '2px 7px', borderRadius: '6px', marginRight: '4px' }}>{w.age_range}</span>
+                    <span style={{ background: '#f1f5f9', padding: '2px 7px', borderRadius: '6px' }}>{w.estimated_minutes} min</span>
                   </td>
-                  <td style={{ padding: '10px 6px' }}>
-                    <button onClick={() => toggleAdventureFlag(w, 'is_active')} disabled={savingAdvId === w.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 8px', borderRadius: '6px', border: 'none', cursor: 'pointer', fontSize: '11.5px', fontWeight: 600, background: w.is_active ? 'rgba(16,185,129,0.18)' : 'rgba(239,68,68,0.18)', color: w.is_active ? '#34d399' : '#f87171' }}>
+                  <td style={{ padding: '10px 8px' }}>
+                    <button onClick={() => toggleAdventureFlag(w, 'is_active')} disabled={savingAdvId === w.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 8px', borderRadius: '6px', border: 'none', cursor: 'pointer', fontSize: '11.5px', fontWeight: 600, background: w.is_active ? '#dcfce7' : '#fee2e2', color: w.is_active ? '#15803d' : '#b91c1c' }}>
                       {w.is_active ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
                       {w.is_active ? 'Active' : 'Hidden'}
                     </button>
                   </td>
-                  <td style={{ padding: '10px 6px' }}>
-                    <button onClick={() => toggleAdventureFlag(w, 'is_godot_enabled')} disabled={savingAdvId === w.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 8px', borderRadius: '6px', border: 'none', cursor: 'pointer', fontSize: '11.5px', fontWeight: 600, background: w.is_godot_enabled ? 'rgba(56,189,248,0.18)' : 'rgba(148,163,184,0.15)', color: w.is_godot_enabled ? '#38bdf8' : '#94a3b8' }}>
+                  <td style={{ padding: '10px 8px' }}>
+                    <button onClick={() => toggleAdventureFlag(w, 'is_godot_enabled')} disabled={savingAdvId === w.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 8px', borderRadius: '6px', border: 'none', cursor: 'pointer', fontSize: '11.5px', fontWeight: 600, background: w.is_godot_enabled ? '#e0f2fe' : '#f1f5f9', color: w.is_godot_enabled ? '#0369a1' : '#64748b' }}>
                       {w.is_godot_enabled ? 'Godot On' : 'Godot Off'}
                     </button>
                   </td>
-                  <td style={{ padding: '10px 6px' }}>
-                    <button onClick={() => setEditingAdv({ ...w })} style={{ padding: '4px 10px', borderRadius: '6px', background: '#1e293b', color: '#e2e8f0', border: '1px solid #334155', cursor: 'pointer', fontSize: '11.5px' }}>
+                  <td style={{ padding: '10px 8px' }}>
+                    <button onClick={() => setEditingAdv({ ...w })} style={{ padding: '4px 10px', borderRadius: '6px', background: '#ffffff', color: '#0f172a', border: '1px solid #cbd5e1', cursor: 'pointer', fontSize: '11.5px' }}>
                       Edit
                     </button>
                   </td>
@@ -520,14 +520,10 @@ export default function PuruvaKidsAdmin() {
       </div>
       )}
 
-      {activeTab === 'control' && (
-        <KidsAppControlPanel ageGroups={ageGroups} />
-      )}
-
       {activeTab === 'sessions' && (
-      <div style={{ background: '#111827', borderRadius: '12px', border: '1px solid #1f2937', padding: '20px' }}>
-        <h3 style={{ margin: '0 0 12px', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '16px' }}>
-          <BookOpen size={18} color="#f59e0b" />
+      <div style={{ background: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '20px', color: '#0f172a', boxShadow: '0 1px 3px rgba(15, 23, 42, 0.05)' }}>
+        <h3 style={{ margin: '0 0 12px', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '16px', color: '#0f172a' }}>
+          <BookOpen size={18} color="#d97706" />
           Child Learning Progress Lookup (PostgreSQL)
         </h3>
         <form onSubmit={fetchChildProgress} style={{ display: 'flex', gap: '10px', marginBottom: '14px' }}>
@@ -536,21 +532,21 @@ export default function PuruvaKidsAdmin() {
             value={userIdInput}
             onChange={(e) => setUserIdInput(e.target.value)}
             placeholder="Enter Child User UUID..."
-            style={{ flex: 1, padding: '10px 12px', borderRadius: '8px', border: '1px solid #334155', background: '#0f172a', color: '#fff', fontSize: '13px' }}
+            style={{ flex: 1, padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a', fontSize: '13px' }}
           />
           <button type="submit" disabled={loading} className="btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '10px 16px', borderRadius: '8px' }}>
             <Search size={14} />
             {loading ? 'Loading...' : 'Fetch Progress'}
           </button>
         </form>
-        {error && <div style={{ color: '#f87171', fontSize: '13px' }}>{error}</div>}
+        {error && <div style={{ color: '#dc2626', fontSize: '13px' }}>{error}</div>}
         {progress && (
-          <div style={{ padding: '14px', borderRadius: '10px', background: '#0f172a', border: '1px solid #1e293b', display: 'flex', gap: '24px', flexWrap: 'wrap' }}>
-            <div><span style={{ color: '#94a3b8', fontSize: '12px' }}>Stars:</span> <strong style={{ color: '#fbbf24' }}><Star size={13} style={{ verticalAlign: 'middle' }} /> {progress.total_stars ?? 0}</strong></div>
-            <div><span style={{ color: '#94a3b8', fontSize: '12px' }}>Level:</span> <strong>{progress.current_level ?? 1}</strong></div>
-            <div><span style={{ color: '#94a3b8', fontSize: '12px' }}>Age Group:</span> <strong>{progress.age_group ?? '5-8'}</strong></div>
-            <div><span style={{ color: '#94a3b8', fontSize: '12px' }}>Favorite World:</span> <strong>{progress.favorite_world ?? 'zoo'}</strong></div>
-            <div><span style={{ color: '#94a3b8', fontSize: '12px' }}>Next Recommendation:</span> <strong>{progress.next_recommendation || 'zoo_lion_safari'}</strong></div>
+          <div style={{ padding: '14px', borderRadius: '10px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', gap: '24px', flexWrap: 'wrap' }}>
+            <div><span style={{ color: '#64748b', fontSize: '12px' }}>Stars:</span> <strong style={{ color: '#d97706' }}><Star size={13} style={{ verticalAlign: 'middle' }} /> {progress.total_stars ?? 0}</strong></div>
+            <div><span style={{ color: '#64748b', fontSize: '12px' }}>Level:</span> <strong>{progress.current_level ?? 1}</strong></div>
+            <div><span style={{ color: '#64748b', fontSize: '12px' }}>Age Group:</span> <strong>{progress.age_group ?? '5-8'}</strong></div>
+            <div><span style={{ color: '#64748b', fontSize: '12px' }}>Favorite World:</span> <strong>{progress.favorite_world ?? 'zoo'}</strong></div>
+            <div><span style={{ color: '#64748b', fontSize: '12px' }}>Next Recommendation:</span> <strong>{progress.next_recommendation || 'zoo_lion_safari'}</strong></div>
           </div>
         )}
       </div>
@@ -605,20 +601,20 @@ export default function PuruvaKidsAdmin() {
       )}
 
       {activeTab === 'creator' && (
-      <div style={{ background: '#111827', borderRadius: '12px', border: '1px solid #1f2937', padding: '20px' }}>
-        <h3 style={{ margin: '0 0 12px', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '16px' }}>
-          <Sparkles size={18} color="#a78bfa" />
-          AI Adventure Creator Studio (Manifest & Asset Audit)
+      <div style={{ background: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '20px', color: '#0f172a', boxShadow: '0 1px 3px rgba(15, 23, 42, 0.05)' }}>
+        <h3 style={{ margin: '0 0 12px', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '16px', color: '#0f172a' }}>
+          <Sparkles size={18} color="#7c3aed" />
+          AI Adventure Creator Studio (Manifest &amp; Asset Audit)
         </h3>
         <form onSubmit={generateAdventureManifest} style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginBottom: '12px' }}>
-          <input value={advIdInput} onChange={(e) => setAdvIdInput(e.target.value)} placeholder="adventure_id" style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #334155', background: '#0f172a', color: '#fff', fontSize: '13px' }} />
-          <input value={advTitleInput} onChange={(e) => setAdvTitleInput(e.target.value)} placeholder="Adventure Title" style={{ flex: 1, minWidth: '180px', padding: '8px 10px', borderRadius: '8px', border: '1px solid #334155', background: '#0f172a', color: '#fff', fontSize: '13px' }} />
-          <select value={advAgeBand} onChange={(e) => setAdvAgeBand(e.target.value)} style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #334155', background: '#0f172a', color: '#fff', fontSize: '13px' }}>
+          <input value={advIdInput} onChange={(e) => setAdvIdInput(e.target.value)} placeholder="adventure_id" style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a', fontSize: '13px' }} />
+          <input value={advTitleInput} onChange={(e) => setAdvTitleInput(e.target.value)} placeholder="Adventure Title" style={{ flex: 1, minWidth: '180px', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a', fontSize: '13px' }} />
+          <select value={advAgeBand} onChange={(e) => setAdvAgeBand(e.target.value)} style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a', fontSize: '13px' }}>
             <option value="3-5">Age 3-5</option>
             <option value="5-8">Age 5-8</option>
             <option value="9-12">Age 9-12</option>
           </select>
-          <select value={advEnv} onChange={(e) => setAdvEnv(e.target.value)} style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #334155', background: '#0f172a', color: '#fff', fontSize: '13px' }}>
+          <select value={advEnv} onChange={(e) => setAdvEnv(e.target.value)} style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a', fontSize: '13px' }}>
             <option value="tropical_jungle">Tropical Jungle</option>
             <option value="safari_zoo">Safari Zoo</option>
             <option value="outer_space">Outer Space</option>
@@ -630,9 +626,9 @@ export default function PuruvaKidsAdmin() {
           </button>
         </form>
         {createdManifest?.manifest && (
-          <div style={{ padding: '12px', borderRadius: '10px', background: '#0f172a', border: '1px solid #1e293b', fontSize: '12.5px', color: '#cbd5e1' }}>
+          <div style={{ padding: '12px', borderRadius: '10px', background: '#f8fafc', border: '1px solid #e2e8f0', fontSize: '12.5px', color: '#334155' }}>
             <div><strong>{createdManifest.manifest.title}</strong> ({createdManifest.manifest.story?.chapters?.length || 0} chapters) • Scene: <code>{createdManifest.manifest.world?.scene}</code></div>
-            <div style={{ marginTop: '6px', color: '#34d399' }}>Verified Present Assets: {(createdManifest.asset_audit?.present || []).join(', ')}</div>
+            <div style={{ marginTop: '6px', color: '#059669' }}>Verified Present Assets: {(createdManifest.asset_audit?.present || []).join(', ')}</div>
           </div>
         )}
       </div>

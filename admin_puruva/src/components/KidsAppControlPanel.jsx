@@ -1,22 +1,38 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Room, RoomEvent, Track } from 'livekit-client';
-import { Power, Phone, Video, Users, RefreshCw, Mic, MicOff, VideoOff, PhoneOff, ShieldAlert, Radio } from 'lucide-react';
+import { Power, Phone, Video, Users, RefreshCw, Mic, MicOff, VideoOff, PhoneOff, Radio, Clock } from 'lucide-react';
 import KidsModal from './KidsModal';
 
 const inputStyle = {
   padding: '9px 11px',
   borderRadius: '8px',
-  border: '1px solid #334155',
-  background: '#0f172a',
-  color: '#f8fafc',
+  border: '1px solid #cbd5e1',
+  background: '#ffffff',
+  color: '#0f172a',
   fontSize: '13px',
   boxSizing: 'border-box',
+};
+
+const cardStyle = {
+  background: '#ffffff',
+  borderRadius: '12px',
+  border: '1px solid #e2e8f0',
+  padding: '20px',
+  color: '#0f172a',
+  boxShadow: '0 1px 3px rgba(15, 23, 42, 0.05)',
 };
 
 export default function KidsAppControlPanel({ ageGroups = [] }) {
   const [config, setConfig] = useState(null);
   const [savingCfg, setSavingCfg] = useState(false);
   const [cfgMsg, setCfgMsg] = useState('');
+
+  // Offline Schedule Modal
+  const [showOfflineModal, setShowOfflineModal] = useState(false);
+  const [offlineMode, setOfflineMode] = useState('1h'); // '1h' | '5h' | 'custom' | 'indefinite'
+  const [customDateTime, setCustomDateTime] = useState('');
+  const [modalTitle, setModalTitle] = useState('');
+  const [modalMessage, setModalMessage] = useState('');
 
   const [users, setUsers] = useState([]);
   const [loadingUsers, setLoadingUsers] = useState(false);
@@ -61,15 +77,46 @@ export default function KidsAppControlPanel({ ageGroups = [] }) {
     loadConfig();
     loadUsers();
     return () => {
-      if (roomRef.current) {
-        roomRef.current.disconnect();
-      }
+      if (roomRef.current) roomRef.current.disconnect();
     };
   }, []);
 
   useEffect(() => {
     loadUsers();
   }, [filterAge, filterStatus]);
+
+  const openOfflineScheduleModal = () => {
+    setModalTitle(config?.offline_title || 'Puruva abhi rest kar rahi hai 🌙');
+    setModalMessage(config?.offline_message || 'Thodi der baad wapas aana champ! Tab tak apna favourite book padho.');
+    setOfflineMode('1h');
+    setCustomDateTime('');
+    setShowOfflineModal(true);
+  };
+
+  const confirmOfflineModal = async (e) => {
+    e.preventDefault();
+    let durationMinutes = null;
+    let offlineUntil = null;
+    let clearOfflineUntil = false;
+
+    if (offlineMode === '1h') durationMinutes = 60;
+    else if (offlineMode === '5h') durationMinutes = 300;
+    else if (offlineMode === 'custom' && customDateTime) {
+      offlineUntil = new Date(customDateTime).toISOString();
+    } else {
+      clearOfflineUntil = true;
+    }
+
+    await saveAppControl({
+      is_app_online: false,
+      offline_title: modalTitle,
+      offline_message: modalMessage,
+      durationMinutes,
+      offlineUntil,
+      clearOfflineUntil,
+    });
+    setShowOfflineModal(false);
+  };
 
   const saveAppControl = async (patch = {}) => {
     if (!config) return;
@@ -85,6 +132,9 @@ export default function KidsAppControlPanel({ ageGroups = [] }) {
           isAppOnline: Boolean(next.is_app_online),
           offlineTitle: next.offline_title,
           offlineMessage: next.offline_message,
+          durationMinutes: patch.durationMinutes ?? null,
+          offlineUntil: patch.offlineUntil ?? null,
+          clearOfflineUntil: Boolean(patch.clearOfflineUntil || next.is_app_online),
           allowOfflineGames: Boolean(next.allow_offline_games),
           allowVoiceAi: Boolean(next.allow_voice_ai),
           allowGodot3d: Boolean(next.allow_godot_3d),
@@ -94,7 +144,13 @@ export default function KidsAppControlPanel({ ageGroups = [] }) {
       if (res.ok) {
         const data = await res.json();
         setConfig(data.config);
-        setCfgMsg(data.config?.is_app_online ? 'App is ONLINE for all kids ✓' : 'App switched to OFFLINE / Sleep Mode 🌙');
+        setCfgMsg(
+          data.config?.is_app_online
+            ? 'App is ONLINE for all kids ✓'
+            : (data.config?.offline_until
+                ? `App OFFLINE until ${new Date(data.config.offline_until).toLocaleString()} ⏱️`
+                : 'App switched to OFFLINE (Manual Resume) 🌙')
+        );
       }
     } finally {
       setSavingCfg(false);
@@ -130,9 +186,7 @@ export default function KidsAppControlPanel({ ageGroups = [] }) {
   };
 
   const joinLiveKitRoom = async (callData) => {
-    if (roomRef.current) {
-      await roomRef.current.disconnect();
-    }
+    if (roomRef.current) await roomRef.current.disconnect();
     const room = new Room();
     roomRef.current = room;
     setActiveCall(callData);
@@ -196,94 +250,103 @@ export default function KidsAppControlPanel({ ageGroups = [] }) {
 
   return (
     <div style={{ display: 'grid', gap: '20px' }}>
-      {/* 1. Master App Control / Kill Switch */}
-      <div style={{ background: '#111827', borderRadius: '12px', border: '1px solid #1f2937', padding: '20px' }}>
+      {/* 1. Master App Control / Scheduled Offline Switch */}
+      <div style={cardStyle}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '14px' }}>
           <div>
-            <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px', fontSize: '16px', color: '#f8fafc' }}>
-              <Power size={18} color={config?.is_app_online ? '#34d399' : '#f87171'} />
-              Master App Control (Online / Offline Kill-Switch)
+            <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px', fontSize: '16px', color: '#0f172a' }}>
+              <Power size={18} color={config?.is_app_online ? '#10b981' : '#ef4444'} />
+              Master App Control ({config?.is_app_online ? 'ONLINE 🟢' : 'OFFLINE 🌙'})
             </h3>
-            <div style={{ fontSize: '12px', color: '#94a3b8', marginTop: '4px' }}>
-              Instantly lock/unlock the Kids App in real time via SignalR + API.
-              {cfgMsg && <span style={{ color: '#34d399', marginLeft: '10px' }}>• {cfgMsg}</span>}
+            <div style={{ fontSize: '12.5px', color: '#475569', marginTop: '4px' }}>
+              {config && !config.is_app_online && config.offline_until
+                ? `Auto-resumes at: ${new Date(config.offline_until).toLocaleString()} (Live countdown shown to kids)`
+                : 'Schedule a 1h / 5h / custom date-time offline window or toggle manually.'}
+              {cfgMsg && <span style={{ color: '#059669', fontWeight: 600, marginLeft: '10px' }}>• {cfgMsg}</span>}
             </div>
           </div>
 
           {config && (
-            <button
-              onClick={() => saveAppControl({ is_app_online: !config.is_app_online })}
-              disabled={savingCfg}
-              style={{
-                padding: '10px 18px',
-                borderRadius: '10px',
-                border: 'none',
-                cursor: 'pointer',
-                fontWeight: 700,
-                fontSize: '13.5px',
-                background: config.is_app_online ? '#ef4444' : '#10b981',
-                color: '#fff',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '7px',
-              }}
-            >
-              <Power size={15} />
-              {config.is_app_online ? 'Turn App OFFLINE Now' : 'Turn App ONLINE Now'}
-            </button>
+            config.is_app_online ? (
+              <button
+                onClick={openOfflineScheduleModal}
+                disabled={savingCfg}
+                style={{
+                  padding: '9px 16px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  cursor: 'pointer',
+                  fontWeight: 700,
+                  fontSize: '13px',
+                  background: '#ef4444',
+                  color: '#fff',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                }}
+              >
+                <Clock size={15} />
+                Set App OFFLINE...
+              </button>
+            ) : (
+              <button
+                onClick={() => saveAppControl({ is_app_online: true, clearOfflineUntil: true })}
+                disabled={savingCfg}
+                style={{
+                  padding: '9px 16px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  cursor: 'pointer',
+                  fontWeight: 700,
+                  fontSize: '13px',
+                  background: '#10b981',
+                  color: '#fff',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                }}
+              >
+                <Power size={15} />
+                Turn App ONLINE Now
+              </button>
+            )
           )}
         </div>
 
         {config && (
-          <div style={{ display: 'grid', gap: '12px' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '10px' }}>
-              <input
-                value={config.offline_title || ''}
-                onChange={(e) => setConfig({ ...config, offline_title: e.target.value })}
-                placeholder="Offline Screen Title"
-                style={inputStyle}
-              />
-              <input
-                value={config.offline_message || ''}
-                onChange={(e) => setConfig({ ...config, offline_message: e.target.value })}
-                placeholder="Offline Message shown to kids..."
-                style={inputStyle}
-              />
-            </div>
-            <div style={{ display: 'flex', gap: '18px', flexWrap: 'wrap', alignItems: 'center', fontSize: '13px', color: '#cbd5e1' }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
-                <input type="checkbox" checked={Boolean(config.allow_voice_ai)} onChange={(e) => setConfig({ ...config, allow_voice_ai: e.target.checked })} />
-                Voice AI Enabled
-              </label>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
-                <input type="checkbox" checked={Boolean(config.allow_godot_3d)} onChange={(e) => setConfig({ ...config, allow_godot_3d: e.target.checked })} />
-                3D Godot Worlds Enabled
-              </label>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
-                <input type="checkbox" checked={Boolean(config.allow_social_lobby)} onChange={(e) => setConfig({ ...config, allow_social_lobby: e.target.checked })} />
-                Friends &amp; Social Lobby Enabled
-              </label>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
-                <input type="checkbox" checked={Boolean(config.allow_offline_games)} onChange={(e) => setConfig({ ...config, allow_offline_games: e.target.checked })} />
-                Offline Games Allowed
-              </label>
-              <button onClick={() => saveAppControl()} disabled={savingCfg} className="btn-primary" style={{ padding: '7px 14px', borderRadius: '8px', fontSize: '12.5px' }}>
-                Save Control Settings
-              </button>
-            </div>
+          <div style={{ display: 'flex', gap: '18px', flexWrap: 'wrap', alignItems: 'center', fontSize: '13px', color: '#1e293b', paddingTop: '8px', borderTop: '1px solid #f1f5f9' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', color: '#0f172a', fontWeight: 500 }}>
+              <input type="checkbox" checked={Boolean(config.allow_voice_ai)} onChange={(e) => setConfig({ ...config, allow_voice_ai: e.target.checked })} />
+              Voice AI Enabled
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', color: '#0f172a', fontWeight: 500 }}>
+              <input type="checkbox" checked={Boolean(config.allow_godot_3d)} onChange={(e) => setConfig({ ...config, allow_godot_3d: e.target.checked })} />
+              3D Godot Worlds Enabled
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', color: '#0f172a', fontWeight: 500 }}>
+              <input type="checkbox" checked={Boolean(config.allow_social_lobby)} onChange={(e) => setConfig({ ...config, allow_social_lobby: e.target.checked })} />
+              Friends &amp; Social Lobby Enabled
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', color: '#0f172a', fontWeight: 500 }}>
+              <input type="checkbox" checked={Boolean(config.allow_offline_games)} onChange={(e) => setConfig({ ...config, allow_offline_games: e.target.checked })} />
+              Offline Games Allowed
+            </label>
+            <button onClick={() => saveAppControl()} disabled={savingCfg} className="btn-primary" style={{ padding: '7px 14px', borderRadius: '8px', fontSize: '12.5px' }}>
+              Save Feature Toggles
+            </button>
           </div>
         )}
       </div>
 
-      {/* 2. Admin Live Audio / Video Calling (Individual, Age Group, or All Kids) */}
-      <div style={{ background: '#111827', borderRadius: '12px', border: '1px solid #1f2937', padding: '20px' }}>
+      {/* 2. Admin Live Audio / Video Calling */}
+      <div style={cardStyle}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '14px' }}>
           <div>
-            <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px', fontSize: '16px', color: '#f8fafc' }}>
-              <Radio size={18} color="#38bdf8" />
+            <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px', fontSize: '16px', color: '#0f172a' }}>
+              <Radio size={18} color="#2563eb" />
               Live Admin Audio / Video Calling (Online = Direct Open • Offline = Ring)
             </h3>
-            {callStatusMsg && <div style={{ color: '#38bdf8', fontSize: '12.5px', marginTop: '4px' }}>{callStatusMsg}</div>}
+            {callStatusMsg && <div style={{ color: '#2563eb', fontSize: '12.5px', fontWeight: 600, marginTop: '4px' }}>{callStatusMsg}</div>}
           </div>
 
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
@@ -305,70 +368,69 @@ export default function KidsAppControlPanel({ ageGroups = [] }) {
           </div>
         </div>
 
-        {/* Group / Broadcast Call Buttons */}
-        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', padding: '12px', background: '#0f172a', borderRadius: '10px', border: '1px solid #1e293b', marginBottom: '16px', alignItems: 'center' }}>
-          <span style={{ fontSize: '12.5px', fontWeight: 600, color: '#cbd5e1', display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <Users size={15} color="#a78bfa" /> Quick Group Call:
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', padding: '12px', background: '#f8fafc', borderRadius: '10px', border: '1px solid #e2e8f0', marginBottom: '16px', alignItems: 'center' }}>
+          <span style={{ fontSize: '12.5px', fontWeight: 600, color: '#334155', display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <Users size={15} color="#7c3aed" /> Quick Group Call:
           </span>
           <button
             onClick={() => startCall({ targetType: filterAge ? 'age_group' : 'all', ageGroup: filterAge || null, callMode: 'audio', label: filterAge ? `Age ${filterAge}` : 'All Kids' })}
-            style={{ padding: '7px 12px', borderRadius: '8px', border: 'none', background: '#0ea5e9', color: '#fff', fontWeight: 600, fontSize: '12px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px' }}
+            style={{ padding: '7px 12px', borderRadius: '8px', border: 'none', background: '#0284c7', color: '#fff', fontWeight: 600, fontSize: '12px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px' }}
           >
             <Phone size={13} /> Audio Call {filterAge ? `(${filterAge})` : 'All'}
           </button>
           <button
             onClick={() => startCall({ targetType: filterAge ? 'age_group' : 'all', ageGroup: filterAge || null, callMode: 'video', label: filterAge ? `Age ${filterAge}` : 'All Kids' })}
-            style={{ padding: '7px 12px', borderRadius: '8px', border: 'none', background: '#8b5cf6', color: '#fff', fontWeight: 600, fontSize: '12px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px' }}
+            style={{ padding: '7px 12px', borderRadius: '8px', border: 'none', background: '#7c3aed', color: '#fff', fontWeight: 600, fontSize: '12px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px' }}
           >
             <Video size={13} /> Video Call {filterAge ? `(${filterAge})` : 'All'}
           </button>
         </div>
 
         <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px', color: '#e2e8f0' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px', color: '#1e293b' }}>
             <thead>
-              <tr style={{ textAlign: 'left', color: '#94a3b8', borderBottom: '1px solid #1e293b' }}>
-                <th style={{ padding: '8px 6px' }}>Kid Name</th>
-                <th style={{ padding: '8px 6px' }}>Age Group / Stars</th>
-                <th style={{ padding: '8px 6px' }}>Status</th>
-                <th style={{ padding: '8px 6px' }}>Direct Call Actions</th>
+              <tr style={{ textAlign: 'left', color: '#475569', borderBottom: '1px solid #e2e8f0', background: '#f8fafc' }}>
+                <th style={{ padding: '10px 8px' }}>Kid Name</th>
+                <th style={{ padding: '10px 8px' }}>Age Group / Stars</th>
+                <th style={{ padding: '10px 8px' }}>Status</th>
+                <th style={{ padding: '10px 8px' }}>Direct Call Actions</th>
               </tr>
             </thead>
             <tbody>
               {users.map((u) => {
                 const isOnline = u.presence_status === 'online';
                 return (
-                  <tr key={u.user_id} style={{ borderBottom: '1px solid #1e293b' }}>
-                    <td style={{ padding: '10px 6px' }}>
-                      <div style={{ fontWeight: 600, color: '#f8fafc' }}>{u.child_name}</div>
-                      <div style={{ fontSize: '11px', color: '#94a3b8' }}>{u.phone || u.user_id}</div>
+                  <tr key={u.user_id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                    <td style={{ padding: '10px 8px' }}>
+                      <div style={{ fontWeight: 600, color: '#0f172a' }}>{u.child_name}</div>
+                      <div style={{ fontSize: '11px', color: '#64748b' }}>{u.phone || u.user_id}</div>
                     </td>
-                    <td style={{ padding: '10px 6px' }}>
-                      <span style={{ background: '#1e293b', padding: '2px 7px', borderRadius: '6px', marginRight: '6px' }}>{u.age_group}</span>
-                      <span style={{ color: '#fbbf24' }}>⭐ {u.total_stars}</span>
+                    <td style={{ padding: '10px 8px' }}>
+                      <span style={{ background: '#f1f5f9', padding: '2px 7px', borderRadius: '6px', marginRight: '6px', color: '#334155' }}>{u.age_group}</span>
+                      <span style={{ color: '#d97706', fontWeight: 600 }}>⭐ {u.total_stars}</span>
                     </td>
-                    <td style={{ padding: '10px 6px' }}>
+                    <td style={{ padding: '10px 8px' }}>
                       <span style={{
-                        padding: '3px 8px',
+                        padding: '3px 9px',
                         borderRadius: '999px',
                         fontSize: '11px',
                         fontWeight: 700,
-                        background: isOnline ? 'rgba(16,185,129,0.18)' : 'rgba(148,163,184,0.16)',
-                        color: isOnline ? '#34d399' : '#94a3b8',
+                        background: isOnline ? '#dcfce7' : '#f1f5f9',
+                        color: isOnline ? '#15803d' : '#475569',
                       }}>
                         {isOnline ? '🟢 Online (Auto-Open)' : (u.has_fcm ? '⚫ Offline (Will Ring)' : '⚫ Offline')}
                       </span>
                     </td>
-                    <td style={{ padding: '10px 6px', whiteSpace: 'nowrap' }}>
+                    <td style={{ padding: '10px 8px', whiteSpace: 'nowrap' }}>
                       <button
                         onClick={() => startCall({ targetType: 'user', targetUserId: u.user_id, callMode: 'audio', label: u.child_name })}
-                        style={{ padding: '5px 10px', borderRadius: '6px', border: 'none', background: '#0ea5e9', color: '#fff', fontSize: '11.5px', fontWeight: 600, cursor: 'pointer', marginRight: '6px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                        style={{ padding: '5px 10px', borderRadius: '6px', border: 'none', background: '#0284c7', color: '#fff', fontSize: '11.5px', fontWeight: 600, cursor: 'pointer', marginRight: '6px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                       >
                         <Phone size={12} /> Audio
                       </button>
                       <button
                         onClick={() => startCall({ targetType: 'user', targetUserId: u.user_id, callMode: 'video', label: u.child_name })}
-                        style={{ padding: '5px 10px', borderRadius: '6px', border: 'none', background: '#8b5cf6', color: '#fff', fontSize: '11.5px', fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                        style={{ padding: '5px 10px', borderRadius: '6px', border: 'none', background: '#7c3aed', color: '#fff', fontSize: '11.5px', fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                       >
                         <Video size={12} /> Video
                       </button>
@@ -377,12 +439,92 @@ export default function KidsAppControlPanel({ ageGroups = [] }) {
                 );
               })}
               {users.length === 0 && (
-                <tr><td colSpan={4} style={{ padding: '16px', textAlign: 'center', color: '#94a3b8' }}>No kids users found.</td></tr>
+                <tr><td colSpan={4} style={{ padding: '16px', textAlign: 'center', color: '#64748b' }}>No kids users found.</td></tr>
               )}
             </tbody>
           </table>
         </div>
       </div>
+
+      {/* Scheduled Offline Modal */}
+      <KidsModal
+        open={showOfflineModal}
+        onClose={() => setShowOfflineModal(false)}
+        title="Take Puruva Kids App Offline"
+        subtitle="Choose how long the app stays offline. Timed durations show a live countdown & auto-resume!"
+        width="560px"
+      >
+        <form onSubmit={confirmOfflineModal} style={{ display: 'grid', gap: '14px' }}>
+          <div>
+            <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
+              Offline Duration
+            </label>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+              {[
+                { id: '1h', label: '⏱️ 1 Hour (Auto-Online)' },
+                { id: '5h', label: '⏱️ 5 Hours (Auto-Online)' },
+                { id: 'custom', label: '📅 Custom Date & Time' },
+                { id: 'indefinite', label: '🌙 Until I Turn It Online (No Timer)' },
+              ].map((opt) => (
+                <button
+                  type="button"
+                  key={opt.id}
+                  onClick={() => setOfflineMode(opt.id)}
+                  style={{
+                    padding: '10px',
+                    borderRadius: '8px',
+                    textAlign: 'left',
+                    fontSize: '12.5px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    border: offlineMode === opt.id ? '2px solid #2563eb' : '1px solid #cbd5e1',
+                    background: offlineMode === opt.id ? '#eff6ff' : '#ffffff',
+                    color: offlineMode === opt.id ? '#1d4ed8' : '#334155',
+                  }}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {offlineMode === 'custom' && (
+            <div>
+              <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                Resume Date &amp; Time
+              </label>
+              <input
+                type="datetime-local"
+                required
+                value={customDateTime}
+                onChange={(e) => setCustomDateTime(e.target.value)}
+                style={{ ...inputStyle, width: '100%' }}
+              />
+            </div>
+          )}
+
+          <div>
+            <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+              Title Shown to Kids
+            </label>
+            <input required value={modalTitle} onChange={(e) => setModalTitle(e.target.value)} style={{ ...inputStyle, width: '100%' }} />
+          </div>
+
+          <div>
+            <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+              Message Shown to Kids
+            </label>
+            <textarea rows={3} required value={modalMessage} onChange={(e) => setModalMessage(e.target.value)} style={{ ...inputStyle, width: '100%', fontFamily: 'inherit' }} />
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '4px' }}>
+            <button type="button" onClick={() => setShowOfflineModal(false)} style={{ ...inputStyle, cursor: 'pointer', padding: '8px 14px' }}>Cancel</button>
+            <button type="submit" disabled={savingCfg} style={{ padding: '8px 18px', borderRadius: '8px', border: 'none', background: '#ef4444', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>
+              {savingCfg ? 'Applying...' : 'Confirm App Offline'}
+            </button>
+          </div>
+        </form>
+      </KidsModal>
 
       {/* LiveKit Admin Call Modal */}
       <KidsModal
@@ -393,20 +535,20 @@ export default function KidsAppControlPanel({ ageGroups = [] }) {
         width="760px"
       >
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '16px' }}>
-          <div style={{ background: '#020617', borderRadius: '10px', padding: '10px', border: '1px solid #1e293b' }}>
-            <div style={{ fontSize: '11.5px', color: '#94a3b8', marginBottom: '6px' }}>Admin Camera</div>
-            <video ref={localVideoRef} autoPlay muted playsInline style={{ width: '100%', borderRadius: '8px', maxHeight: '220px', objectFit: 'cover', background: '#0f172a' }} />
+          <div style={{ background: '#0f172a', borderRadius: '10px', padding: '10px' }}>
+            <div style={{ fontSize: '11.5px', color: '#cbd5e1', marginBottom: '6px' }}>Admin Camera</div>
+            <video ref={localVideoRef} autoPlay muted playsInline style={{ width: '100%', borderRadius: '8px', maxHeight: '220px', objectFit: 'cover', background: '#020617' }} />
           </div>
-          <div style={{ background: '#020617', borderRadius: '10px', padding: '10px', border: '1px solid #1e293b' }}>
-            <div style={{ fontSize: '11.5px', color: '#94a3b8', marginBottom: '6px' }}>Kids Stream(s)</div>
+          <div style={{ background: '#0f172a', borderRadius: '10px', padding: '10px' }}>
+            <div style={{ fontSize: '11.5px', color: '#cbd5e1', marginBottom: '6px' }}>Kids Stream(s)</div>
             <div ref={remoteContainerRef} style={{ minHeight: '160px', display: 'grid', gap: '8px' }} />
           </div>
         </div>
         <div style={{ display: 'flex', justifyContent: 'center', gap: '12px' }}>
-          <button onClick={toggleMic} style={{ padding: '9px 16px', borderRadius: '8px', border: '1px solid #334155', background: micMuted ? '#ef4444' : '#1e293b', color: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <button onClick={toggleMic} style={{ padding: '9px 16px', borderRadius: '8px', border: '1px solid #cbd5e1', background: micMuted ? '#ef4444' : '#f8fafc', color: micMuted ? '#fff' : '#0f172a', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}>
             {micMuted ? <MicOff size={15} /> : <Mic size={15} />} {micMuted ? 'Unmute' : 'Mute'}
           </button>
-          <button onClick={toggleCam} style={{ padding: '9px 16px', borderRadius: '8px', border: '1px solid #334155', background: camOff ? '#ef4444' : '#1e293b', color: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <button onClick={toggleCam} style={{ padding: '9px 16px', borderRadius: '8px', border: '1px solid #cbd5e1', background: camOff ? '#ef4444' : '#f8fafc', color: camOff ? '#fff' : '#0f172a', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}>
             {camOff ? <VideoOff size={15} /> : <Video size={15} />} {camOff ? 'Cam On' : 'Cam Off'}
           </button>
           <button onClick={endLiveCall} style={{ padding: '9px 18px', borderRadius: '8px', border: 'none', background: '#dc2626', color: '#fff', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}>

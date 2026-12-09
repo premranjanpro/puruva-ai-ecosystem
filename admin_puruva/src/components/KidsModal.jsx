@@ -20,8 +20,8 @@ export default function KidsModal({ open, onClose, title, subtitle, width = '720
         position: 'fixed',
         inset: 0,
         zIndex: 9999,
-        background: 'rgba(2, 6, 23, 0.80)',
-        backdropFilter: 'blur(4px)',
+        background: 'rgba(15, 23, 42, 0.55)',
+        backdropFilter: 'blur(3px)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -36,11 +36,11 @@ export default function KidsModal({ open, onClose, title, subtitle, width = '720
           maxHeight: '90vh',
           display: 'flex',
           flexDirection: 'column',
-          background: '#0f172a',
-          color: '#f8fafc',
-          border: '1px solid #334155',
-          borderRadius: '16px',
-          boxShadow: '0 25px 60px rgba(0, 0, 0, 0.65)',
+          background: '#ffffff',
+          color: '#0f172a',
+          border: '1px solid #e2e8f0',
+          borderRadius: '14px',
+          boxShadow: '0 20px 50px rgba(15, 23, 42, 0.22)',
           overflow: 'hidden',
         }}
       >
@@ -49,22 +49,22 @@ export default function KidsModal({ open, onClose, title, subtitle, width = '720
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            padding: '16px 20px',
-            borderBottom: '1px solid #1e293b',
-            background: '#111827',
+            padding: '15px 20px',
+            borderBottom: '1px solid #e2e8f0',
+            background: '#f8fafc',
           }}
         >
           <div>
-            <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700, color: '#f8fafc' }}>{title}</h3>
-            {subtitle && <div style={{ fontSize: '12px', color: '#94a3b8', marginTop: '2px' }}>{subtitle}</div>}
+            <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700, color: '#0f172a' }}>{title}</h3>
+            {subtitle && <div style={{ fontSize: '12px', color: '#475569', marginTop: '2px' }}>{subtitle}</div>}
           </div>
           <button
             type="button"
             onClick={onClose}
             style={{
-              background: '#1e293b',
-              color: '#e2e8f0',
-              border: '1px solid #334155',
+              background: '#ffffff',
+              color: '#475569',
+              border: '1px solid #cbd5e1',
               borderRadius: '8px',
               width: '32px',
               height: '32px',

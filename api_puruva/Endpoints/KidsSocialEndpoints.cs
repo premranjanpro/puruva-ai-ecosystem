@@ -813,31 +813,65 @@ public static class KidsSocialEndpoints
         app.MapGet("/api/kids/app-config", async (IDbConnection db) =>
         {
             await EnsureKidsContentSeededAsync(db);
-            var cfg = await db.QuerySingleAsync<dynamic>("SELECT * FROM kids_app_control WHERE id = 1");
+            var cfg = await GetAndAutoResumeAppControlAsync(db);
             return Results.Ok(new { success = true, config = cfg });
         });
 
         app.MapGet("/api/admin/kids/app-control", async (IDbConnection db) =>
         {
             await EnsureKidsContentSeededAsync(db);
-            var cfg = await db.QuerySingleAsync<dynamic>("SELECT * FROM kids_app_control WHERE id = 1");
+            var cfg = await GetAndAutoResumeAppControlAsync(db);
             return Results.Ok(new { success = true, config = cfg });
         });
 
         app.MapPut("/api/admin/kids/app-control", async (UpdateKidsAppControlDto dto, IDbConnection db, IHubContext<CallHub> hubContext) =>
         {
             await EnsureKidsContentSeededAsync(db);
+            DateTimeOffset? nextOfflineUntil = null;
+            bool shouldUpdateOfflineUntil = false;
+            if (dto.IsAppOnline == true || dto.ClearOfflineUntil == true)
+            {
+                nextOfflineUntil = null;
+                shouldUpdateOfflineUntil = true;
+            }
+            else if (dto.DurationMinutes.HasValue && dto.DurationMinutes.Value > 0)
+            {
+                nextOfflineUntil = DateTimeOffset.UtcNow.AddMinutes(dto.DurationMinutes.Value);
+                shouldUpdateOfflineUntil = true;
+            }
+            else if (dto.OfflineUntil.HasValue)
+            {
+                nextOfflineUntil = dto.OfflineUntil.Value.ToUniversalTime();
+                shouldUpdateOfflineUntil = true;
+            }
+
             await db.ExecuteAsync(@"
                 UPDATE kids_app_control
                 SET is_app_online = COALESCE(@IsAppOnline, is_app_online),
                     offline_title = COALESCE(@OfflineTitle, offline_title),
                     offline_message = COALESCE(@OfflineMessage, offline_message),
+                    offline_until = CASE
+                        WHEN @ShouldUpdateOfflineUntil THEN @NextOfflineUntil
+                        ELSE offline_until
+                    END,
                     allow_offline_games = COALESCE(@AllowOfflineGames, allow_offline_games),
                     allow_voice_ai = COALESCE(@AllowVoiceAi, allow_voice_ai),
                     allow_godot_3d = COALESCE(@AllowGodot3d, allow_godot_3d),
                     allow_social_lobby = COALESCE(@AllowSocialLobby, allow_social_lobby),
                     updated_at = now()
-                WHERE id = 1", dto);
+                WHERE id = 1",
+                new
+                {
+                    dto.IsAppOnline,
+                    dto.OfflineTitle,
+                    dto.OfflineMessage,
+                    ShouldUpdateOfflineUntil = shouldUpdateOfflineUntil,
+                    NextOfflineUntil = nextOfflineUntil?.UtcDateTime,
+                    dto.AllowOfflineGames,
+                    dto.AllowVoiceAi,
+                    dto.AllowGodot3d,
+                    dto.AllowSocialLobby
+                });
 
             var cfg = await db.QuerySingleAsync<dynamic>("SELECT * FROM kids_app_control WHERE id = 1");
             await hubContext.Clients.All.SendAsync("KidsAppControlUpdated", (object)cfg);
@@ -1147,12 +1181,15 @@ public static class KidsSocialEndpoints
                     is_app_online BOOLEAN NOT NULL DEFAULT TRUE,
                     offline_title TEXT NOT NULL DEFAULT 'Puruva abhi rest kar rahi hai 🌙',
                     offline_message TEXT NOT NULL DEFAULT 'Thodi der baad wapas aana champ! Tab tak apna favourite book padho.',
+                    offline_until TIMESTAMPTZ NULL,
                     allow_offline_games BOOLEAN NOT NULL DEFAULT TRUE,
                     allow_voice_ai BOOLEAN NOT NULL DEFAULT TRUE,
                     allow_godot_3d BOOLEAN NOT NULL DEFAULT TRUE,
                     allow_social_lobby BOOLEAN NOT NULL DEFAULT TRUE,
                     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
                 );
+
+                ALTER TABLE kids_app_control ADD COLUMN IF NOT EXISTS offline_until TIMESTAMPTZ NULL;
 
                 INSERT INTO kids_app_control (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
 
@@ -1212,6 +1249,21 @@ public static class KidsSocialEndpoints
                     ('notif_jungle_story', '🌴 Jungle Mystery Adventure Ready!', 'Chhote Haathi ko dhoondhne Puruva ke saath chalo!', 'Daily Quest', 'All', 4, 10, '🌴', 'open_adventure', 'jungle_mystery_01', TRUE)
                 ON CONFLICT (id) DO NOTHING");
         }
+    }
+
+    private static async Task<dynamic> GetAndAutoResumeAppControlAsync(IDbConnection db)
+    {
+        // Auto-turn app back online once scheduled offline_until timestamp passes
+        await db.ExecuteAsync(@"
+            UPDATE kids_app_control
+            SET is_app_online = TRUE,
+                offline_until = NULL,
+                updated_at = now()
+            WHERE id = 1
+              AND is_app_online = FALSE
+              AND offline_until IS NOT NULL
+              AND offline_until <= now()");
+        return await db.QuerySingleAsync<dynamic>("SELECT * FROM kids_app_control WHERE id = 1");
     }
 
     private static async Task<string> ComputeKidsContentVersionAsync(IDbConnection db)
@@ -1308,6 +1360,9 @@ public record UpdateKidsAppControlDto(
     bool? IsAppOnline = null,
     string? OfflineTitle = null,
     string? OfflineMessage = null,
+    DateTimeOffset? OfflineUntil = null,
+    int? DurationMinutes = null,
+    bool? ClearOfflineUntil = null,
     bool? AllowOfflineGames = null,
     bool? AllowVoiceAi = null,
     bool? AllowGodot3d = null,

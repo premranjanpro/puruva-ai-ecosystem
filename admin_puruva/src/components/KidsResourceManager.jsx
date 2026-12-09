@@ -14,9 +14,9 @@ const PRESET_TAGS = ['animals', 'jungle', 'space', 'math', 'phonics', 'science',
 const inputStyle = {
   padding: '8px 10px',
   borderRadius: '8px',
-  border: '1px solid #334155',
-  background: '#020617',
-  color: '#f8fafc',
+  border: '1px solid #cbd5e1',
+  background: '#ffffff',
+  color: '#0f172a',
   fontSize: '12.5px',
   boxSizing: 'border-box',
 };
@@ -25,7 +25,7 @@ const stepLabelStyle = {
   display: 'block',
   fontSize: '11px',
   fontWeight: 700,
-  color: '#38bdf8',
+  color: '#2563eb',
   marginBottom: '4px',
   textTransform: 'uppercase',
   letterSpacing: '0.4px',
@@ -258,17 +258,17 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
   const isStory = editing?.resource_type === 'story';
 
   return (
-    <div style={{ background: '#111827', borderRadius: '12px', border: '1px solid #1f2937', padding: '20px', color: '#f8fafc' }}>
+    <div style={{ background: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '20px', color: '#0f172a', boxShadow: '0 1px 3px rgba(15, 23, 42, 0.05)' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
         <div>
-          <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px', fontSize: '16px', color: '#f8fafc' }}>
+          <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px', fontSize: '16px', color: '#0f172a' }}>
             {icon}
             {heading} ({filtered.length})
           </h3>
-          {statusMsg && <div style={{ color: '#34d399', fontSize: '12px', marginTop: '4px' }}>{statusMsg}</div>}
+          {statusMsg && <div style={{ color: '#059669', fontSize: '12px', fontWeight: 600, marginTop: '4px' }}>{statusMsg}</div>}
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          <button onClick={() => setShowAgeModal(true)} style={{ ...inputStyle, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px', borderColor: '#38bdf8', color: '#38bdf8' }}>
+          <button onClick={() => setShowAgeModal(true)} style={{ ...inputStyle, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px', borderColor: '#2563eb', color: '#2563eb', fontWeight: 600 }}>
             <Layers size={13} /> Age Groups ({ageGroups.length})
           </button>
           <button onClick={startNew} className="btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '7px 14px', borderRadius: '8px', fontSize: '12.5px' }}>
@@ -281,7 +281,7 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
       </div>
 
       {/* Clean Ordered Filters: Age Group -> Language -> Category -> Difficulty -> Search */}
-      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '16px', padding: '10px', background: '#0f172a', borderRadius: '10px', border: '1px solid #1e293b' }}>
+      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '16px', padding: '10px', background: '#f8fafc', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
         <select value={filterAgeGroup} onChange={(e) => setFilterAgeGroup(e.target.value)} style={inputStyle}>
           <option value="">1. All Age Groups</option>
           {ageGroups.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
@@ -307,20 +307,20 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
       </div>
 
       <div style={{ overflowX: 'auto' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px', color: '#e2e8f0' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px', color: '#1e293b' }}>
           <thead>
-            <tr style={{ textAlign: 'left', color: '#94a3b8', borderBottom: '1px solid #1e293b' }}>
-              <th style={{ padding: '8px 6px' }}>Resource</th>
-              <th style={{ padding: '8px 6px' }}>1. Age • 2. Lang/Cat • 3. Level</th>
-              <th style={{ padding: '8px 6px' }}>4. Tags</th>
-              <th style={{ padding: '8px 6px' }}>Status</th>
-              <th style={{ padding: '8px 6px' }}>Actions</th>
+            <tr style={{ textAlign: 'left', color: '#475569', borderBottom: '1px solid #e2e8f0', background: '#f8fafc' }}>
+              <th style={{ padding: '10px 8px' }}>Resource</th>
+              <th style={{ padding: '10px 8px' }}>1. Age • 2. Lang/Cat • 3. Level</th>
+              <th style={{ padding: '10px 8px' }}>4. Tags</th>
+              <th style={{ padding: '10px 8px' }}>Status</th>
+              <th style={{ padding: '10px 8px' }}>Actions</th>
             </tr>
           </thead>
           <tbody>
             {filtered.map((item) => (
-              <tr key={item.id} style={{ borderBottom: '1px solid #1e293b', opacity: item.is_active ? 1 : 0.55 }}>
-                <td style={{ padding: '10px 6px', maxWidth: '300px' }}>
+              <tr key={item.id} style={{ borderBottom: '1px solid #f1f5f9', opacity: item.is_active ? 1 : 0.55 }}>
+                <td style={{ padding: '10px 8px', maxWidth: '300px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     {item.image_url ? (
                       <img src={item.image_url} alt={item.title} style={{ width: '34px', height: '34px', borderRadius: '8px', objectFit: 'cover' }} />
@@ -328,19 +328,19 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
                       <span style={{ fontSize: '20px' }}>{item.emoji || '🌟'}</span>
                     )}
                     <div>
-                      <div style={{ fontWeight: 600, color: '#f8fafc' }}>{item.title}</div>
-                      <div style={{ fontSize: '11.5px', color: '#94a3b8', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '240px' }}>
+                      <div style={{ fontWeight: 600, color: '#0f172a' }}>{item.title}</div>
+                      <div style={{ fontSize: '11.5px', color: '#64748b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '240px' }}>
                         {item.prompt_text}
                       </div>
                     </div>
                   </div>
                 </td>
-                <td style={{ padding: '10px 6px', whiteSpace: 'nowrap' }}>
-                  <span style={{ background: '#1e293b', padding: '2px 7px', borderRadius: '6px', marginRight: '4px' }}>{item.age_min}-{item.age_max} yrs ({item.class_level})</span>
-                  <span style={{ background: 'rgba(56,189,248,0.15)', color: '#38bdf8', padding: '2px 7px', borderRadius: '6px', marginRight: '4px' }}>{item.language} • {item.category}</span>
-                  <span style={{ background: 'rgba(167,139,250,0.15)', color: '#c4b5fd', padding: '2px 7px', borderRadius: '6px' }}>{item.difficulty}</span>
+                <td style={{ padding: '10px 8px', whiteSpace: 'nowrap' }}>
+                  <span style={{ background: '#f1f5f9', color: '#334155', padding: '2px 7px', borderRadius: '6px', marginRight: '4px' }}>{item.age_min}-{item.age_max} yrs ({item.class_level})</span>
+                  <span style={{ background: '#eff6ff', color: '#1d4ed8', padding: '2px 7px', borderRadius: '6px', marginRight: '4px' }}>{item.language} • {item.category}</span>
+                  <span style={{ background: '#f5f3ff', color: '#6d28d9', padding: '2px 7px', borderRadius: '6px' }}>{item.difficulty}</span>
                 </td>
-                <td style={{ padding: '10px 6px', maxWidth: '180px', color: '#94a3b8', fontSize: '11.5px' }}>
+                <td style={{ padding: '10px 8px', maxWidth: '180px', color: '#475569', fontSize: '11.5px' }}>
                   {item.tags || '—'}
                 </td>
                 <td style={{ padding: '10px 6px' }}>
@@ -377,7 +377,7 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
         {editing && (
           <form onSubmit={handleSave} style={{ display: 'grid', gap: '12px' }}>
             {/* Step 1: Age Group */}
-            <div style={{ padding: '12px', background: '#111827', borderRadius: '10px', border: '1px solid #1e293b' }}>
+            <div style={{ padding: '12px', background: '#f8fafc', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
               <span style={stepLabelStyle}>Step 1 • Age Group &amp; Class</span>
               <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: '10px' }}>
                 <select value={editing.age_group_id || ''} onChange={(e) => handleAgeGroupSelect(e.target.value)} style={inputStyle}>
@@ -392,7 +392,7 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
             </div>
 
             {/* Step 2 & 3: Language, Category, Difficulty */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '10px', padding: '12px', background: '#111827', borderRadius: '10px', border: '1px solid #1e293b' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '10px', padding: '12px', background: '#f8fafc', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
               <div>
                 <span style={stepLabelStyle}>Step 2a • Language</span>
                 <select value={editing.language} onChange={(e) => setEditing({ ...editing, language: e.target.value })} style={{ ...inputStyle, width: '100%' }}>
@@ -422,7 +422,7 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
             </div>
 
             {/* Step 4: Tags */}
-            <div style={{ padding: '12px', background: '#111827', borderRadius: '10px', border: '1px solid #1e293b' }}>
+            <div style={{ padding: '12px', background: '#f8fafc', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
               <span style={stepLabelStyle}>Step 4 • Tags (Where this resource routes)</span>
               <input value={editing.tags || ''} onChange={(e) => setEditing({ ...editing, tags: e.target.value })} placeholder="Comma-separated tags (e.g. animals, jungle, daily_quest)" style={{ ...inputStyle, width: '100%', marginBottom: '8px' }} />
               <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
@@ -438,9 +438,9 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
                         borderRadius: '999px',
                         fontSize: '11px',
                         cursor: 'pointer',
-                        border: `1px solid ${active ? '#38bdf8' : '#334155'}`,
-                        background: active ? 'rgba(56,189,248,0.2)' : '#0f172a',
-                        color: active ? '#38bdf8' : '#94a3b8',
+                        border: `1px solid ${active ? '#2563eb' : '#cbd5e1'}`,
+                        background: active ? '#eff6ff' : '#ffffff',
+                        color: active ? '#1d4ed8' : '#475569',
                       }}
                     >
                       #{tag}
@@ -510,25 +510,25 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
         width="640px"
       >
         {viewing && (
-          <div style={{ display: 'grid', gap: '12px', fontSize: '13px', color: '#e2e8f0' }}>
+          <div style={{ display: 'grid', gap: '12px', fontSize: '13px', color: '#0f172a' }}>
             {viewing.image_url && (
               <img src={viewing.image_url} alt={viewing.title} style={{ maxHeight: '180px', borderRadius: '10px', objectFit: 'cover' }} />
             )}
-            <div style={{ background: '#111827', padding: '12px', borderRadius: '10px', border: '1px solid #1e293b' }}>
-              <strong style={{ color: '#38bdf8' }}>Prompt / Question:</strong>
+            <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
+              <strong style={{ color: '#2563eb' }}>Prompt / Question:</strong>
               <div style={{ marginTop: '4px', lineHeight: 1.5 }}>{viewing.prompt_text}</div>
             </div>
             {viewing.story_content && (
-              <div style={{ background: '#111827', padding: '12px', borderRadius: '10px', border: '1px solid #1e293b' }}>
-                <strong style={{ color: '#34d399' }}>Story Content:</strong>
+              <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
+                <strong style={{ color: '#059669' }}>Story Content:</strong>
                 <div style={{ marginTop: '4px', lineHeight: 1.55 }}>{viewing.story_content}</div>
-                {viewing.moral_text && <div style={{ marginTop: '8px', color: '#fbbf24' }}>Moral: {viewing.moral_text}</div>}
+                {viewing.moral_text && <div style={{ marginTop: '8px', color: '#d97706', fontWeight: 600 }}>Moral: {viewing.moral_text}</div>}
               </div>
             )}
             <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-              <span style={{ background: '#1e293b', padding: '4px 10px', borderRadius: '8px' }}>Tags: {viewing.tags || 'none'}</span>
-              <span style={{ background: '#1e293b', padding: '4px 10px', borderRadius: '8px' }}>Reward: ⭐ {viewing.reward_stars}</span>
-              <span style={{ background: '#1e293b', padding: '4px 10px', borderRadius: '8px' }}>Options: {viewing.options_json}</span>
+              <span style={{ background: '#f1f5f9', padding: '4px 10px', borderRadius: '8px' }}>Tags: {viewing.tags || 'none'}</span>
+              <span style={{ background: '#f1f5f9', padding: '4px 10px', borderRadius: '8px' }}>Reward: ⭐ {viewing.reward_stars}</span>
+              <span style={{ background: '#f1f5f9', padding: '4px 10px', borderRadius: '8px' }}>Options: {viewing.options_json}</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '8px' }}>
               <button onClick={() => setViewing(null)} style={{ ...inputStyle, cursor: 'pointer', padding: '8px 14px' }}>Close</button>
@@ -551,9 +551,9 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
         </form>
         <div style={{ display: 'grid', gap: '8px' }}>
           {ageGroups.map((g) => (
-            <div key={g.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#111827', borderRadius: '8px', border: '1px solid #1e293b' }}>
+            <div key={g.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
               <div>
-                <strong>{g.label}</strong> <span style={{ color: '#94a3b8', fontSize: '12px' }}>• {g.class_label} ({g.age_min}-{g.age_max} yrs)</span>
+                <strong>{g.label}</strong> <span style={{ color: '#64748b', fontSize: '12px' }}>• {g.class_label} ({g.age_min}-{g.age_max} yrs)</span>
               </div>
               <button onClick={() => deleteAgeGroup(g.id)} style={{ padding: '4px 8px', borderRadius: '6px', background: 'rgba(239,68,68,0.15)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)', cursor: 'pointer' }}>
                 <Trash2 size={12} />

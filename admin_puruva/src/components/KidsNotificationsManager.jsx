@@ -15,9 +15,9 @@ const ACTIONS = [
 const inputStyle = {
   padding: '8px 10px',
   borderRadius: '8px',
-  border: '1px solid #334155',
-  background: '#020617',
-  color: '#f8fafc',
+  border: '1px solid #cbd5e1',
+  background: '#ffffff',
+  color: '#0f172a',
   fontSize: '12.5px',
   boxSizing: 'border-box',
 };
@@ -119,14 +119,14 @@ export default function KidsNotificationsManager({ onVersionChange }) {
   };
 
   return (
-    <div style={{ background: '#111827', borderRadius: '12px', border: '1px solid #1f2937', padding: '20px', color: '#f8fafc' }}>
+    <div style={{ background: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '20px', color: '#0f172a', boxShadow: '0 1px 3px rgba(15, 23, 42, 0.05)' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
         <div>
-          <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px', fontSize: '16px', color: '#f8fafc' }}>
-            <Bell size={18} color="#fbbf24" />
+          <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px', fontSize: '16px', color: '#0f172a' }}>
+            <Bell size={18} color="#d97706" />
             Kids Notifications &amp; Daily Alerts ({items.length})
           </h3>
-          {msg && <div style={{ color: '#34d399', fontSize: '12px', marginTop: '4px' }}>{msg}</div>}
+          {msg && <div style={{ color: '#059669', fontSize: '12px', fontWeight: 600, marginTop: '4px' }}>{msg}</div>}
         </div>
         <button onClick={startNew} className="btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '7px 14px', borderRadius: '8px', fontSize: '12.5px' }}>
           <Plus size={14} /> New Notification
@@ -177,11 +177,11 @@ export default function KidsNotificationsManager({ onVersionChange }) {
 
       <div style={{ display: 'grid', gap: '10px' }}>
         {items.map((n) => (
-          <div key={n.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', padding: '12px 14px', borderRadius: '10px', background: '#0f172a', border: '1px solid #1e293b', opacity: n.is_active ? 1 : 0.55 }}>
+          <div key={n.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', padding: '12px 14px', borderRadius: '10px', background: '#f8fafc', border: '1px solid #e2e8f0', opacity: n.is_active ? 1 : 0.55 }}>
             <div>
-              <div style={{ fontWeight: 600, fontSize: '14px', color: '#f8fafc' }}>{n.emoji || '🔔'} {n.title}</div>
-              <div style={{ fontSize: '12.5px', color: '#cbd5e1', marginTop: '3px' }}>{n.body}</div>
-              <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '5px' }}>
+              <div style={{ fontWeight: 600, fontSize: '14px', color: '#0f172a' }}>{n.emoji || '🔔'} {n.title}</div>
+              <div style={{ fontSize: '12.5px', color: '#334155', marginTop: '3px' }}>{n.body}</div>
+              <div style={{ fontSize: '11px', color: '#64748b', marginTop: '5px' }}>
                 {n.category} • {n.class_level} • Age {n.age_min}-{n.age_max} yrs • Action: <code>{n.action_type}</code>
               </div>
             </div>
