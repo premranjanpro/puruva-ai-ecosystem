@@ -1075,7 +1075,7 @@ public static class AiCallEndpoints
             if (string.IsNullOrWhiteSpace(rememberedName))
             {
                 var dbName = await db.ExecuteScalarAsync<string?>(
-                    "SELECT COALESCE(NULLIF(full_name, ''), NULLIF(name, ''), NULLIF(username, '')) FROM app_user WHERE id=@userGuid",
+                    "SELECT COALESCE(NULLIF(p.child_name, ''), NULLIF(u.username, '')) FROM app_user u LEFT JOIN kids_learning_progress p ON p.user_id = u.id WHERE u.id=@userGuid",
                     new { userGuid });
                 if (!string.IsNullOrWhiteSpace(dbName)) rememberedName = dbName;
             }

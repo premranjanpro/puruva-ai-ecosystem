@@ -1083,7 +1083,13 @@ public static class KidsSocialEndpoints
         {
             if (string.IsNullOrWhiteSpace(dto.UserId) || !Guid.TryParse(dto.UserId, out var uid))
                 return Results.BadRequest(new { error = "Invalid userId" });
+            await EnsureKidsContentSeededAsync(db);
             var st = string.IsNullOrWhiteSpace(dto.Status) ? "online" : dto.Status.Trim().ToLowerInvariant();
+            // Ensure app_user record exists so FK constraints on user_presence / user_device never fail
+            await db.ExecuteAsync(@"
+                INSERT INTO app_user (id, username, role, language)
+                VALUES (@Uid, 'Puruva Kid', 'user', 'hinglish')
+                ON CONFLICT (id) DO NOTHING", new { Uid = uid });
             await db.ExecuteAsync(@"
                 INSERT INTO user_presence (user_id, status, last_seen_at, updated_at)
                 VALUES (@Uid, @St, now(), now())
@@ -1439,6 +1445,8 @@ public static class KidsSocialEndpoints
                     sort_order INT NOT NULL DEFAULT 10,
                     is_active BOOLEAN NOT NULL DEFAULT TRUE
                 );
+
+                ALTER TABLE user_presence ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ DEFAULT now();
 
                 CREATE TABLE IF NOT EXISTS user_device (
                     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
