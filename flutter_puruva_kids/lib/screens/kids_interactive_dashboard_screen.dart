@@ -1223,7 +1223,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
     }
     try {
       final pkt = jsonEncode({'type': 'ai_pause_control', 'paused': nextPaused});
-      _room?.localParticipant?.publishData(utf8.encode(pkt), reliable=true);
+      _room?.localParticipant?.publishData(utf8.encode(pkt), reliable: true);
     } catch (_) {}
   }
 
@@ -1910,8 +1910,8 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
   // STATE 1 & 2: User Listening & Inline Karaoke View
   // ==========================================
   Widget _buildNormalKidsDrawer() {
-    final childName = KidsProfileService.instance.childName.isNotEmpty
-        ? KidsProfileService.instance.childName
+    final childName = KidsProfileService.instance.name.isNotEmpty
+        ? KidsProfileService.instance.name
         : (ApiClient.user?['name']?.toString() ?? 'Puruva Explorer');
     final ageLabel = KidsProfileService.instance.hasAge ? ' • Age ${KidsProfileService.instance.age}' : '';
     final subActivities = [
