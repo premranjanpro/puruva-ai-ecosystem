@@ -312,6 +312,20 @@ async def save_user_memory(
     if structured_payload:
         await save_structured_data(call_id, user_id, persona_id, structured_payload)
 
+    # Automatic Post-Call Accuracy Rating & Self-Training Feedback Loop
+    try:
+        from orchestrator.session_evaluator import SessionEvaluator
+        tool_hist = (getattr(tools_ctx, "session_data", None) or {}).get("tool_history", [])
+        await SessionEvaluator.evaluate_and_save(
+            api_base_url=HELLO_API_URL,
+            call_id=call_id,
+            user_id=user_id,
+            messages=turns,
+            tool_history=tool_hist,
+        )
+    except Exception as _eval_err:
+        logger.debug(f"[SessionEvaluator] Skipped: {_eval_err}")
+
 
 async def save_task_call_evaluation(
     response_id: str,
