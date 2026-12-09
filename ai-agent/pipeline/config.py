@@ -18,10 +18,10 @@ os.makedirs(RECORDINGS_DIR, exist_ok=True)
 # =============================================================================
 # 1. Silero VAD (Voice Activity Detection) Calibration for Kids & Soft Voices
 # =============================================================================
-# 0.28 threshold sensitive to children's soft, high-pitched vocal cords
-VAD_ACTIVATION_THRESHOLD = float(os.getenv("VAD_ACTIVATION_THRESHOLD", "0.28"))
-# 0.10s (100ms) captures quick single phonemes & letters ('A', 'B', 'क')
-VAD_MIN_SPEECH_DURATION = float(os.getenv("VAD_MIN_SPEECH_DURATION", "0.10"))
+# 0.42 threshold filters background fan/TV noise while clearly capturing kids' speech
+VAD_ACTIVATION_THRESHOLD = float(os.getenv("VAD_ACTIVATION_THRESHOLD", "0.42"))
+# 0.14s (140ms) filters micro-clicks while capturing short answers ('A', 'B', 'Haan')
+VAD_MIN_SPEECH_DURATION = float(os.getenv("VAD_MIN_SPEECH_DURATION", "0.14"))
 # 300ms prefix padding preserves initial soft consonants (p, b, t, k)
 VAD_PREFIX_PADDING = float(os.getenv("VAD_PREFIX_PADDING", "0.30"))
 # 0.50s silence duration detects end of speech smoothly without long awkward gaps
@@ -49,19 +49,13 @@ ALLOW_INTERRUPTIONS = True
 LLM_MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS", "100"))
 PREEMPTIVE_SYNTHESIS = True
 MAX_NESTED_FNC_CALLS = 2
-MAX_TURNS_BEFORE_PRUNING = 20  # Trigger rolling summary when turns exceed 20
-RETAIN_RECENT_TURNS = 16       # Keep latest 16 messages verbatim with zero text clipping
+MAX_TURNS_BEFORE_PRUNING = 8   # Trigger rolling summary early to stay well under Groq TPM limits
+RETAIN_RECENT_TURNS = 6        # Keep latest 6 messages verbatim (~55% fewer tokens per turn)
 
 # =============================================================================
-# 5. Whisper STT Kids Language Guidance Prompt (Primes Indian Kids Vocabulary)
+# 5. Whisper STT Kids Language Guidance Prompt (Keep ultra-short to prevent Whisper prompt-echo!)
 # =============================================================================
-STT_LANGUAGE_PROMPT = (
-    "Namaste Puruva didi! ABCD sunao, A for Apple, B for Ball, C for Cat, D for Dog. "
-    "Sher lion, haathi elephant, baagh tiger, bhalu bear, billi cat, kutta dog, chuha mouse, mor peacock, tota parrot, khargosh rabbit, gaaye cow, bandar monkey, dinosaur. "
-    "Quiz khelo, sawal poocho, puzzle khelo, jigsaw puzzle, slide puzzle, memory game, kahani sunao, paheli poocho, kavita sunao. "
-    "Option A, Option B, Option C, Option D, pehla, doosra, teesra, chautha, agla question, next, haan didi, nahi didi. "
-    "Ek do teen char paanch chhe saat aath nau das, sooraj sun, chanda moon, rainbow, seb apple, aam mango."
-)
+STT_LANGUAGE_PROMPT = "Namaste Puruva."
 
 
 @dataclass

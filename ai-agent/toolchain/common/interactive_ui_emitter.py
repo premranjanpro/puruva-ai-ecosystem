@@ -36,6 +36,11 @@ class InteractiveUiEmitterMixin:
         if not hasattr(self, "session_data"):
             self.session_data = {}
         self.session_data["active_interactive_sheet"] = payload
+        # Also record exact spoken sync hint so LLM never diverges from what's on screen
+        self.session_data["last_sheet_sync_summary"] = (
+            f"SCREEN SHOWING [{payload['component']}]: title='{payload['title']}', "
+            f"subtitle='{payload['subtitle']}', hint='{payload['speech_hint']}'"
+        )
 
         # Broadcast via LiveKit DataChannel if room is connected
         room = getattr(self, "room", None)

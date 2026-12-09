@@ -221,7 +221,8 @@ class ResilientGroqSTT(groq.STT):
                 clean_lower = clean_text.lower()
                 if (
                     clean_lower in WHISPER_HALLUCINATIONS
-                    or any(h in clean_lower for h in ["kau mavi", "kusik siyahan", "kelderamu", "tunggu", "subtitles by", "amara.org"])
+                    or clean_lower in {"namaste puruva.", "namaste puruva", "a, option d,", "a, option d"}
+                    or any(h in clean_lower for h in ["kau mavi", "kusik siyahan", "kelderamu", "tunggu", "subtitles by", "amara.org", "pehla, doosra"])
                 ):
                     logger.debug(f"[ResilientGroqSTT] Filtered hallucination: '{clean_text}'")
                     ev.alternatives[0].text = ""
