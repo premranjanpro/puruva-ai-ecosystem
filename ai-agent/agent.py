@@ -1034,6 +1034,25 @@ async def entrypoint(ctx: JobContext):
         gender=gender,
     )
 
+    # Log exact LLM / TTS / STT model attribution for this session in Admin
+    try:
+        from orchestrator.provider_pool_client import ProviderPoolClient
+        _active_llm_model = getattr(getattr(llm_instance, "_opts", None), "model", None) or os.getenv("GROQ_CHAT_MODEL", "qwen/qwen3.8-27b")
+        _pool_client = ProviderPoolClient(HELLO_API_URL)
+        asyncio.create_task(
+            _pool_client.log_session_models(
+                call_id=call_id,
+                user_id=clean_caller_id,
+                llm_provider="groq",
+                llm_model=str(_active_llm_model),
+                tts_provider=str(tts_provider or "edge_tts"),
+                stt_provider="groq_whisper",
+                selection_mode="priority_failover",
+            )
+        )
+    except Exception as _pool_err:
+        logger.debug(f"[ProviderPool] Session model log skipped: {_pool_err}")
+
     # Attach active agent instance to tools_ctx for background timers/watchdogs
     if tools_ctx:
         setattr(tools_ctx, "agent", agent)
