@@ -194,10 +194,13 @@ class _AnimatedLipSyncCharacterState extends State<AnimatedLipSyncCharacter>
                     ),
                   ),
 
-                  // Synchronized Wireless AI Headphones & Boom Mic (Aligned to Avatar Ears & Mouth)
-                  Positioned.fill(
+                  // Synchronized Wireless AI Headphones & Boom Mic (Aligned 1:1 with Avatar 200x200 box)
+                  SizedBox(
+                    width: widget.size,
+                    height: widget.size,
                     child: IgnorePointer(
                       child: CustomPaint(
+                        size: Size(widget.size, widget.size),
                         painter: _HeadphonesPainter(
                           size: widget.size,
                           themeColor: color,
