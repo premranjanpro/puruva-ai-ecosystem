@@ -1826,6 +1826,19 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
       if (type == 'story') {
         final storyText = (apiRes['story_content'] ?? apiRes['prompt_text'] ?? '').toString();
         final moral = (apiRes['moral_text'] ?? '').toString();
+        List<Map<String, dynamic>> storyScreens = [];
+        try {
+          final rawScreens = apiRes['screens_json'];
+          if (rawScreens is List) {
+            storyScreens = rawScreens.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+          } else if (rawScreens is String && rawScreens.trim().startsWith('[')) {
+            final parsed = jsonDecode(rawScreens) as List;
+            storyScreens = parsed.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+          }
+        } catch (_) {}
+        final firstLine = storyScreens.isNotEmpty
+            ? (storyScreens[0]['text']?.toString() ?? storyText)
+            : storyText;
         setState(() {
           _activeQuizQuestionData = null;
           _activeInteractiveSheetData = {
@@ -1836,15 +1849,17 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
             'story': {
               'title': (apiRes['title'] ?? '').toString(),
               'body': storyText,
+              'text': firstLine,
               'moral': moral,
               'image_url': (apiRes['image_url'] ?? '').toString(),
+              'screens': storyScreens,
             },
-            'dialogue': storyText,
+            'dialogue': firstLine,
           };
-          _liveSubtitle = storyText;
-          _updateKaraokeWords(storyText);
+          _liveSubtitle = firstLine;
+          _updateKaraokeWords(firstLine);
         });
-        _speakText(storyText);
+        _speakText(firstLine);
         return;
       }
 

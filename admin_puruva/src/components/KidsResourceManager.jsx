@@ -122,10 +122,12 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
     let opts = [];
     let optImgs = [];
     let puzCfg = {};
+    let screens = [];
     let acc = [];
     try { opts = JSON.parse(item.options_json || '[]'); } catch {}
     try { optImgs = JSON.parse(item.option_images_json || '[]'); } catch {}
     try { puzCfg = JSON.parse(item.puzzle_config_json || '{}'); } catch {}
+    try { screens = JSON.parse(item.screens_json || '[]'); } catch {}
     try { acc = JSON.parse(item.accepted_answers_json || '[]'); } catch {}
 
     const normOpts = Array.isArray(opts) ? [...opts] : [];
@@ -151,6 +153,7 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
       puzzle_rows: Number(puzCfg.rows) || 2,
       puzzle_cols: Number(puzCfg.cols) || 2,
       puzzle_slides: normSlides,
+      screens_list: Array.isArray(screens) ? screens : [],
       accepted_text: Array.isArray(acc) ? acc.join(', ') : '',
     });
   };
@@ -221,6 +224,7 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
         optionsJson: JSON.stringify(optsArray),
         optionImagesJson: JSON.stringify(optImgsArray),
         puzzleConfigJson: JSON.stringify(puzzleConfigObj),
+        screensJson: JSON.stringify(editing.screens_list || []),
         acceptedAnswersJson: JSON.stringify(accArray),
         correctIndex: Number(editing.correct_index) || 0,
         hintText: editing.hint_text || '',
@@ -685,9 +689,72 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
                 )}
               </div>
             ) : (
-              <div style={{ display: 'grid', gap: '8px' }}>
-                <textarea rows={4} value={editing.story_content} onChange={(e) => setEditing({ ...editing, story_content: e.target.value })} placeholder="Full Story text..." style={{ ...inputStyle, width: '100%', fontFamily: 'inherit' }} />
-                <input value={editing.moral_text} onChange={(e) => setEditing({ ...editing, moral_text: e.target.value })} placeholder="Moral of the story..." style={inputStyle} />
+              <div style={{ display: 'grid', gap: '10px' }}>
+                <textarea rows={3} value={editing.story_content} onChange={(e) => setEditing({ ...editing, story_content: e.target.value })} placeholder="Full Story summary..." style={{ ...inputStyle, width: '100%', fontFamily: 'inherit' }} />
+                <input value={editing.moral_text} onChange={(e) => setEditing({ ...editing, moral_text: e.target.value })} placeholder="Moral of the story (shown on last screen)..." style={inputStyle} />
+                <div style={{ padding: '10px', background: '#f8fafc', borderRadius: '10px', border: '1px solid #e2e8f0', display: 'grid', gap: '8px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ ...stepLabelStyle, marginBottom: 0 }}>🎬 Cinematic Storyboard ({(editing.screens_list || []).length} Screens • Motion: Zoom / Slide / Fixed / GIF)</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const list = [...(editing.screens_list || [])];
+                        list.push({ screen: list.length + 1, title: `Scene ${list.length + 1}`, text: '', image_url: editing.image_url || '', motion: 'zoom_in', is_moral: false });
+                        setEditing({ ...editing, screens_list: list });
+                      }}
+                      style={{ ...inputStyle, cursor: 'pointer', fontSize: '11px', fontWeight: 700, color: '#2563eb' }}
+                    >
+                      + Add Screen
+                    </button>
+                  </div>
+                  <div style={{ maxHeight: '240px', overflowY: 'auto', display: 'grid', gap: '6px' }}>
+                    {(editing.screens_list || []).map((sc, idx) => (
+                      <div key={idx} style={{ display: 'grid', gridTemplateColumns: '42px 1fr 1.2fr 105px', gap: '6px', alignItems: 'center', padding: '6px', background: sc.is_moral ? '#fffbeb' : '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                        {sc.image_url ? (
+                          <img src={sc.image_url} alt={`S${idx + 1}`} style={{ width: 38, height: 38, borderRadius: 6, objectFit: 'cover' }} />
+                        ) : (
+                          <div style={{ width: 38, height: 38, borderRadius: 6, background: '#e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11 }}>{idx + 1}</div>
+                        )}
+                        <input
+                          value={sc.text || ''}
+                          onChange={(e) => {
+                            const next = [...editing.screens_list];
+                            next[idx] = { ...next[idx], text: e.target.value };
+                            setEditing({ ...editing, screens_list: next });
+                          }}
+                          placeholder={`Screen ${idx + 1} narration`}
+                          style={inputStyle}
+                        />
+                        <input
+                          value={sc.image_url || ''}
+                          onChange={(e) => {
+                            const next = [...editing.screens_list];
+                            next[idx] = { ...next[idx], image_url: e.target.value };
+                            setEditing({ ...editing, screens_list: next });
+                          }}
+                          placeholder="Image / GIF URL"
+                          style={inputStyle}
+                        />
+                        <select
+                          value={sc.motion || 'zoom_in'}
+                          onChange={(e) => {
+                            const next = [...editing.screens_list];
+                            next[idx] = { ...next[idx], motion: e.target.value };
+                            setEditing({ ...editing, screens_list: next });
+                          }}
+                          style={inputStyle}
+                        >
+                          <option value="zoom_in">Zoom In</option>
+                          <option value="zoom_out">Zoom Out</option>
+                          <option value="slide_left">Slide Left</option>
+                          <option value="slide_right">Slide Right</option>
+                          <option value="fixed">Fixed</option>
+                          <option value="gif">GIF</option>
+                        </select>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </div>
             )}
 
@@ -736,6 +803,29 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
                 {viewing.moral_text && <div style={{ marginTop: '8px', color: '#d97706', fontWeight: 600 }}>Moral: {viewing.moral_text}</div>}
               </div>
             )}
+            {(() => {
+              let scs = [];
+              try { scs = JSON.parse(viewing.screens_json || '[]'); } catch {}
+              if (!Array.isArray(scs) || scs.length <= 1) return null;
+              return (
+                <div style={{ background: '#f8fafc', padding: '10px', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
+                  <strong style={{ color: '#2563eb', fontSize: '12px' }}>🎬 Storyboard ({scs.length} Animated Screens):</strong>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px', marginTop: '8px', maxHeight: '260px', overflowY: 'auto' }}>
+                    {scs.map((s, idx) => (
+                      <div key={idx} style={{ display: 'flex', gap: '8px', padding: '6px', background: s.is_moral ? '#fffbeb' : '#ffffff', borderRadius: '8px', border: `1px solid ${s.is_moral ? '#f59e0b' : '#e2e8f0'}` }}>
+                        {s.image_url && <img src={s.image_url} alt={`S${idx + 1}`} style={{ width: 52, height: 52, borderRadius: 6, objectFit: 'cover', flexShrink: 0 }} />}
+                        <div style={{ fontSize: '11px', lineHeight: 1.35, minWidth: 0 }}>
+                          <div style={{ fontWeight: 700, color: s.is_moral ? '#b45309' : '#0f172a' }}>
+                            #{idx + 1} {s.motion ? `• ${s.motion}` : ''}
+                          </div>
+                          <div style={{ color: '#475569', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{s.text}</div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
             <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
               <span style={{ background: '#f1f5f9', padding: '4px 10px', borderRadius: '8px' }}>Tags: {viewing.tags || 'none'}</span>
               <span style={{ background: '#f1f5f9', padding: '4px 10px', borderRadius: '8px' }}>Reward: ⭐ {viewing.reward_stars}</span>

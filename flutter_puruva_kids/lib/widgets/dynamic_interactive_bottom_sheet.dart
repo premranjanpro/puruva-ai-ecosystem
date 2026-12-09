@@ -304,6 +304,10 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
           if (update['story_scene'] != null) {
             widget.sheetData['story_scene'] = update['story_scene'];
             final sc = update['story_scene'] as Map<String, dynamic>;
+            final scNum = (sc['scene_num'] as num?)?.toInt();
+            if (scNum != null && scNum > 0) {
+              _activeStoryScreenIndex = scNum - 1;
+            }
             final text = sc['text']?.toString() ?? sc['speech']?.toString() ?? '';
             if (text.isNotEmpty) {
               _storyWords = text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
@@ -2175,11 +2179,77 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
   }
 
   // 6. Interactive Illustrated Story View with Real-time Word-by-Word Karaoke Highlight
+  int _activeStoryScreenIndex = 0;
+
+  Widget _buildAnimatedStoryFrame(String imgUrl, String motion, int sceneIdx) {
+    final bool isZoomIn = motion == 'zoom_in';
+    final bool isZoomOut = motion == 'zoom_out';
+    final bool isSlideLeft = motion == 'slide_left';
+    final bool isSlideRight = motion == 'slide_right';
+
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 550),
+      transitionBuilder: (child, anim) {
+        if (isSlideLeft || isSlideRight) {
+          final beginOffset = isSlideLeft ? const Offset(1.0, 0.0) : const Offset(-1.0, 0.0);
+          return SlideTransition(
+            position: Tween<Offset>(begin: beginOffset, end: Offset.zero).animate(
+              CurvedAnimation(parent: anim, curve: Curves.easeOutCubic),
+            ),
+            child: child,
+          );
+        }
+        return FadeTransition(opacity: anim, child: child);
+      },
+      child: SizedBox(
+        key: ValueKey('story_frame_${sceneIdx}_$imgUrl'),
+        height: 190,
+        width: double.infinity,
+        child: TweenAnimationBuilder<double>(
+          key: ValueKey('story_tween_${sceneIdx}_$motion'),
+          tween: Tween<double>(
+            begin: isZoomOut ? 1.16 : 1.0,
+            end: isZoomIn ? 1.16 : 1.0,
+          ),
+          duration: const Duration(milliseconds: 4800),
+          curve: Curves.easeInOut,
+          builder: (ctx, scale, child) => Transform.scale(scale: scale, child: child),
+          child: Image.network(
+            imgUrl,
+            height: 190,
+            width: double.infinity,
+            fit: BoxFit.cover,
+            errorBuilder: (ctx, err, stack) => Container(
+              height: 170,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(colors: [Color(0xff2e1065), Color(0xff4c1d95)]),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              alignment: Alignment.center,
+              child: const Icon(Icons.auto_stories_rounded, color: Colors.amber, size: 48),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildStoryView() {
     final media = widget.sheetData['media'] as Map<String, dynamic>?;
     final storyScene = widget.sheetData['story_scene'] as Map<String, dynamic>?;
     final story = (widget.sheetData['story'] as Map<String, dynamic>?) ?? storyScene;
-    final imgUrl = media?['image_url']?.toString() ??
+    final rawScreens = (story?['screens'] as List?) ?? (storyScene?['screens'] as List?) ?? [];
+    final screens = rawScreens.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+    if (_activeStoryScreenIndex >= screens.length && screens.isNotEmpty) {
+      _activeStoryScreenIndex = screens.length - 1;
+    }
+    final activeScreen = screens.isNotEmpty ? screens[_activeStoryScreenIndex] : null;
+    final activeMotion = activeScreen?['motion']?.toString() ?? storyScene?['motion']?.toString() ?? 'zoom_in';
+    final isMoralScreen = activeScreen?['is_moral'] == true ||
+        (screens.isNotEmpty && _activeStoryScreenIndex == screens.length - 1);
+
+    final imgUrl = activeScreen?['image_url']?.toString() ??
+        media?['image_url']?.toString() ??
         storyScene?['image_url']?.toString() ??
         story?['image_url']?.toString() ??
         '';
@@ -2190,11 +2260,13 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
     final rawWords = (story?['highlighted_words'] as List?)?.cast<dynamic>() ?? [];
     final highlightedWords = rawWords.map((w) => w.toString().toLowerCase()).toSet();
 
-    final storyTitle = story?['title']?.toString() ??
+    final storyTitle = activeScreen?['title']?.toString() ??
+        story?['title']?.toString() ??
         storyScene?['scene_title']?.toString() ??
         widget.sheetData['title']?.toString() ??
         '📖 Moral Story';
-    final storyText = storyScene?['text']?.toString() ??
+    final storyText = activeScreen?['text']?.toString() ??
+        storyScene?['text']?.toString() ??
         story?['text']?.toString() ??
         story?['speech']?.toString() ??
         widget.sheetData['speech_hint']?.toString() ??
@@ -2206,29 +2278,61 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Story Illustration Card
+        if (screens.length > 1) ...[
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: isMoralScreen ? const Color(0x33f59e0b) : const Color(0x336366f1),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: isMoralScreen ? const Color(0xfff59e0b) : const Color(0xff818cf8)),
+                ),
+                child: Text(
+                  isMoralScreen
+                      ? '🌟 Moral of the Story (${_activeStoryScreenIndex + 1}/${screens.length})'
+                      : '🎬 Scene ${_activeStoryScreenIndex + 1} / ${screens.length} • $activeMotion',
+                  style: TextStyle(
+                    color: isMoralScreen ? const Color(0xfffbbf24) : const Color(0xffc7d2fe),
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              const Spacer(),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                onPressed: _activeStoryScreenIndex > 0
+                    ? () {
+                        setState(() => _activeStoryScreenIndex--);
+                        final nextTxt = screens[_activeStoryScreenIndex]['text']?.toString() ?? '';
+                        widget.onOptionSelected?.call('story_screen_$_activeStoryScreenIndex', nextTxt);
+                      }
+                    : null,
+                icon: const Icon(Icons.chevron_left_rounded, color: Colors.white),
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                onPressed: _activeStoryScreenIndex < screens.length - 1
+                    ? () {
+                        setState(() => _activeStoryScreenIndex++);
+                        final nextTxt = screens[_activeStoryScreenIndex]['text']?.toString() ?? '';
+                        widget.onOptionSelected?.call('story_screen_$_activeStoryScreenIndex', nextTxt);
+                      }
+                    : null,
+                icon: const Icon(Icons.chevron_right_rounded, color: Colors.white),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+        ],
+        // Story Illustration Card with smooth Zoom / Slide / Fixed / GIF motion
         ClipRRect(
           borderRadius: BorderRadius.circular(20),
           child: Stack(
             children: [
               if (imgUrl.isNotEmpty)
-                Image.network(
-                  imgUrl,
-                  height: 185,
-                  width: double.infinity,
-                  fit: BoxFit.cover,
-                  errorBuilder: (ctx, err, stack) => Container(
-                    height: 160,
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xff2e1065), Color(0xff4c1d95)],
-                      ),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    alignment: Alignment.center,
-                    child: const Icon(Icons.auto_stories_rounded, color: Colors.amber, size: 48),
-                  ),
-                )
+                _buildAnimatedStoryFrame(imgUrl, activeMotion, _activeStoryScreenIndex)
               else
                 Container(
                   height: 150,

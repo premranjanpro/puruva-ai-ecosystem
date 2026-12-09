@@ -190,6 +190,19 @@ class EducationalStoryToolsMixin:
             admin_st = await KidsContentClient.get_instance().pick_story(theme=clean_name, exclude_ids=seen_admin_st)
             if admin_st and admin_st.get("text"):
                 self.session_data["shown_admin_story_ids"].append(admin_st["id"])
+                raw_screens = admin_st.get("screens") or []
+                mapped_scenes = [
+                    {
+                        "scene_num": int(sc.get("screen") or (i + 1)),
+                        "title": str(sc.get("title") or f"Scene {i + 1}"),
+                        "text": str(sc.get("text") or ""),
+                        "image_url": str(sc.get("image_url") or admin_st.get("image_url", "")),
+                        "motion": str(sc.get("motion") or "zoom_in"),
+                        "is_moral": bool(sc.get("is_moral", False)),
+                        "speech": str(sc.get("text") or ""),
+                    }
+                    for i, sc in enumerate(raw_screens)
+                ]
                 matched = {
                     "id": admin_st["id"],
                     "title": admin_st["title"],
@@ -197,6 +210,7 @@ class EducationalStoryToolsMixin:
                     "category": "Admin Story",
                     "moral": admin_st.get("moral", ""),
                     "image_url": admin_st.get("image_url", ""),
+                    "scenes": mapped_scenes,
                     "paragraphs": [admin_st["text"]],
                 }
         except Exception:
@@ -274,6 +288,9 @@ class EducationalStoryToolsMixin:
                 "scene_title": current_scene.get("title", f"Scene {target_idx + 1}"),
                 "text": current_scene.get("text", ""),
                 "image_url": current_scene.get("image_url", ""),
+                "motion": current_scene.get("motion", "zoom_in"),
+                "is_moral": bool(current_scene.get("is_moral", target_idx == total_scenes - 1)),
+                "screens": scenes,
                 "karaoke_enabled": True,
                 "words_per_minute": 115
             },
@@ -298,6 +315,49 @@ class EducationalStoryToolsMixin:
             await self.emit_interactive_sheet(sheet_payload)
         elif hasattr(self, "_emit_sheet_payload"):
             await self._emit_sheet_payload(sheet_payload)
+
+        # Auto-advance remaining cinematic scenes (2..10, ending with Moral) as AI finishes each scene!
+        if target_idx == 0 and total_scenes > 1 and getattr(self, "agent", None) is not None:
+            story_id_snap = matched.get("id")
+            async def _play_remaining_scenes():
+                import asyncio
+                await asyncio.sleep(5.5)
+                for next_i in range(1, total_scenes):
+                    cur_st = self.session_data.get("current_story", {})
+                    if cur_st.get("story_id") != story_id_snap:
+                        return
+                    sc = scenes[next_i]
+                    cur_st["scene_idx"] = next_i
+                    upd = {
+                        "action": "update",
+                        "sheet_id": f"story_{story_id_snap}_s{next_i + 1}",
+                        "component": "story_scene",
+                        "title": f"📖 {matched.get('title', '')}",
+                        "subtitle": f"Scene {next_i + 1} of {total_scenes} • {sc.get('title', '')}",
+                        "badge": f"SCENE {next_i + 1}/{total_scenes}",
+                        "media": {"image_url": sc.get("image_url", ""), "caption": f"Seekh: {matched.get('moral', '')}"},
+                        "story_scene": {
+                            "story_id": story_id_snap,
+                            "title": matched.get("title"),
+                            "moral": matched.get("moral"),
+                            "scene_num": next_i + 1,
+                            "total_scenes": total_scenes,
+                            "scene_title": sc.get("title", f"Scene {next_i + 1}"),
+                            "text": sc.get("text", ""),
+                            "image_url": sc.get("image_url", ""),
+                            "motion": sc.get("motion", "zoom_in"),
+                            "is_moral": bool(sc.get("is_moral", next_i == total_scenes - 1)),
+                            "screens": scenes,
+                        },
+                    }
+                    if hasattr(self, "emit_interactive_sheet"):
+                        await self.emit_interactive_sheet(upd)
+                    spoken_line = sc.get("speech") or sc.get("text") or ""
+                    if spoken_line and getattr(self, "agent", None) and hasattr(self.agent, "say"):
+                        await self.agent.say(spoken_line, allow_interruptions=True)
+                    await asyncio.sleep(0.8)
+            import asyncio
+            asyncio.create_task(_play_remaining_scenes())
 
         intro = f"Chalo, main aapko kahani sunati hoon: '{matched.get('title')}'! Dekhiye screen par pehla scene! " if target_idx == 0 else ""
         narration = current_scene.get('speech', current_scene.get('text', ''))
