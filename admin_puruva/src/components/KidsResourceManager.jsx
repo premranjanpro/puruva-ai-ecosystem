@@ -83,7 +83,17 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
       tags: '',
       title: '',
       prompt_text: '',
-      options_text: 'Option A, Option B, Option C, Option D',
+      options_list: ['Option A', 'Option B', 'Option C', 'Option D'],
+      option_images_list: ['', '', '', ''],
+      puzzle_mode: activeTypes[0] === 'puzzle' ? 'slide_order' : 'quiz',
+      puzzle_rows: 2,
+      puzzle_cols: 2,
+      puzzle_slides: [
+        { order: 1, label: 'Slide 1', image_url: '' },
+        { order: 2, label: 'Slide 2', image_url: '' },
+        { order: 3, label: 'Slide 3', image_url: '' },
+        { order: 4, label: 'Slide 4', image_url: '' },
+      ],
       accepted_text: '',
       correct_index: 0,
       hint_text: '',
@@ -101,15 +111,37 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
 
   const startEdit = (item) => {
     let opts = [];
+    let optImgs = [];
+    let puzCfg = {};
     let acc = [];
     try { opts = JSON.parse(item.options_json || '[]'); } catch {}
+    try { optImgs = JSON.parse(item.option_images_json || '[]'); } catch {}
+    try { puzCfg = JSON.parse(item.puzzle_config_json || '{}'); } catch {}
     try { acc = JSON.parse(item.accepted_answers_json || '[]'); } catch {}
+
+    const normOpts = Array.isArray(opts) ? [...opts] : [];
+    while (normOpts.length < 4) normOpts.push('');
+    const normImgs = Array.isArray(optImgs) ? [...optImgs] : [];
+    while (normImgs.length < 4) normImgs.push('');
+
+    const rawSlides = Array.isArray(puzCfg.slides) ? puzCfg.slides : [];
+    const normSlides = [0, 1, 2, 3].map((i) => ({
+      order: i + 1,
+      label: rawSlides[i]?.label || `Slide ${i + 1}`,
+      image_url: rawSlides[i]?.image_url || '',
+    }));
+
     setViewing(null);
     setEditing({
       ...item,
       age_group_id: item.age_group_id || '',
       tags: item.tags || '',
-      options_text: Array.isArray(opts) ? opts.join(', ') : '',
+      options_list: normOpts.slice(0, 4),
+      option_images_list: normImgs.slice(0, 4),
+      puzzle_mode: puzCfg.mode || 'quiz',
+      puzzle_rows: Number(puzCfg.rows) || 2,
+      puzzle_cols: Number(puzCfg.cols) || 2,
+      puzzle_slides: normSlides,
       accepted_text: Array.isArray(acc) ? acc.join(', ') : '',
     });
   };
@@ -142,8 +174,26 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
     setSaving(true);
     setStatusMsg('');
     try {
-      const optsArray = (editing.options_text || '').split(',').map((s) => s.trim()).filter(Boolean);
+      const optsArray = (editing.options_list || []).map((s) => (s || '').trim()).filter(Boolean);
+      const optImgsRaw = (editing.option_images_list || []).map((s) => (s || '').trim());
+      const hasAnyOptImg = optImgsRaw.some(Boolean);
+      const optImgsArray = hasAnyOptImg ? optImgsRaw.slice(0, Math.max(optsArray.length, 4)) : [];
       const accArray = (editing.accepted_text || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+
+      const puzzleConfigObj = editing.resource_type === 'puzzle' && editing.puzzle_mode !== 'quiz'
+        ? {
+            mode: editing.puzzle_mode,
+            rows: Number(editing.puzzle_rows) || 2,
+            cols: Number(editing.puzzle_cols) || 2,
+            slides: editing.puzzle_mode === 'slide_order'
+              ? (editing.puzzle_slides || []).map((sl, idx) => ({
+                  order: idx + 1,
+                  label: (sl.label || `Slide ${idx + 1}`).trim(),
+                  image_url: (sl.image_url || '').trim(),
+                })).filter((sl) => sl.image_url)
+              : [],
+          }
+        : {};
 
       const payload = {
         id: editing.id || null,
@@ -159,6 +209,8 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
         title: editing.title,
         promptText: editing.prompt_text,
         optionsJson: JSON.stringify(optsArray),
+        optionImagesJson: JSON.stringify(optImgsArray),
+        puzzleConfigJson: JSON.stringify(puzzleConfigObj),
         acceptedAnswersJson: JSON.stringify(accArray),
         correctIndex: Number(editing.correct_index) || 0,
         hintText: editing.hint_text || '',
@@ -468,10 +520,131 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
             />
 
             {!isStory ? (
-              <div style={{ display: 'grid', gridTemplateColumns: '2fr 100px 1fr', gap: '10px' }}>
-                <input value={editing.options_text} onChange={(e) => setEditing({ ...editing, options_text: e.target.value })} placeholder="Options (comma separated)" style={inputStyle} />
-                <input type="number" min="0" max="5" value={editing.correct_index} onChange={(e) => setEditing({ ...editing, correct_index: e.target.value })} title="Correct Option Index (0-based)" style={inputStyle} />
-                <input value={editing.accepted_text} onChange={(e) => setEditing({ ...editing, accepted_text: e.target.value })} placeholder="Typed answers (comma sep)" style={inputStyle} />
+              <div style={{ display: 'grid', gap: '10px' }}>
+                {editing.resource_type === 'puzzle' && (
+                  <div style={{ padding: '12px', background: '#eff6ff', borderRadius: '10px', border: '1px solid #bfdbfe', display: 'grid', gap: '10px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                      <span style={{ ...stepLabelStyle, marginBottom: 0 }}>Puzzle Builder Mode</span>
+                      <select
+                        value={editing.puzzle_mode || 'quiz'}
+                        onChange={(e) => setEditing({ ...editing, puzzle_mode: e.target.value })}
+                        style={inputStyle}
+                      >
+                        <option value="slide_order">4-Slide Sequence Order Puzzle (4 Separate Images)</option>
+                        <option value="jigsaw_grid">Photo Slice Jigsaw (Auto-Slice Main Image)</option>
+                        <option value="quiz">Question / Riddle Puzzle (4 Options)</option>
+                      </select>
+                    </div>
+
+                    {editing.puzzle_mode === 'jigsaw_grid' && (
+                      <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+                        <label style={{ fontSize: '12px', fontWeight: 600 }}>Grid Size:</label>
+                        <select
+                          value={`${editing.puzzle_rows || 2}x${editing.puzzle_cols || 2}`}
+                          onChange={(e) => {
+                            const [r, c] = e.target.value.split('x').map(Number);
+                            setEditing({ ...editing, puzzle_rows: r, puzzle_cols: c });
+                          }}
+                          style={inputStyle}
+                        >
+                          <option value="2x2">2 × 2 (4 Pieces — Easy)</option>
+                          <option value="3x2">3 × 2 (6 Pieces — Medium)</option>
+                        </select>
+                        {editing.image_url && (
+                          <img src={editing.image_url} alt="Jigsaw Preview" style={{ width: 52, height: 52, borderRadius: 8, objectFit: 'cover', border: '1px solid #93c5fd' }} />
+                        )}
+                      </div>
+                    )}
+
+                    {editing.puzzle_mode === 'slide_order' && (
+                      <div style={{ display: 'grid', gap: '8px' }}>
+                        <div style={{ fontSize: '11.5px', color: '#1e40af', fontWeight: 600 }}>
+                          Add 4 distinct images in the CORRECT order (1 → 2 → 3 → 4). App will shuffle them for the child to arrange!
+                        </div>
+                        {(editing.puzzle_slides || []).map((sl, idx) => (
+                          <div key={idx} style={{ display: 'grid', gridTemplateColumns: '64px 1fr 1.6fr 44px', gap: '8px', alignItems: 'center' }}>
+                            <span style={{ fontSize: '12px', fontWeight: 700, color: '#2563eb' }}>Slide #{idx + 1}</span>
+                            <input
+                              value={sl.label}
+                              onChange={(e) => {
+                                const next = [...editing.puzzle_slides];
+                                next[idx] = { ...next[idx], label: e.target.value };
+                                setEditing({ ...editing, puzzle_slides: next });
+                              }}
+                              placeholder={`Slide ${idx + 1} title`}
+                              style={inputStyle}
+                            />
+                            <input
+                              value={sl.image_url}
+                              onChange={(e) => {
+                                const next = [...editing.puzzle_slides];
+                                next[idx] = { ...next[idx], image_url: e.target.value };
+                                setEditing({ ...editing, puzzle_slides: next });
+                              }}
+                              placeholder={`Slide ${idx + 1} Image URL (https://...)`}
+                              style={inputStyle}
+                            />
+                            {sl.image_url ? (
+                              <img src={sl.image_url} alt={`Slide ${idx + 1}`} style={{ width: 40, height: 40, borderRadius: 6, objectFit: 'cover', border: '1px solid #cbd5e1' }} />
+                            ) : (
+                              <div style={{ width: 40, height: 40, borderRadius: 6, background: '#e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12 }}>🖼️</div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {(editing.resource_type !== 'puzzle' || editing.puzzle_mode === 'quiz') && (
+                  <div style={{ padding: '12px', background: '#f8fafc', borderRadius: '10px', border: '1px solid #e2e8f0', display: 'grid', gap: '8px' }}>
+                    <span style={stepLabelStyle}>4 Options • Mark Exact Correct Answer & Set Distinct Image Per Option</span>
+                    {[0, 1, 2, 3].map((idx) => {
+                      const optVal = (editing.options_list || [])[idx] || '';
+                      const imgVal = (editing.option_images_list || [])[idx] || '';
+                      const isCorrect = Number(editing.correct_index) === idx;
+                      return (
+                        <div key={idx} style={{ display: 'grid', gridTemplateColumns: '86px 1fr 1.5fr 44px', gap: '8px', alignItems: 'center', padding: '6px', borderRadius: '8px', background: isCorrect ? '#ecfdf5' : '#ffffff', border: `1px solid ${isCorrect ? '#10b981' : '#e2e8f0'}` }}>
+                          <label style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '11.5px', fontWeight: 700, color: isCorrect ? '#047857' : '#475569', cursor: 'pointer' }}>
+                            <input
+                              type="radio"
+                              name="correct_option_radio"
+                              checked={isCorrect}
+                              onChange={() => setEditing({ ...editing, correct_index: idx })}
+                            />
+                            {isCorrect ? 'Correct ✓' : `Opt ${String.fromCharCode(65 + idx)}`}
+                          </label>
+                          <input
+                            value={optVal}
+                            onChange={(e) => {
+                              const next = [...(editing.options_list || ['', '', '', ''])];
+                              next[idx] = e.target.value;
+                              setEditing({ ...editing, options_list: next });
+                            }}
+                            placeholder={`Option ${String.fromCharCode(65 + idx)} label`}
+                            style={inputStyle}
+                          />
+                          <input
+                            value={imgVal}
+                            onChange={(e) => {
+                              const next = [...(editing.option_images_list || ['', '', '', ''])];
+                              next[idx] = e.target.value;
+                              setEditing({ ...editing, option_images_list: next });
+                            }}
+                            placeholder={`Option ${String.fromCharCode(65 + idx)} Image URL (distinct)`}
+                            style={inputStyle}
+                          />
+                          {imgVal ? (
+                            <img src={imgVal} alt={`Opt ${idx + 1}`} style={{ width: 40, height: 40, borderRadius: 6, objectFit: 'cover', border: '1px solid #cbd5e1' }} />
+                          ) : (
+                            <div style={{ width: 40, height: 40, borderRadius: 6, background: '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12 }}>🖼️</div>
+                          )}
+                        </div>
+                      );
+                    })}
+                    <input value={editing.accepted_text} onChange={(e) => setEditing({ ...editing, accepted_text: e.target.value })} placeholder="Accepted voice/typed answers (comma separated, e.g. lion, sher)" style={{ ...inputStyle, width: '100%' }} />
+                  </div>
+                )}
               </div>
             ) : (
               <div style={{ display: 'grid', gap: '8px' }}>

@@ -798,6 +798,8 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
                 _buildPhotoMemoryView()
               else if (comp == 'jigsaw_puzzle')
                 _buildJigsawPuzzleView()
+              else if (comp == 'slide_order_puzzle')
+                _buildSlideOrderPuzzleView()
               else if (comp == 'topic_preference')
                 _buildTopicPreferenceView()
               else if (comp == 'maths_table')
@@ -3299,6 +3301,166 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
             },
           ),
         const SizedBox(height: 12),
+      ],
+    );
+  }
+
+  // 4-Slide Sequence Order Puzzle (4 distinct Admin-configured images arranged in order 1 → 2 → 3 → 4)
+  Widget _buildSlideOrderPuzzleView() {
+    final pData = (widget.sheetData['slide_puzzle'] as Map<String, dynamic>?) ?? {};
+    final slides = (pData['slides'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+    final isSolved = pData['is_solved'] == true || _isPuzzleSolved;
+    final hint = pData['hint']?.toString() ?? '';
+    final explanation = pData['explanation']?.toString() ?? 'Wah Champ! Chaaro slides bilkul sahi order mein hain!';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (hint.isNotEmpty && !isSolved) ...[
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0x2238bdf8),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0x5538bdf8)),
+            ),
+            child: Text('💡 $hint', style: const TextStyle(color: Color(0xff7dd3fc), fontSize: 12, fontWeight: FontWeight.w600)),
+          ),
+          const SizedBox(height: 10),
+        ],
+        if (isSolved)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(colors: [Color(0xff065f46), Color(0xff047857)]),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xff10b981), width: 2),
+            ),
+            child: Row(
+              children: [
+                const Text('🏆', style: TextStyle(fontSize: 28)),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(explanation, style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.bold)),
+                ),
+              ],
+            ),
+          )
+        else
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+              childAspectRatio: 1.0,
+            ),
+            itemCount: slides.length,
+            itemBuilder: (ctx, index) {
+              final sl = slides[index];
+              final imgUrl = sl['image_url']?.toString() ?? '';
+              final label = sl['label']?.toString() ?? 'Slide ${index + 1}';
+              final targetOrder = (sl['order'] as num?)?.toInt() ?? (index + 1);
+              final isSelected = _selectedPuzzleTileIndex == index;
+              final isCorrectSpot = targetOrder == index + 1;
+
+              return GestureDetector(
+                onTap: () {
+                  if (isSolved) return;
+                  _triggerSfx('game_pop');
+                  if (_selectedPuzzleTileIndex == null) {
+                    setState(() => _selectedPuzzleTileIndex = index);
+                  } else if (_selectedPuzzleTileIndex == index) {
+                    setState(() => _selectedPuzzleTileIndex = null);
+                  } else {
+                    final firstIdx = _selectedPuzzleTileIndex!;
+                    setState(() {
+                      _selectedPuzzleTileIndex = null;
+                      final tmp = slides[firstIdx];
+                      slides[firstIdx] = slides[index];
+                      slides[index] = tmp;
+                      bool solvedNow = true;
+                      for (int i = 0; i < slides.length; i++) {
+                        if ((slides[i]['order'] as num?)?.toInt() != i + 1) {
+                          solvedNow = false;
+                          break;
+                        }
+                      }
+                      if (solvedNow) {
+                        pData['is_solved'] = true;
+                        _isPuzzleSolved = true;
+                        _triggerSfx('celebration_fanfare');
+                        widget.onOptionSelected?.call('slide_puzzle_solved', pData['title']?.toString() ?? 'Puzzle Solved');
+                      }
+                    });
+                  }
+                },
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: isSelected
+                          ? const Color(0xfff59e0b)
+                          : (isCorrectSpot ? const Color(0xff10b981) : const Color(0xff7c3aed)),
+                      width: isSelected ? 3 : 2,
+                    ),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    children: [
+                      Expanded(
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            if (imgUrl.isNotEmpty)
+                              Image.network(
+                                imgUrl,
+                                key: ValueKey('slide_${index}_$imgUrl'),
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => const Center(child: Text('🖼️', style: TextStyle(fontSize: 28))),
+                              )
+                            else
+                              const Center(child: Text('🧩', style: TextStyle(fontSize: 28))),
+                            Positioned(
+                              top: 6,
+                              left: 6,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: isCorrectSpot ? const Color(0xff059669) : Colors.black87,
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  'Slot ${index + 1}${isCorrectSpot ? " ✓" : ""}',
+                                  style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+                        color: const Color(0xff181433),
+                        child: Text(
+                          label,
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
       ],
     );
   }

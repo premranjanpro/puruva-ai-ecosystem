@@ -415,6 +415,8 @@ public static class KidsSocialEndpoints
             var allResources = (await db.QueryAsync<dynamic>(@"
                 SELECT id, resource_type, category, class_level, age_group_id, age_min, age_max, language, difficulty,
                        tags, title, prompt_text, options_json::text AS options_json,
+                       option_images_json::text AS option_images_json,
+                       puzzle_config_json::text AS puzzle_config_json,
                        accepted_answers_json::text AS accepted_answers_json,
                        correct_index, hint_text, explanation, story_content, moral_text,
                        image_url, emoji, reward_stars, world_tag, sort_order, is_active, updated_at
@@ -465,6 +467,8 @@ public static class KidsSocialEndpoints
             var items = await db.QueryAsync<dynamic>(@"
                 SELECT id, resource_type, category, class_level, age_group_id, age_min, age_max, language, difficulty,
                        tags, title, prompt_text, options_json::text AS options_json,
+                       option_images_json::text AS option_images_json,
+                       puzzle_config_json::text AS puzzle_config_json,
                        accepted_answers_json::text AS accepted_answers_json,
                        correct_index, hint_text, explanation, story_content, moral_text,
                        image_url, emoji, reward_stars, world_tag, sort_order, is_active, updated_at
@@ -484,17 +488,19 @@ public static class KidsSocialEndpoints
             await EnsureKidsContentSeededAsync(db);
             var id = string.IsNullOrWhiteSpace(dto.Id) ? $"res_{Guid.NewGuid().ToString("N")[..8]}" : dto.Id.Trim();
             var optionsJson = string.IsNullOrWhiteSpace(dto.OptionsJson) ? "[]" : dto.OptionsJson;
+            var optionImagesJson = string.IsNullOrWhiteSpace(dto.OptionImagesJson) ? "[]" : dto.OptionImagesJson;
+            var puzzleConfigJson = string.IsNullOrWhiteSpace(dto.PuzzleConfigJson) ? "{}" : dto.PuzzleConfigJson;
             var acceptedJson = string.IsNullOrWhiteSpace(dto.AcceptedAnswersJson) ? "[]" : dto.AcceptedAnswersJson;
 
             await db.ExecuteAsync(@"
                 INSERT INTO kids_learning_resource
                     (id, resource_type, category, class_level, age_group_id, age_min, age_max, language, difficulty, tags,
-                     title, prompt_text, options_json, accepted_answers_json, correct_index,
+                     title, prompt_text, options_json, option_images_json, puzzle_config_json, accepted_answers_json, correct_index,
                      hint_text, explanation, story_content, moral_text, image_url, emoji,
                      reward_stars, world_tag, sort_order, is_active, updated_at)
                 VALUES
                     (@Id, @ResourceType, @Category, @ClassLevel, @AgeGroupId, @AgeMin, @AgeMax, @Language, @Difficulty, @Tags,
-                     @Title, @PromptText, @OptionsJson::jsonb, @AcceptedAnswersJson::jsonb, @CorrectIndex,
+                     @Title, @PromptText, @OptionsJson::jsonb, @OptionImagesJson::jsonb, @PuzzleConfigJson::jsonb, @AcceptedAnswersJson::jsonb, @CorrectIndex,
                      @HintText, @Explanation, @StoryContent, @MoralText, @ImageUrl, @Emoji,
                      @RewardStars, @WorldTag, @SortOrder, @IsActive, now())
                 ON CONFLICT (id) DO UPDATE SET
@@ -510,6 +516,8 @@ public static class KidsSocialEndpoints
                     title = EXCLUDED.title,
                     prompt_text = EXCLUDED.prompt_text,
                     options_json = EXCLUDED.options_json,
+                    option_images_json = EXCLUDED.option_images_json,
+                    puzzle_config_json = EXCLUDED.puzzle_config_json,
                     accepted_answers_json = EXCLUDED.accepted_answers_json,
                     correct_index = EXCLUDED.correct_index,
                     hint_text = EXCLUDED.hint_text,
@@ -538,6 +546,8 @@ public static class KidsSocialEndpoints
                     Title = dto.Title ?? "Kids Activity",
                     PromptText = dto.PromptText ?? "",
                     OptionsJson = optionsJson,
+                    OptionImagesJson = optionImagesJson,
+                    PuzzleConfigJson = puzzleConfigJson,
                     AcceptedAnswersJson = acceptedJson,
                     CorrectIndex = dto.CorrectIndex ?? 0,
                     HintText = dto.HintText ?? "",
@@ -574,6 +584,8 @@ public static class KidsSocialEndpoints
                     title = COALESCE(@Title, title),
                     prompt_text = COALESCE(@PromptText, prompt_text),
                     options_json = COALESCE(NULLIF(@OptionsJson, '')::jsonb, options_json),
+                    option_images_json = COALESCE(NULLIF(@OptionImagesJson, '')::jsonb, option_images_json),
+                    puzzle_config_json = COALESCE(NULLIF(@PuzzleConfigJson, '')::jsonb, puzzle_config_json),
                     accepted_answers_json = COALESCE(NULLIF(@AcceptedAnswersJson, '')::jsonb, accepted_answers_json),
                     correct_index = COALESCE(@CorrectIndex, correct_index),
                     hint_text = COALESCE(@HintText, hint_text),
@@ -603,6 +615,8 @@ public static class KidsSocialEndpoints
                     dto.Title,
                     dto.PromptText,
                     dto.OptionsJson,
+                    dto.OptionImagesJson,
+                    dto.PuzzleConfigJson,
                     dto.AcceptedAnswersJson,
                     dto.CorrectIndex,
                     dto.HintText,
@@ -1162,6 +1176,8 @@ public static class KidsSocialEndpoints
 
                 ALTER TABLE kids_learning_resource ADD COLUMN IF NOT EXISTS age_group_id TEXT NOT NULL DEFAULT '';
                 ALTER TABLE kids_learning_resource ADD COLUMN IF NOT EXISTS tags TEXT NOT NULL DEFAULT '';
+                ALTER TABLE kids_learning_resource ADD COLUMN IF NOT EXISTS option_images_json JSONB NOT NULL DEFAULT '[]'::jsonb;
+                ALTER TABLE kids_learning_resource ADD COLUMN IF NOT EXISTS puzzle_config_json JSONB NOT NULL DEFAULT '{}'::jsonb;
 
                 CREATE TABLE IF NOT EXISTS kids_age_group (
                     id TEXT PRIMARY KEY,
@@ -1324,6 +1340,8 @@ public record UpsertKidsResourceDto(
     string? Title = null,
     string? PromptText = null,
     string? OptionsJson = null,
+    string? OptionImagesJson = null,
+    string? PuzzleConfigJson = null,
     string? AcceptedAnswersJson = null,
     int? CorrectIndex = null,
     string? HintText = null,

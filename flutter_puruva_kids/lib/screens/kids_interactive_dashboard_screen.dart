@@ -1848,7 +1848,110 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
         return;
       }
 
+      // Handle Admin-managed Image Puzzles (4-Slide Order Puzzle & Photo Slice Jigsaw)
+      if (type == 'puzzle') {
+        Map<String, dynamic> puzCfg = {};
+        try {
+          final rawCfg = apiRes['puzzle_config_json'];
+          if (rawCfg is Map) {
+            puzCfg = Map<String, dynamic>.from(rawCfg);
+          } else if (rawCfg is String && rawCfg.trim().startsWith('{')) {
+            puzCfg = Map<String, dynamic>.from(jsonDecode(rawCfg) as Map);
+          }
+        } catch (_) {}
+        final mode = puzCfg['mode']?.toString() ?? '';
+        final rawSlides = (puzCfg['slides'] as List?) ?? [];
+        if (mode == 'slide_order' && rawSlides.length >= 2) {
+          final slides = rawSlides.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+          final shuffled = List<Map<String, dynamic>>.from(slides);
+          if (shuffled.length > 1) {
+            shuffled.shuffle();
+            bool alreadySorted = true;
+            for (int i = 0; i < shuffled.length; i++) {
+              if ((shuffled[i]['order'] as num?)?.toInt() != i + 1) {
+                alreadySorted = false;
+                break;
+              }
+            }
+            if (alreadySorted) {
+              final tmp = shuffled[0];
+              shuffled[0] = shuffled[1];
+              shuffled[1] = tmp;
+            }
+          }
+          final promptText = (apiRes['prompt_text'] ?? apiRes['title'] ?? '').toString();
+          setState(() {
+            _activeQuizQuestionData = null;
+            _activeInteractiveSheetData = {
+              'sheet_id': 'slide_puzzle_${apiRes['id']}',
+              'component': 'slide_order_puzzle',
+              'title': (apiRes['title'] ?? '4-Slide Order Puzzle').toString(),
+              'subtitle': promptText,
+              'badge': 'SLIDE PUZZLE 🧩',
+              'slide_puzzle': {
+                'id': apiRes['id'],
+                'title': (apiRes['title'] ?? '').toString(),
+                'hint': (apiRes['hint_text'] ?? '').toString(),
+                'explanation': (apiRes['explanation'] ?? 'Shabash! Bilkul sahi order!').toString(),
+                'reward_stars': (apiRes['reward_stars'] as num?)?.toInt() ?? 5,
+                'slides': shuffled,
+                'is_solved': false,
+              },
+            };
+            _liveSubtitle = promptText;
+            _updateKaraokeWords(promptText);
+          });
+          _speakText(promptText);
+          return;
+        }
+        if (mode == 'jigsaw_grid' && (apiRes['image_url']?.toString().isNotEmpty ?? false)) {
+          final rows = (puzCfg['rows'] as num?)?.toInt() ?? 2;
+          final cols = (puzCfg['cols'] as num?)?.toInt() ?? 2;
+          final tiles = <Map<String, dynamic>>[];
+          for (int r = 0; r < rows; r++) {
+            for (int c = 0; c < cols; c++) {
+              final id = r * cols + c;
+              tiles.add({'id': id, 'correct_pos': id, 'current_pos': id, 'row': r, 'col': c, 'total_rows': rows, 'total_cols': cols});
+            }
+          }
+          tiles.shuffle();
+          if (tiles.length > 1 && tiles[0]['id'] == 0) {
+            final t = tiles[0];
+            tiles[0] = tiles[1];
+            tiles[1] = t;
+          }
+          final promptText = (apiRes['prompt_text'] ?? apiRes['title'] ?? '').toString();
+          setState(() {
+            _activeQuizQuestionData = null;
+            _activeInteractiveSheetData = {
+              'sheet_id': 'jigsaw_${apiRes['id']}',
+              'component': 'jigsaw_puzzle',
+              'title': (apiRes['title'] ?? 'Photo Jigsaw').toString(),
+              'subtitle': promptText,
+              'badge': 'JIGSAW PUZZLE 🧩',
+              'puzzle': {
+                'id': apiRes['id'],
+                'name_hindi': (apiRes['title'] ?? 'Puzzle').toString(),
+                'name_english': (apiRes['category'] ?? 'Puzzle').toString(),
+                'spelling': '',
+                'image_url': apiRes['image_url'].toString(),
+                'fact': (apiRes['explanation'] ?? 'Shabash!').toString(),
+                'rows': rows,
+                'cols': cols,
+                'tiles': tiles,
+                'is_solved': false,
+              },
+            };
+            _liveSubtitle = promptText;
+            _updateKaraokeWords(promptText);
+          });
+          _speakText(promptText);
+          return;
+        }
+      }
+
       final opts = KidsContentSyncService.parseJsonStringList(apiRes['options_json']);
+      final optImgs = KidsContentSyncService.parseJsonStringList(apiRes['option_images_json']);
       final questionText = (apiRes['prompt_text'] ?? apiRes['title'] ?? '').toString();
       final exp = (apiRes['explanation'] ?? apiRes['hint_text'] ?? 'Shabash!').toString();
       setState(() {
@@ -1858,6 +1961,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
           'title': (apiRes['title'] ?? '').toString(),
           'question': questionText,
           'options': opts.isNotEmpty ? opts : ['Yes', 'No'],
+          'option_images': optImgs,
           'correct_index': (apiRes['correct_index'] as num?)?.toInt() ?? 0,
           'explanation': exp,
           'stars': (apiRes['reward_stars'] as num?)?.toInt() ?? 3,

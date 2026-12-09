@@ -117,12 +117,14 @@ class _KidsQuizBottomSheetState extends State<KidsQuizBottomSheet> with SingleTi
   Widget build(BuildContext context) {
     final category = widget.questionData['category']?.toString() ?? 'Kids Quiz';
     final question = widget.questionData['question']?.toString() ?? '';
-    final options = (widget.questionData['options'] as List?)?.cast<String>() ?? [];
+    final options = (widget.questionData['options'] as List?)?.map((e) => e.toString()).toList() ?? [];
+    final optionImages = (widget.questionData['option_images'] as List?)?.map((e) => e.toString()).toList() ?? [];
+    final hasOptionImages = optionImages.any((u) => u.trim().isNotEmpty);
     final stars = _resultData?['stars'] ?? widget.questionData['stars'] ?? 0;
     final score = _resultData?['score'] ?? widget.questionData['total_score'] ?? 0;
 
     final isCorrect = _resultData?['is_correct'] as bool?;
-    final correctIndex = _resultData?['correct_index'] as int?;
+    final correctIndex = (_resultData?['correct_index'] as int?) ?? (widget.questionData['correct_index'] as int?);
 
     return Container(
       decoration: BoxDecoration(
@@ -274,7 +276,95 @@ class _KidsQuizBottomSheetState extends State<KidsQuizBottomSheet> with SingleTi
 
           const SizedBox(height: 16),
 
-          // 4 Option Cards
+          // 4 Option Cards (2x2 Distinct Image Grid when option_images provided, else clean text list)
+          if (hasOptionImages)
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                mainAxisSpacing: 10,
+                crossAxisSpacing: 10,
+                childAspectRatio: 1.05,
+              ),
+              itemCount: options.length,
+              itemBuilder: (ctx, idx) {
+                final opt = options[idx];
+                final imgUrl = idx < optionImages.length ? optionImages[idx].trim() : '';
+                final optLabel = String.fromCharCode(65 + idx);
+                Color borderCol = Colors.white24;
+                Color bgCol = const Color(0xff221d42);
+                if (_hasAnswered) {
+                  if (correctIndex != null && idx == correctIndex) {
+                    borderCol = const Color(0xff10b981);
+                    bgCol = const Color(0x3310b981);
+                  } else if (_selectedOptionIndex == idx && isCorrect == false) {
+                    borderCol = const Color(0xffef4444);
+                    bgCol = const Color(0x33ef4444);
+                  }
+                } else if (_selectedOptionIndex == idx) {
+                  borderCol = const Color(0xfff97316);
+                  bgCol = const Color(0x33f97316);
+                }
+                return InkWell(
+                  onTap: () => _handleSelect(idx, opt),
+                  borderRadius: BorderRadius.circular(14),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: bgCol,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: borderCol, width: 2),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      children: [
+                        Expanded(
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              if (imgUrl.isNotEmpty)
+                                Image.network(
+                                  imgUrl,
+                                  key: ValueKey('opt_${idx}_$imgUrl'),
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) => const Center(child: Text('🖼️', style: TextStyle(fontSize: 28))),
+                                )
+                              else
+                                const Center(child: Text('🖼️', style: TextStyle(fontSize: 28))),
+                              Positioned(
+                                top: 6,
+                                left: 6,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black87,
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(optLabel, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                          color: const Color(0xff181433),
+                          child: Text(
+                            opt,
+                            textAlign: TextAlign.center,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            )
+          else
           ...List.generate(options.length, (idx) {
             final opt = options[idx];
             final optLabel = String.fromCharCode(65 + idx); // A, B, C, D
