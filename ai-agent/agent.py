@@ -946,6 +946,13 @@ async def entrypoint(ctx: JobContext):
                 "- ALWAYS say: 'main karti hoon', 'main bolti hoon', 'main sunati hoon', 'main bataungi / batati hoon', 'main khelungi / khelti hoon'.\n"
                 "- NEVER use masculine verbs ('karta', 'bolta', 'raha hoon', 'karunga')!"
             )
+        if is_kids:
+            system_prompt += (
+                "\n\n[ANTI-REPETITION & FRESH VARIETY RULE]:\n"
+                "- NEVER repeat the same praise word or nickname twice in a row (avoid overusing 'superstar', 'shabash', 'great', 'good', 'congrats', 'excellent').\n"
+                "- Rotate fresh, natural encouragement every turn (e.g., 'Wah!', 'Bilkul sahi!', 'Kamaal kar diya!', 'Nice!', 'Awesome!', 'Brilliant!', 'Ek dum correct!', 'Maza aa gaya!', 'Spot on!', 'Superb!').\n"
+                "- Vary how you suggest activities too — don't repeat the same 'game khele ya quiz ya story' sentence."
+            )
         initial_chat_ctx.append(role="system", text=system_prompt)
         if family_context:
             initial_chat_ctx.append(role="system", text=family_context)

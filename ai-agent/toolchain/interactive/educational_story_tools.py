@@ -279,6 +279,12 @@ class EducationalStoryToolsMixin:
                 "caption": f"Seekh: {matched.get('moral', '')}",
                 "aspect_ratio": 1.5
             },
+            "story": {
+                "story_id": matched.get("id"),
+                "title": matched.get("title"),
+                "moral": matched.get("moral"),
+                "screens": scenes,
+            },
             "story_scene": {
                 "story_id": matched.get("id"),
                 "title": matched.get("title"),
@@ -288,6 +294,7 @@ class EducationalStoryToolsMixin:
                 "scene_title": current_scene.get("title", f"Scene {target_idx + 1}"),
                 "text": current_scene.get("text", ""),
                 "image_url": current_scene.get("image_url", ""),
+                "screens": scenes,
                 "motion": current_scene.get("motion", "zoom_in"),
                 "is_moral": bool(current_scene.get("is_moral", target_idx == total_scenes - 1)),
                 "screens": scenes,
