@@ -6,7 +6,9 @@ using System.Text.Json;
 using Dapper;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Configuration;
+using PruvaVoice.Api.Hubs;
 using PruvaVoice.Api.Services;
 
 namespace PruvaVoice.Api.Endpoints;
@@ -411,8 +413,8 @@ public static class KidsSocialEndpoints
             }
 
             var allResources = (await db.QueryAsync<dynamic>(@"
-                SELECT id, resource_type, category, class_level, age_min, age_max, language, difficulty,
-                       title, prompt_text, options_json::text AS options_json,
+                SELECT id, resource_type, category, class_level, age_group_id, age_min, age_max, language, difficulty,
+                       tags, title, prompt_text, options_json::text AS options_json,
                        accepted_answers_json::text AS accepted_answers_json,
                        correct_index, hint_text, explanation, story_content, moral_text,
                        image_url, emoji, reward_stars, world_tag, sort_order, is_active, updated_at
@@ -434,11 +436,18 @@ public static class KidsSocialEndpoints
                 LIMIT 30",
                 new { Age = age, ClassLevel = class_level })).ToList();
 
+            var ageGroups = (await db.QueryAsync<dynamic>(@"
+                SELECT id, label, class_label, age_min, age_max, sort_order, is_active
+                FROM kids_age_group
+                WHERE is_active = TRUE
+                ORDER BY sort_order ASC, age_min ASC")).ToList();
+
             return Results.Ok(new
             {
                 success = true,
                 up_to_date = false,
                 version = currentVersion,
+                age_groups = ageGroups,
                 questions = allResources.Where(r => (string)r.resource_type == "question").ToList(),
                 puzzles = allResources.Where(r => (string)r.resource_type == "puzzle").ToList(),
                 quests = allResources.Where(r => (string)r.resource_type == "quest").ToList(),
@@ -454,8 +463,8 @@ public static class KidsSocialEndpoints
             await EnsureKidsContentSeededAsync(db);
             var version = await ComputeKidsContentVersionAsync(db);
             var items = await db.QueryAsync<dynamic>(@"
-                SELECT id, resource_type, category, class_level, age_min, age_max, language, difficulty,
-                       title, prompt_text, options_json::text AS options_json,
+                SELECT id, resource_type, category, class_level, age_group_id, age_min, age_max, language, difficulty,
+                       tags, title, prompt_text, options_json::text AS options_json,
                        accepted_answers_json::text AS accepted_answers_json,
                        correct_index, hint_text, explanation, story_content, moral_text,
                        image_url, emoji, reward_stars, world_tag, sort_order, is_active, updated_at
@@ -479,12 +488,12 @@ public static class KidsSocialEndpoints
 
             await db.ExecuteAsync(@"
                 INSERT INTO kids_learning_resource
-                    (id, resource_type, category, class_level, age_min, age_max, language, difficulty,
+                    (id, resource_type, category, class_level, age_group_id, age_min, age_max, language, difficulty, tags,
                      title, prompt_text, options_json, accepted_answers_json, correct_index,
                      hint_text, explanation, story_content, moral_text, image_url, emoji,
                      reward_stars, world_tag, sort_order, is_active, updated_at)
                 VALUES
-                    (@Id, @ResourceType, @Category, @ClassLevel, @AgeMin, @AgeMax, @Language, @Difficulty,
+                    (@Id, @ResourceType, @Category, @ClassLevel, @AgeGroupId, @AgeMin, @AgeMax, @Language, @Difficulty, @Tags,
                      @Title, @PromptText, @OptionsJson::jsonb, @AcceptedAnswersJson::jsonb, @CorrectIndex,
                      @HintText, @Explanation, @StoryContent, @MoralText, @ImageUrl, @Emoji,
                      @RewardStars, @WorldTag, @SortOrder, @IsActive, now())
@@ -492,10 +501,12 @@ public static class KidsSocialEndpoints
                     resource_type = EXCLUDED.resource_type,
                     category = EXCLUDED.category,
                     class_level = EXCLUDED.class_level,
+                    age_group_id = EXCLUDED.age_group_id,
                     age_min = EXCLUDED.age_min,
                     age_max = EXCLUDED.age_max,
                     language = EXCLUDED.language,
                     difficulty = EXCLUDED.difficulty,
+                    tags = EXCLUDED.tags,
                     title = EXCLUDED.title,
                     prompt_text = EXCLUDED.prompt_text,
                     options_json = EXCLUDED.options_json,
@@ -518,10 +529,12 @@ public static class KidsSocialEndpoints
                     ResourceType = string.IsNullOrWhiteSpace(dto.ResourceType) ? "question" : dto.ResourceType.Trim(),
                     Category = string.IsNullOrWhiteSpace(dto.Category) ? "GK" : dto.Category.Trim(),
                     ClassLevel = string.IsNullOrWhiteSpace(dto.ClassLevel) ? "Class 1" : dto.ClassLevel.Trim(),
+                    AgeGroupId = dto.AgeGroupId ?? "",
                     AgeMin = dto.AgeMin > 0 ? dto.AgeMin : 4,
                     AgeMax = dto.AgeMax >= dto.AgeMin && dto.AgeMax > 0 ? dto.AgeMax : 10,
                     Language = string.IsNullOrWhiteSpace(dto.Language) ? "hinglish" : dto.Language.Trim(),
                     Difficulty = string.IsNullOrWhiteSpace(dto.Difficulty) ? "Easy" : dto.Difficulty.Trim(),
+                    Tags = dto.Tags ?? "",
                     Title = dto.Title ?? "Kids Activity",
                     PromptText = dto.PromptText ?? "",
                     OptionsJson = optionsJson,
@@ -552,10 +565,12 @@ public static class KidsSocialEndpoints
                 SET resource_type = COALESCE(NULLIF(@ResourceType, ''), resource_type),
                     category = COALESCE(NULLIF(@Category, ''), category),
                     class_level = COALESCE(NULLIF(@ClassLevel, ''), class_level),
+                    age_group_id = COALESCE(@AgeGroupId, age_group_id),
                     age_min = CASE WHEN @AgeMin > 0 THEN @AgeMin ELSE age_min END,
                     age_max = CASE WHEN @AgeMax > 0 THEN @AgeMax ELSE age_max END,
                     language = COALESCE(NULLIF(@Language, ''), language),
                     difficulty = COALESCE(NULLIF(@Difficulty, ''), difficulty),
+                    tags = COALESCE(@Tags, tags),
                     title = COALESCE(@Title, title),
                     prompt_text = COALESCE(@PromptText, prompt_text),
                     options_json = COALESCE(NULLIF(@OptionsJson, '')::jsonb, options_json),
@@ -579,10 +594,12 @@ public static class KidsSocialEndpoints
                     dto.ResourceType,
                     dto.Category,
                     dto.ClassLevel,
+                    dto.AgeGroupId,
                     dto.AgeMin,
                     dto.AgeMax,
                     dto.Language,
                     dto.Difficulty,
+                    dto.Tags,
                     dto.Title,
                     dto.PromptText,
                     dto.OptionsJson,
@@ -675,7 +692,7 @@ public static class KidsSocialEndpoints
                 try
                 {
                     var tokens = await db.QueryAsync<string>(
-                        "SELECT DISTINCT fcm_token FROM app_user WHERE fcm_token IS NOT NULL AND fcm_token <> '' LIMIT 100");
+                        "SELECT DISTINCT fcm_token FROM user_device WHERE fcm_token IS NOT NULL AND fcm_token <> '' LIMIT 100");
                     var pushData = new System.Collections.Generic.Dictionary<string, string>
                     {
                         ["type"] = "kids_notification",
@@ -743,6 +760,242 @@ public static class KidsSocialEndpoints
             await db.ExecuteAsync("DELETE FROM kids_notification WHERE id = @Id", new { Id = id });
             var version = await ComputeKidsContentVersionAsync(db);
             return Results.Ok(new { success = true, id, version });
+        });
+
+        // 21. Age Groups Taxonomy (Admin-managed)
+        app.MapGet("/api/admin/kids/age-groups", async (IDbConnection db) =>
+        {
+            await EnsureKidsContentSeededAsync(db);
+            var groups = await db.QueryAsync<dynamic>(@"
+                SELECT id, label, class_label, age_min, age_max, sort_order, is_active
+                FROM kids_age_group
+                ORDER BY sort_order ASC, age_min ASC");
+            return Results.Ok(new { success = true, age_groups = groups });
+        });
+
+        app.MapPost("/api/admin/kids/age-groups", async (UpsertKidsAgeGroupDto dto, IDbConnection db) =>
+        {
+            await EnsureKidsContentSeededAsync(db);
+            var id = string.IsNullOrWhiteSpace(dto.Id) ? $"age_{dto.AgeMin}_{dto.AgeMax}" : dto.Id.Trim();
+            await db.ExecuteAsync(@"
+                INSERT INTO kids_age_group (id, label, class_label, age_min, age_max, sort_order, is_active)
+                VALUES (@Id, @Label, @ClassLabel, @AgeMin, @AgeMax, @SortOrder, @IsActive)
+                ON CONFLICT (id) DO UPDATE SET
+                    label = EXCLUDED.label,
+                    class_label = EXCLUDED.class_label,
+                    age_min = EXCLUDED.age_min,
+                    age_max = EXCLUDED.age_max,
+                    sort_order = EXCLUDED.sort_order,
+                    is_active = EXCLUDED.is_active",
+                new
+                {
+                    Id = id,
+                    Label = dto.Label ?? $"{dto.AgeMin}-{dto.AgeMax} yrs",
+                    ClassLabel = dto.ClassLabel ?? "Class 1",
+                    AgeMin = dto.AgeMin > 0 ? dto.AgeMin : 3,
+                    AgeMax = dto.AgeMax >= dto.AgeMin ? dto.AgeMax : 12,
+                    SortOrder = dto.SortOrder ?? 10,
+                    IsActive = dto.IsActive ?? true
+                });
+            var version = await ComputeKidsContentVersionAsync(db);
+            return Results.Ok(new { success = true, id, version });
+        });
+
+        app.MapDelete("/api/admin/kids/age-groups/{id}", async (string id, IDbConnection db) =>
+        {
+            await EnsureKidsContentSeededAsync(db);
+            await db.ExecuteAsync("DELETE FROM kids_age_group WHERE id = @Id", new { Id = id });
+            var version = await ComputeKidsContentVersionAsync(db);
+            return Results.Ok(new { success = true, id, version });
+        });
+
+        // 22. App Kill-Switch / Maintenance / Feature Control (Public + Admin + Real-Time SignalR Broadcast)
+        app.MapGet("/api/kids/app-config", async (IDbConnection db) =>
+        {
+            await EnsureKidsContentSeededAsync(db);
+            var cfg = await db.QuerySingleAsync<dynamic>("SELECT * FROM kids_app_control WHERE id = 1");
+            return Results.Ok(new { success = true, config = cfg });
+        });
+
+        app.MapGet("/api/admin/kids/app-control", async (IDbConnection db) =>
+        {
+            await EnsureKidsContentSeededAsync(db);
+            var cfg = await db.QuerySingleAsync<dynamic>("SELECT * FROM kids_app_control WHERE id = 1");
+            return Results.Ok(new { success = true, config = cfg });
+        });
+
+        app.MapPut("/api/admin/kids/app-control", async (UpdateKidsAppControlDto dto, IDbConnection db, IHubContext<CallHub> hubContext) =>
+        {
+            await EnsureKidsContentSeededAsync(db);
+            await db.ExecuteAsync(@"
+                UPDATE kids_app_control
+                SET is_app_online = COALESCE(@IsAppOnline, is_app_online),
+                    offline_title = COALESCE(@OfflineTitle, offline_title),
+                    offline_message = COALESCE(@OfflineMessage, offline_message),
+                    allow_offline_games = COALESCE(@AllowOfflineGames, allow_offline_games),
+                    allow_voice_ai = COALESCE(@AllowVoiceAi, allow_voice_ai),
+                    allow_godot_3d = COALESCE(@AllowGodot3d, allow_godot_3d),
+                    allow_social_lobby = COALESCE(@AllowSocialLobby, allow_social_lobby),
+                    updated_at = now()
+                WHERE id = 1", dto);
+
+            var cfg = await db.QuerySingleAsync<dynamic>("SELECT * FROM kids_app_control WHERE id = 1");
+            await hubContext.Clients.All.SendAsync("KidsAppControlUpdated", (object)cfg);
+            return Results.Ok(new { success = true, config = cfg });
+        });
+
+        // 23. Admin: List Kids Users with Live Presence (Online / Offline) & Age Group
+        app.MapGet("/api/admin/kids/users", async (string? age_group, string? status, IDbConnection db) =>
+        {
+            await EnsureKidsContentSeededAsync(db);
+            var users = (await db.QueryAsync<dynamic>(@"
+                SELECT
+                    u.id AS user_id,
+                    COALESCE(p.child_name, u.username, u.phone, 'Child') AS child_name,
+                    u.phone,
+                    COALESCE(p.age_group, '5-8') AS age_group,
+                    COALESCE(p.preferred_language, 'hinglish') AS language,
+                    COALESCE(p.total_stars, 0) AS total_stars,
+                    COALESCE(up.status, 'offline') AS presence_status,
+                    up.updated_at AS last_seen_at,
+                    EXISTS (SELECT 1 FROM user_device ud WHERE ud.user_id = u.id AND ud.fcm_token IS NOT NULL AND ud.fcm_token <> '') AS has_fcm
+                FROM app_user u
+                LEFT JOIN user_presence up ON up.user_id = u.id
+                LEFT JOIN kids_learning_progress p ON p.user_id = u.id
+                WHERE (@AgeGroup IS NULL OR @AgeGroup = '' OR COALESCE(p.age_group, '5-8') = @AgeGroup)
+                  AND (@Status IS NULL OR @Status = '' OR COALESCE(up.status, 'offline') = @Status)
+                ORDER BY (CASE WHEN COALESCE(up.status, 'offline') = 'online' THEN 0 ELSE 1 END),
+                         up.updated_at DESC NULLS LAST,
+                         u.created_at DESC
+                LIMIT 100",
+                new { AgeGroup = age_group, Status = status })).ToList();
+
+            return Results.Ok(new { success = true, users });
+        });
+
+        // 24. Admin: Initiate Live Audio / Video Call to Individual Kid, Age Group, or All Kids
+        // Online kids get SignalR "AdminDirectCall" (auto-opens video/audio); Offline kids get FCM Ring!
+        app.MapPost("/api/admin/kids/call", async (
+            AdminKidsCallDto dto,
+            IDbConnection db,
+            LiveKitTokenService livekit,
+            IHubContext<CallHub> hubContext,
+            FcmService fcm,
+            HttpContext httpContext) =>
+        {
+            await EnsureKidsContentSeededAsync(db);
+            var credJson = await db.ExecuteScalarAsync<string>("SELECT config_json::text FROM integration_credential WHERE provider_type='livekit' AND is_active=true");
+            var config = string.IsNullOrWhiteSpace(credJson) ? null : JsonSerializer.Deserialize<Dictionary<string, string>>(credJson);
+            var apiKey = config != null && config.TryGetValue("apiKey", out var ak) ? ak : "devkey";
+            var apiSecret = config != null && config.TryGetValue("apiSecret", out var asec) ? asec : "devsecretkeyshouldbe48characterslongforsecurity!";
+            var rawLiveKitUrl = config != null && config.TryGetValue("url", out var u) ? u : "ws://localhost:7880";
+            var requestHost = httpContext.Request.Host.Host;
+            if (Uri.TryCreate(rawLiveKitUrl, UriKind.Absolute, out var lkUri) &&
+                (lkUri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+                 lkUri.Host.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase) ||
+                 lkUri.Host.Equals("livekit", StringComparison.OrdinalIgnoreCase)) &&
+                !string.IsNullOrWhiteSpace(requestHost))
+            {
+                rawLiveKitUrl = new UriBuilder(lkUri) { Host = requestHost }.Uri.ToString().TrimEnd('/');
+            }
+
+            var callMode = (dto.CallMode ?? "video").ToLowerInvariant() == "audio" ? "audio" : "video";
+            var roomName = $"admin_kids_{callMode}_{Guid.NewGuid().ToString("N")[..10]}";
+            var callerName = string.IsNullOrWhiteSpace(dto.CallerName) ? "Puruva Admin" : dto.CallerName.Trim();
+            var adminToken = livekit.CreateToken(apiKey, apiSecret, roomName, "puruva_admin_host");
+
+            List<dynamic> targets;
+            if (string.Equals(dto.TargetType, "user", StringComparison.OrdinalIgnoreCase) && dto.TargetUserId.HasValue)
+            {
+                targets = (await db.QueryAsync<dynamic>(@"
+                    SELECT u.id AS user_id,
+                           COALESCE((SELECT ud.fcm_token FROM user_device ud WHERE ud.user_id = u.id AND ud.fcm_token IS NOT NULL AND ud.fcm_token <> '' ORDER BY ud.last_seen_at DESC LIMIT 1), '') AS fcm_token,
+                           COALESCE(up.status, 'offline') AS status
+                    FROM app_user u
+                    LEFT JOIN user_presence up ON up.user_id = u.id
+                    WHERE u.id = @Uid", new { Uid = dto.TargetUserId.Value })).ToList();
+            }
+            else if (string.Equals(dto.TargetType, "age_group", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(dto.AgeGroup))
+            {
+                targets = (await db.QueryAsync<dynamic>(@"
+                    SELECT u.id AS user_id,
+                           COALESCE((SELECT ud.fcm_token FROM user_device ud WHERE ud.user_id = u.id AND ud.fcm_token IS NOT NULL AND ud.fcm_token <> '' ORDER BY ud.last_seen_at DESC LIMIT 1), '') AS fcm_token,
+                           COALESCE(up.status, 'offline') AS status
+                    FROM app_user u
+                    LEFT JOIN user_presence up ON up.user_id = u.id
+                    LEFT JOIN kids_learning_progress p ON p.user_id = u.id
+                    WHERE COALESCE(p.age_group, '5-8') = @Ag", new { Ag = dto.AgeGroup })).ToList();
+            }
+            else
+            {
+                targets = (await db.QueryAsync<dynamic>(@"
+                    SELECT u.id AS user_id,
+                           COALESCE((SELECT ud.fcm_token FROM user_device ud WHERE ud.user_id = u.id AND ud.fcm_token IS NOT NULL AND ud.fcm_token <> '' ORDER BY ud.last_seen_at DESC LIMIT 1), '') AS fcm_token,
+                           COALESCE(up.status, 'offline') AS status
+                    FROM app_user u
+                    LEFT JOIN user_presence up ON up.user_id = u.id
+                    ORDER BY up.updated_at DESC NULLS LAST
+                    LIMIT 100")).ToList();
+            }
+
+            int onlineSent = 0;
+            int offlineRung = 0;
+            foreach (var t in targets)
+            {
+                string uid = t.user_id.ToString();
+                string kidToken = livekit.CreateToken(apiKey, apiSecret, roomName, uid);
+                string status = (t.status ?? "offline").ToString();
+                string fcmTok = (t.fcm_token ?? "").ToString();
+
+                if (status == "online")
+                {
+                    await hubContext.Clients.Group($"user:{uid}").SendAsync("AdminDirectCall", new
+                    {
+                        room_name = roomName,
+                        livekit_url = rawLiveKitUrl,
+                        token = kidToken,
+                        call_mode = callMode,
+                        caller_name = callerName,
+                        auto_open = true
+                    });
+                    onlineSent++;
+                }
+                else if (!string.IsNullOrWhiteSpace(fcmTok))
+                {
+                    try
+                    {
+                        await fcm.SendNotificationAsync(
+                            db,
+                            fcmTok,
+                            $"📞 {callerName} calling ({callMode.ToUpperInvariant()})",
+                            "Tap to join live Puruva session!",
+                            null,
+                            new System.Collections.Generic.Dictionary<string, string>
+                            {
+                                ["type"] = "admin_incoming_call",
+                                ["room_name"] = roomName,
+                                ["livekit_url"] = rawLiveKitUrl,
+                                ["token"] = kidToken,
+                                ["call_mode"] = callMode,
+                                ["caller_name"] = callerName
+                            });
+                        offlineRung++;
+                    }
+                    catch { }
+                }
+            }
+
+            return Results.Ok(new
+            {
+                success = true,
+                room_name = roomName,
+                livekit_url = rawLiveKitUrl,
+                admin_token = adminToken,
+                call_mode = callMode,
+                online_direct_count = onlineSent,
+                offline_ring_count = offlineRung,
+                total_targeted = targets.Count
+            });
         });
     }
 
@@ -866,7 +1119,48 @@ public static class KidsSocialEndpoints
                     is_active BOOLEAN NOT NULL DEFAULT TRUE,
                     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
                     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-                );");
+                );
+
+                ALTER TABLE kids_learning_resource ADD COLUMN IF NOT EXISTS age_group_id TEXT NOT NULL DEFAULT '';
+                ALTER TABLE kids_learning_resource ADD COLUMN IF NOT EXISTS tags TEXT NOT NULL DEFAULT '';
+
+                CREATE TABLE IF NOT EXISTS kids_age_group (
+                    id TEXT PRIMARY KEY,
+                    label TEXT NOT NULL,
+                    class_label TEXT NOT NULL DEFAULT '',
+                    age_min INT NOT NULL DEFAULT 3,
+                    age_max INT NOT NULL DEFAULT 12,
+                    sort_order INT NOT NULL DEFAULT 10,
+                    is_active BOOLEAN NOT NULL DEFAULT TRUE
+                );
+
+                CREATE TABLE IF NOT EXISTS user_device (
+                    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    user_id UUID NOT NULL,
+                    device_id TEXT,
+                    fcm_token TEXT,
+                    last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+
+                CREATE TABLE IF NOT EXISTS kids_app_control (
+                    id INT PRIMARY KEY DEFAULT 1,
+                    is_app_online BOOLEAN NOT NULL DEFAULT TRUE,
+                    offline_title TEXT NOT NULL DEFAULT 'Puruva abhi rest kar rahi hai 🌙',
+                    offline_message TEXT NOT NULL DEFAULT 'Thodi der baad wapas aana champ! Tab tak apna favourite book padho.',
+                    allow_offline_games BOOLEAN NOT NULL DEFAULT TRUE,
+                    allow_voice_ai BOOLEAN NOT NULL DEFAULT TRUE,
+                    allow_godot_3d BOOLEAN NOT NULL DEFAULT TRUE,
+                    allow_social_lobby BOOLEAN NOT NULL DEFAULT TRUE,
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+
+                INSERT INTO kids_app_control (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+
+                INSERT INTO kids_age_group (id, label, class_label, age_min, age_max, sort_order, is_active) VALUES
+                    ('age_3_5', '3-5 yrs (Little Explorers)', 'Nursery / LKG', 3, 5, 1, TRUE),
+                    ('age_5_8', '5-8 yrs (Junior Champs)', 'UKG / Class 1-2', 5, 8, 2, TRUE),
+                    ('age_8_12', '8-12 yrs (Super Wizards)', 'Class 3-5', 8, 12, 3, TRUE)
+                ON CONFLICT (id) DO NOTHING;");
             _kidsContentTablesReady = true;
         }
 
@@ -964,10 +1258,12 @@ public record UpsertKidsResourceDto(
     string? ResourceType = null,
     string? Category = null,
     string? ClassLevel = null,
+    string? AgeGroupId = null,
     int AgeMin = 0,
     int AgeMax = 0,
     string? Language = null,
     string? Difficulty = null,
+    string? Tags = null,
     string? Title = null,
     string? PromptText = null,
     string? OptionsJson = null,
@@ -998,4 +1294,29 @@ public record UpsertKidsNotificationDto(
     string? ActionTarget = null,
     bool? IsActive = null,
     bool? SendPush = false
+);
+public record UpsertKidsAgeGroupDto(
+    string? Id = null,
+    string? Label = null,
+    string? ClassLabel = null,
+    int AgeMin = 3,
+    int AgeMax = 12,
+    int? SortOrder = 10,
+    bool? IsActive = true
+);
+public record UpdateKidsAppControlDto(
+    bool? IsAppOnline = null,
+    string? OfflineTitle = null,
+    string? OfflineMessage = null,
+    bool? AllowOfflineGames = null,
+    bool? AllowVoiceAi = null,
+    bool? AllowGodot3d = null,
+    bool? AllowSocialLobby = null
+);
+public record AdminKidsCallDto(
+    string TargetType = "all",
+    Guid? TargetUserId = null,
+    string? AgeGroup = null,
+    string? CallMode = "video",
+    string? CallerName = "Puruva Admin"
 );

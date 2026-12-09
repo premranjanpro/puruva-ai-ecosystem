@@ -2,8 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { Sparkles, Shield, BookOpen, Globe, Star, Search, MessageSquare, RefreshCw, Mic, MessageCircle, ArrowUp, ArrowDown, Save, CheckCircle2, XCircle, Plus, HelpCircle, Puzzle, Gift, Bell } from 'lucide-react';
 import KidsResourceManager from './KidsResourceManager';
 import KidsNotificationsManager from './KidsNotificationsManager';
+import KidsAppControlPanel from './KidsAppControlPanel';
+import KidsModal from './KidsModal';
 
 const ADMIN_TABS = [
+  { id: 'control', label: 'App Control & Live Call', icon: '📡' },
   { id: 'sessions', label: 'Sessions & Progress', icon: '💬' },
   { id: 'worlds', label: 'Adventure Worlds', icon: '🌍' },
   { id: 'question', label: 'Questions', icon: '❓' },
@@ -15,8 +18,9 @@ const ADMIN_TABS = [
 ];
 
 export default function PuruvaKidsAdmin() {
-  const [activeTab, setActiveTab] = useState('sessions');
+  const [activeTab, setActiveTab] = useState('control');
   const [contentSyncVersion, setContentSyncVersion] = useState('');
+  const [ageGroups, setAgeGroups] = useState([]);
   const [userIdInput, setUserIdInput] = useState('');
   const [progress, setProgress] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -209,9 +213,20 @@ export default function PuruvaKidsAdmin() {
     }
   };
 
+  const loadAgeGroups = async () => {
+    try {
+      const res = await fetch('/api/admin/kids/age-groups');
+      if (res.ok) {
+        const data = await res.json();
+        setAgeGroups(data.age_groups || []);
+      }
+    } catch {}
+  };
+
   useEffect(() => {
     loadSessions();
     loadAdventures();
+    loadAgeGroups();
   }, []);
 
   const fetchChildProgress = async (e) => {
@@ -234,15 +249,15 @@ export default function PuruvaKidsAdmin() {
   };
 
   return (
-    <div style={{ padding: '20px 24px 40px', maxWidth: '1320px', margin: '0 auto', color: '#e2e8f0' }}>
+    <div style={{ padding: '22px 24px 40px', maxWidth: '1360px', margin: '12px auto', background: '#0b1120', borderRadius: '16px', minHeight: '85vh', color: '#f8fafc', border: '1px solid #1e293b' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '12px', paddingBottom: '14px', borderBottom: '1px solid #1e293b' }}>
         <div>
-          <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '10px', fontSize: '22px' }}>
+          <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '10px', fontSize: '22px', color: '#f8fafc' }}>
             <Sparkles size={22} color="#f59e0b" />
             Puruva Kids Admin Workspace
           </h2>
-          <p style={{ margin: '6px 0 0', color: '#94a3b8', fontSize: '13px' }}>
-            Session-Wise Kids Conversations • Unified Persona: <code>persona_role_kids_learning</code> • Strict <code>app_type = puruva_kids</code>
+          <p style={{ margin: '6px 0 0', color: '#cbd5e1', fontSize: '13px' }}>
+            Session-Wise Kids Conversations • Unified Persona: <code style={{ color: '#38bdf8' }}>persona_role_kids_learning</code> • Strict <code style={{ color: '#38bdf8' }}>app_type = puruva_kids</code>
           </p>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
@@ -286,6 +301,10 @@ export default function PuruvaKidsAdmin() {
           );
         })}
       </div>
+
+      {activeTab === 'control' && (
+        <KidsAppControlPanel ageGroups={ageGroups} />
+      )}
 
       {activeTab === 'sessions' && (
       <div style={{ background: '#111827', borderRadius: '12px', border: '1px solid #1f2937', padding: '20px', marginBottom: '24px' }}>
@@ -396,36 +415,40 @@ export default function PuruvaKidsAdmin() {
           </button>
         </div>
 
-        {editingAdv && (
-          <form onSubmit={saveEditedAdventure} style={{ background: '#0f172a', border: '1px solid #38bdf8', borderRadius: '10px', padding: '14px', marginBottom: '16px' }}>
-            <div style={{ fontWeight: 700, fontSize: '13.5px', marginBottom: '10px', color: '#38bdf8' }}>
-              Editing: {editingAdv.id}
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '10px' }}>
-              <input value={editingAdv.title || ''} onChange={(e) => setEditingAdv({ ...editingAdv, title: e.target.value })} placeholder="Title" style={{ padding: '8px', borderRadius: '6px', border: '1px solid #334155', background: '#1e293b', color: '#fff', fontSize: '12.5px' }} />
-              <input value={editingAdv.title_hi || ''} onChange={(e) => setEditingAdv({ ...editingAdv, title_hi: e.target.value })} placeholder="Title (Hindi)" style={{ padding: '8px', borderRadius: '6px', border: '1px solid #334155', background: '#1e293b', color: '#fff', fontSize: '12.5px' }} />
-              <input value={editingAdv.emoji || ''} onChange={(e) => setEditingAdv({ ...editingAdv, emoji: e.target.value })} placeholder="Icon Emoji" style={{ padding: '8px', borderRadius: '6px', border: '1px solid #334155', background: '#1e293b', color: '#fff', fontSize: '12.5px' }} />
-              <input value={editingAdv.image_url || ''} onChange={(e) => setEditingAdv({ ...editingAdv, image_url: e.target.value })} placeholder="Image URL (optional)" style={{ padding: '8px', borderRadius: '6px', border: '1px solid #334155', background: '#1e293b', color: '#fff', fontSize: '12.5px' }} />
-              <select value={editingAdv.difficulty || 'Easy'} onChange={(e) => setEditingAdv({ ...editingAdv, difficulty: e.target.value })} style={{ padding: '8px', borderRadius: '6px', border: '1px solid #334155', background: '#1e293b', color: '#fff', fontSize: '12.5px' }}>
-                <option value="Easy">Easy</option>
-                <option value="Medium">Medium</option>
-                <option value="Hard">Hard</option>
-              </select>
-              <input value={editingAdv.age_range || '4-10 yrs'} onChange={(e) => setEditingAdv({ ...editingAdv, age_range: e.target.value })} placeholder="Age Range (e.g. 4-8 yrs)" style={{ padding: '8px', borderRadius: '6px', border: '1px solid #334155', background: '#1e293b', color: '#fff', fontSize: '12.5px' }} />
-              <input type="number" value={editingAdv.estimated_minutes ?? 10} onChange={(e) => setEditingAdv({ ...editingAdv, estimated_minutes: e.target.value })} placeholder="Duration (min)" style={{ padding: '8px', borderRadius: '6px', border: '1px solid #334155', background: '#1e293b', color: '#fff', fontSize: '12.5px' }} />
-              <input type="number" value={editingAdv.sort_order ?? 1} onChange={(e) => setEditingAdv({ ...editingAdv, sort_order: e.target.value })} placeholder="Sort Order" style={{ padding: '8px', borderRadius: '6px', border: '1px solid #334155', background: '#1e293b', color: '#fff', fontSize: '12.5px' }} />
-            </div>
-            <input value={editingAdv.description || ''} onChange={(e) => setEditingAdv({ ...editingAdv, description: e.target.value })} placeholder="Description" style={{ width: '100%', marginTop: '10px', padding: '8px', borderRadius: '6px', border: '1px solid #334155', background: '#1e293b', color: '#fff', fontSize: '12.5px', boxSizing: 'border-box' }} />
-            <div style={{ display: 'flex', gap: '10px', marginTop: '10px', alignItems: 'center' }}>
-              <button type="submit" disabled={savingAdvId === editingAdv.id} className="btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '7px 14px', borderRadius: '6px', fontSize: '12.5px' }}>
-                <Save size={13} /> Save Changes
-              </button>
-              <button type="button" onClick={() => setEditingAdv(null)} style={{ padding: '7px 14px', borderRadius: '6px', fontSize: '12.5px', background: '#1e293b', color: '#cbd5e1', border: '1px solid #334155', cursor: 'pointer' }}>
-                Cancel
-              </button>
-            </div>
-          </form>
-        )}
+        <KidsModal
+          open={Boolean(editingAdv)}
+          onClose={() => setEditingAdv(null)}
+          title={editingAdv ? `Edit Adventure World • ${editingAdv.title}` : ''}
+          width="680px"
+        >
+          {editingAdv && (
+            <form onSubmit={saveEditedAdventure}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '10px' }}>
+                <input value={editingAdv.title || ''} onChange={(e) => setEditingAdv({ ...editingAdv, title: e.target.value })} placeholder="Title" style={{ padding: '8px', borderRadius: '6px', border: '1px solid #334155', background: '#020617', color: '#fff', fontSize: '12.5px' }} />
+                <input value={editingAdv.title_hi || ''} onChange={(e) => setEditingAdv({ ...editingAdv, title_hi: e.target.value })} placeholder="Title (Hindi)" style={{ padding: '8px', borderRadius: '6px', border: '1px solid #334155', background: '#020617', color: '#fff', fontSize: '12.5px' }} />
+                <input value={editingAdv.emoji || ''} onChange={(e) => setEditingAdv({ ...editingAdv, emoji: e.target.value })} placeholder="Icon Emoji" style={{ padding: '8px', borderRadius: '6px', border: '1px solid #334155', background: '#020617', color: '#fff', fontSize: '12.5px' }} />
+                <input value={editingAdv.image_url || ''} onChange={(e) => setEditingAdv({ ...editingAdv, image_url: e.target.value })} placeholder="Image URL (optional)" style={{ padding: '8px', borderRadius: '6px', border: '1px solid #334155', background: '#020617', color: '#fff', fontSize: '12.5px' }} />
+                <select value={editingAdv.difficulty || 'Easy'} onChange={(e) => setEditingAdv({ ...editingAdv, difficulty: e.target.value })} style={{ padding: '8px', borderRadius: '6px', border: '1px solid #334155', background: '#020617', color: '#fff', fontSize: '12.5px' }}>
+                  <option value="Easy">Easy</option>
+                  <option value="Medium">Medium</option>
+                  <option value="Hard">Hard</option>
+                </select>
+                <input value={editingAdv.age_range || '4-10 yrs'} onChange={(e) => setEditingAdv({ ...editingAdv, age_range: e.target.value })} placeholder="Age Range (e.g. 4-8 yrs)" style={{ padding: '8px', borderRadius: '6px', border: '1px solid #334155', background: '#020617', color: '#fff', fontSize: '12.5px' }} />
+                <input type="number" value={editingAdv.estimated_minutes ?? 10} onChange={(e) => setEditingAdv({ ...editingAdv, estimated_minutes: e.target.value })} placeholder="Duration (min)" style={{ padding: '8px', borderRadius: '6px', border: '1px solid #334155', background: '#020617', color: '#fff', fontSize: '12.5px' }} />
+                <input type="number" value={editingAdv.sort_order ?? 1} onChange={(e) => setEditingAdv({ ...editingAdv, sort_order: e.target.value })} placeholder="Sort Order" style={{ padding: '8px', borderRadius: '6px', border: '1px solid #334155', background: '#020617', color: '#fff', fontSize: '12.5px' }} />
+              </div>
+              <input value={editingAdv.description || ''} onChange={(e) => setEditingAdv({ ...editingAdv, description: e.target.value })} placeholder="Description" style={{ width: '100%', marginTop: '10px', padding: '8px', borderRadius: '6px', border: '1px solid #334155', background: '#020617', color: '#fff', fontSize: '12.5px', boxSizing: 'border-box' }} />
+              <div style={{ display: 'flex', gap: '10px', marginTop: '14px', justifyContent: 'flex-end' }}>
+                <button type="button" onClick={() => setEditingAdv(null)} style={{ padding: '8px 14px', borderRadius: '6px', fontSize: '12.5px', background: '#1e293b', color: '#cbd5e1', border: '1px solid #334155', cursor: 'pointer' }}>
+                  Cancel
+                </button>
+                <button type="submit" disabled={savingAdvId === editingAdv.id} className="btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '8px 16px', borderRadius: '6px', fontSize: '12.5px' }}>
+                  <Save size={13} /> Save Changes
+                </button>
+              </div>
+            </form>
+          )}
+        </KidsModal>
 
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px' }}>
@@ -497,6 +520,10 @@ export default function PuruvaKidsAdmin() {
       </div>
       )}
 
+      {activeTab === 'control' && (
+        <KidsAppControlPanel ageGroups={ageGroups} />
+      )}
+
       {activeTab === 'sessions' && (
       <div style={{ background: '#111827', borderRadius: '12px', border: '1px solid #1f2937', padding: '20px' }}>
         <h3 style={{ margin: '0 0 12px', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '16px' }}>
@@ -532,9 +559,11 @@ export default function PuruvaKidsAdmin() {
       {activeTab === 'question' && (
         <KidsResourceManager
           activeTypes={['question']}
-          heading="Questions & Quizzes (Category / Class / Age)"
+          heading="Questions & Quizzes (Age Group → Language/Category → Difficulty → Tags)"
           icon={<HelpCircle size={18} color="#38bdf8" />}
           onVersionChange={setContentSyncVersion}
+          ageGroups={ageGroups}
+          onAgeGroupsChanged={loadAgeGroups}
         />
       )}
 
@@ -544,6 +573,8 @@ export default function PuruvaKidsAdmin() {
           heading="Puzzles & Adventure Quests"
           icon={<Puzzle size={18} color="#a78bfa" />}
           onVersionChange={setContentSyncVersion}
+          ageGroups={ageGroups}
+          onAgeGroupsChanged={loadAgeGroups}
         />
       )}
 
@@ -553,6 +584,8 @@ export default function PuruvaKidsAdmin() {
           heading="Moral & Interactive Stories"
           icon={<BookOpen size={18} color="#34d399" />}
           onVersionChange={setContentSyncVersion}
+          ageGroups={ageGroups}
+          onAgeGroupsChanged={loadAgeGroups}
         />
       )}
 
@@ -562,6 +595,8 @@ export default function PuruvaKidsAdmin() {
           heading="Mystery Box Challenges"
           icon={<Gift size={18} color="#f59e0b" />}
           onVersionChange={setContentSyncVersion}
+          ageGroups={ageGroups}
+          onAgeGroupsChanged={loadAgeGroups}
         />
       )}
 

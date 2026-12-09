@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Bell, Plus, Save, Trash2, CheckCircle2, XCircle, Send } from 'lucide-react';
+import KidsModal from './KidsModal';
 
 const NOTIF_CATEGORIES = ['Daily Quest', 'New Story', 'Mystery Alert', 'Study Tip', 'Reward'];
 const CLASSES = ['All', 'Nursery', 'LKG', 'UKG', 'Class 1', 'Class 2', 'Class 3', 'Class 4', 'Class 5'];
@@ -15,8 +16,8 @@ const inputStyle = {
   padding: '8px 10px',
   borderRadius: '8px',
   border: '1px solid #334155',
-  background: '#0f172a',
-  color: '#fff',
+  background: '#020617',
+  color: '#f8fafc',
   fontSize: '12.5px',
   boxSizing: 'border-box',
 };
@@ -118,10 +119,10 @@ export default function KidsNotificationsManager({ onVersionChange }) {
   };
 
   return (
-    <div style={{ background: '#111827', borderRadius: '12px', border: '1px solid #1f2937', padding: '20px' }}>
+    <div style={{ background: '#111827', borderRadius: '12px', border: '1px solid #1f2937', padding: '20px', color: '#f8fafc' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
         <div>
-          <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px', fontSize: '16px' }}>
+          <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px', fontSize: '16px', color: '#f8fafc' }}>
             <Bell size={18} color="#fbbf24" />
             Kids Notifications &amp; Daily Alerts ({items.length})
           </h3>
@@ -132,47 +133,53 @@ export default function KidsNotificationsManager({ onVersionChange }) {
         </button>
       </div>
 
-      {editing && (
-        <form onSubmit={handleSave} style={{ background: '#0f172a', border: '1px solid #fbbf24', borderRadius: '10px', padding: '16px', marginBottom: '16px' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '10px' }}>
-            <input required value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} placeholder="Notification Title" style={inputStyle} />
-            <select value={editing.category} onChange={(e) => setEditing({ ...editing, category: e.target.value })} style={inputStyle}>
-              {NOTIF_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
-            <select value={editing.class_level} onChange={(e) => setEditing({ ...editing, class_level: e.target.value })} style={inputStyle}>
-              {CLASSES.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
-            <div style={{ display: 'flex', gap: '6px' }}>
-              <input type="number" min="3" max="12" value={editing.age_min} onChange={(e) => setEditing({ ...editing, age_min: e.target.value })} placeholder="Min Age" style={{ ...inputStyle, width: '50%' }} />
-              <input type="number" min="3" max="14" value={editing.age_max} onChange={(e) => setEditing({ ...editing, age_max: e.target.value })} placeholder="Max Age" style={{ ...inputStyle, width: '50%' }} />
+      <KidsModal open={Boolean(editing)} onClose={() => setEditing(null)} title="Create / Update Kids Notification" width="640px">
+        {editing && (
+          <form onSubmit={handleSave} style={{ display: 'grid', gap: '12px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '10px' }}>
+              <input required value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} placeholder="Notification Title" style={inputStyle} />
+              <select value={editing.category} onChange={(e) => setEditing({ ...editing, category: e.target.value })} style={inputStyle}>
+                {NOTIF_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+              <select value={editing.class_level} onChange={(e) => setEditing({ ...editing, class_level: e.target.value })} style={inputStyle}>
+                {CLASSES.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+              <div style={{ display: 'flex', gap: '6px' }}>
+                <input type="number" min="3" max="12" value={editing.age_min} onChange={(e) => setEditing({ ...editing, age_min: e.target.value })} placeholder="Min Age" style={{ ...inputStyle, width: '50%' }} />
+                <input type="number" min="3" max="14" value={editing.age_max} onChange={(e) => setEditing({ ...editing, age_max: e.target.value })} placeholder="Max Age" style={{ ...inputStyle, width: '50%' }} />
+              </div>
+              <select value={editing.action_type} onChange={(e) => setEditing({ ...editing, action_type: e.target.value })} style={inputStyle}>
+                {ACTIONS.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
+              </select>
+              <input value={editing.emoji} onChange={(e) => setEditing({ ...editing, emoji: e.target.value })} placeholder="Emoji 🔔" style={inputStyle} />
             </div>
-            <select value={editing.action_type} onChange={(e) => setEditing({ ...editing, action_type: e.target.value })} style={inputStyle}>
-              {ACTIONS.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
-            </select>
-            <input value={editing.emoji} onChange={(e) => setEditing({ ...editing, emoji: e.target.value })} placeholder="Emoji 🔔" style={inputStyle} />
-          </div>
-          <textarea rows={2} required value={editing.body} onChange={(e) => setEditing({ ...editing, body: e.target.value })} placeholder="Message body for kids..." style={{ ...inputStyle, width: '100%', marginTop: '10px', fontFamily: 'inherit' }} />
-          <div style={{ display: 'flex', gap: '14px', marginTop: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
-            <label style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '12.5px' }}>
-              <input type="checkbox" checked={Boolean(editing.is_active)} onChange={(e) => setEditing({ ...editing, is_active: e.target.checked })} /> Active in App
-            </label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '12.5px', color: '#fbbf24' }}>
-              <input type="checkbox" checked={Boolean(editing.send_push)} onChange={(e) => setEditing({ ...editing, send_push: e.target.checked })} />
-              <Send size={12} /> Also Send Push (FCM)
-            </label>
-            <button type="submit" disabled={saving} className="btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '7px 14px', borderRadius: '8px', fontSize: '12.5px' }}>
-              <Save size={13} /> {saving ? 'Saving...' : 'Save & Sync'}
-            </button>
-            <button type="button" onClick={() => setEditing(null)} style={{ ...inputStyle, cursor: 'pointer' }}>Cancel</button>
-          </div>
-        </form>
-      )}
+            <textarea rows={3} required value={editing.body} onChange={(e) => setEditing({ ...editing, body: e.target.value })} placeholder="Message body for kids..." style={{ ...inputStyle, width: '100%', fontFamily: 'inherit' }} />
+            <div style={{ display: 'flex', gap: '14px', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'space-between' }}>
+              <div style={{ display: 'flex', gap: '14px', alignItems: 'center' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '12.5px' }}>
+                  <input type="checkbox" checked={Boolean(editing.is_active)} onChange={(e) => setEditing({ ...editing, is_active: e.target.checked })} /> Active in App
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '12.5px', color: '#fbbf24' }}>
+                  <input type="checkbox" checked={Boolean(editing.send_push)} onChange={(e) => setEditing({ ...editing, send_push: e.target.checked })} />
+                  <Send size={12} /> Also Send Push (FCM)
+                </label>
+              </div>
+              <div style={{ display: 'flex', gap: '10px' }}>
+                <button type="button" onClick={() => setEditing(null)} style={{ ...inputStyle, cursor: 'pointer', padding: '8px 14px' }}>Cancel</button>
+                <button type="submit" disabled={saving} className="btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '8px 16px', borderRadius: '8px', fontSize: '12.5px' }}>
+                  <Save size={13} /> {saving ? 'Saving...' : 'Save & Sync'}
+                </button>
+              </div>
+            </div>
+          </form>
+        )}
+      </KidsModal>
 
       <div style={{ display: 'grid', gap: '10px' }}>
         {items.map((n) => (
           <div key={n.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', padding: '12px 14px', borderRadius: '10px', background: '#0f172a', border: '1px solid #1e293b', opacity: n.is_active ? 1 : 0.55 }}>
             <div>
-              <div style={{ fontWeight: 600, fontSize: '14px' }}>{n.emoji || '🔔'} {n.title}</div>
+              <div style={{ fontWeight: 600, fontSize: '14px', color: '#f8fafc' }}>{n.emoji || '🔔'} {n.title}</div>
               <div style={{ fontSize: '12.5px', color: '#cbd5e1', marginTop: '3px' }}>{n.body}</div>
               <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '5px' }}>
                 {n.category} • {n.class_level} • Age {n.age_min}-{n.age_max} yrs • Action: <code>{n.action_type}</code>
