@@ -12,10 +12,15 @@ class KidsAppControlService extends ChangeNotifier {
   bool isAppOnline = true;
   String offlineTitle = 'Puruva abhi rest kar rahi hai 🌙';
   String offlineMessage = 'Thodi der baad wapas aana champ!';
+  DateTime? offlineUntil;
   bool allowVoiceAi = true;
   bool allowGodot3d = true;
   bool allowSocialLobby = true;
   bool _offlineScreenOpen = false;
+
+  void markOfflineScreenClosed() {
+    _offlineScreenOpen = false;
+  }
 
   Future<void> fetchAndApply() async {
     try {
@@ -34,6 +39,10 @@ class KidsAppControlService extends ChangeNotifier {
     isAppOnline = cfg['is_app_online'] as bool? ?? true;
     offlineTitle = (cfg['offline_title'] ?? offlineTitle).toString();
     offlineMessage = (cfg['offline_message'] ?? offlineMessage).toString();
+    final rawUntil = cfg['offline_until']?.toString();
+    offlineUntil = (rawUntil != null && rawUntil.isNotEmpty)
+        ? DateTime.tryParse(rawUntil)?.toLocal()
+        : null;
     allowVoiceAi = cfg['allow_voice_ai'] as bool? ?? true;
     allowGodot3d = cfg['allow_godot_3d'] as bool? ?? true;
     allowSocialLobby = cfg['allow_social_lobby'] as bool? ?? true;
@@ -45,7 +54,8 @@ class KidsAppControlService extends ChangeNotifier {
       _offlineScreenOpen = true;
       nav.push(
         MaterialPageRoute(
-          builder: (_) => KidsOfflineScreen(title: offlineTitle, message: offlineMessage),
+          settings: const RouteSettings(name: 'kids_offline_screen'),
+          builder: (_) => const KidsOfflineScreen(),
         ),
       );
     } else if (isAppOnline && _offlineScreenOpen) {
