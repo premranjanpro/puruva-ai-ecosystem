@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Puruva AI Ecosystem — Complete Architecture, Voice Pipeline & Gap Analysis</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --primary: #4f46e5;
+      --primary-soft: #eef2ff;
+      --green: #059669;
+      --green-soft: #ecfdf5;
+      --amber: #d97706;
+      --amber-soft: #fffbeb;
+      --red: #dc2626;
+      --red-soft: #fef2f2;
+      --cyan: #0284c7;
+      --cyan-soft: #f0f9ff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    header {
+      background: linear-gradient(135deg, #1e1b4b 0%, #312e81 55%, #4f46e5 100%);
+      color: #fff;
+      padding: 36px 24px 28px;
+      border-bottom: 4px solid #818cf8;
+    }
+    .container { max-width: 1180px; margin: 0 auto; padding: 0 20px; }
+    header h1 { margin: 0 0 8px; font-size: 28px; letter-spacing: -0.4px; }
+    header p { margin: 0; color: #c7d2fe; font-size: 15px; max-width: 820px; }
+    .pill-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+    .pill {
+      background: rgba(255,255,255,0.14);
+      border: 1px solid rgba(255,255,255,0.25);
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #fff;
+    }
+    nav {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(255,255,255,0.96);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 0;
+    }
+    .nav-links { display: flex; flex-wrap: wrap; gap: 8px; }
+    .nav-links a {
+      text-decoration: none;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 8px;
+      transition: all 0.15s;
+    }
+    .nav-links a:hover { background: var(--primary-soft); color: var(--primary); }
+    main { padding: 28px 0 60px; }
+    section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      margin-bottom: 24px;
+      box-shadow: 0 1px 3px rgba(15,23,42,0.04);
+    }
+    h2 {
+      margin: 0 0 6px;
+      font-size: 21px;
+      color: #1e1b4b;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .subtitle { color: var(--muted); font-size: 13.5px; margin: 0 0 18px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+    .card {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .card h3 { margin: 0 0 8px; font-size: 15.5px; color: var(--text); }
+    .card p, .card li { font-size: 13.5px; color: var(--muted); margin: 4px 0; }
+    .card ul { padding-left: 18px; margin: 6px 0 0; }
+    .flow-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 16px;
+      background: #f8fafc;
+      border: 1px dashed #cbd5e1;
+      border-radius: 12px;
+      margin: 12px 0;
+    }
+    .flow-node {
+      background: #fff;
+      border: 1.5px solid #6366f1;
+      border-radius: 10px;
+      padding: 10px 14px;
+      min-width: 145px;
+      text-align: center;
+      box-shadow: 0 2px 6px rgba(79,70,229,0.08);
+    }
+    .flow-node strong { display: block; font-size: 13px; color: #1e1b4b; }
+    .flow-node span { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .flow-arrow { font-size: 18px; font-weight: 800; color: #6366f1; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      margin-top: 10px;
+    }
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th { background: #f1f5f9; color: #1e293b; font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: 0.3px; }
+    code {
+      background: #f1f5f9;
+      color: #4338ca;
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-size: 12px;
+      font-family: Consolas, Menlo, monospace;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .b-green { background: var(--green-soft); color: var(--green); }
+    .b-amber { background: var(--amber-soft); color: var(--amber); }
+    .b-red { background: var(--red-soft); color: var(--red); }
+    .b-blue { background: var(--cyan-soft); color: var(--cyan); }
+    .b-indigo { background: var(--primary-soft); color: var(--primary); }
+    .callout {
+      padding: 14px 16px;
+      border-radius: 10px;
+      border-left: 4px solid var(--primary);
+      background: var(--primary-soft);
+      font-size: 13.5px;
+      margin: 12px 0;
+    }
+    .screen-card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      margin-bottom: 22px;
+      box-shadow: 0 4px 14px rgba(15,23,42,0.06);
+    }
+    .screen-header {
+      padding: 14px 18px;
+      background: #f8fafc;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .screen-header h3 { margin: 0; font-size: 16px; color: #1e1b4b; }
+    .screen-body {
+      padding: 18px;
+      text-align: center;
+      background: #0f172a;
+    }
+    .screen-body img {
+      max-width: 100%;
+      max-height: 540px;
+      border-radius: 10px;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.45);
+      object-fit: contain;
+    }
+    .screen-caption {
+      padding: 14px 18px;
+      font-size: 13.5px;
+      color: var(--muted);
+      background: #fff;
+      border-top: 1px solid var(--border);
+    }
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 12.5px;
+      padding: 20px;
+      border-top: 1px solid var(--border);
+      background: #fff;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container">
+      <h1>🌟 Puruva AI Ecosystem — System Architecture & Technical Blueprint</h1>
+      <p>Complete end-to-end flow: Flutter Kids App, Godot 4.3 3D Adventure Engine, LiveKit WebRTC, Silero VAD, Groq Whisper STT, Adaptive Learning Orchestrator, FastMCP, .NET 9 API, PostgreSQL + Redis, and React Admin Workspace.</p>
+      <div class="pill-row">
+        <span class="pill">Flutter + LiveKit WebRTC</span>
+        <span class="pill">Godot 4.3 (12 Scenes • main.pck)</span>
+        <span class="pill">Python AI Agent + FastMCP</span>
+        <span class="pill">.NET 9 API + PostgreSQL + Redis</span>
+        <span class="pill">242 Admin-Synced Learning Resources</span>
+        <span class="pill">52 × 10-Screen Animated Stories</span>
+      </div>
+    </div>
+  </header>
+
+  <nav>
+    <div class="container nav-links">
+      <a href="#flow">1. End-to-End Flow</a>
+      <a href="#voice">2. Voice Pipeline (STT/VAD/LLM/TTS)</a>
+      <a href="#modules">3. All 7 Services</a>
+      <a href="#godot">4. Godot 4.3 3D Engine</a>
+      <a href="#admin-sync">5. Admin & 242 Sync</a>
+      <a href="#gaps">6. Honest Gap Analysis</a>
+      <a href="#upgrades">7. Future Upgrades</a>
+      <a href="#screenshots">8. App & Admin Screens</a>
+    </div>
+  </nav>
+
+  <main class="container">
+    <!-- SECTION 1: END-TO-END FLOW -->
+    <section id="flow">
+      <h2>1. Complete End-to-End Flow (Kaise Kaam Karta Hai)</h2>
+      <p class="subtitle">Jab bachha app open karta hai aur bolta hai ya koi adventure/quiz/story tap karta hai, request in exact steps se guzarti hai:</p>
+
+      <div class="flow-strip">
+        <div class="flow-node"><strong>1. Child (Flutter App)</strong><span>Voice Mic / Tap UI</span></div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-node"><strong>2. API (.NET 9)</strong><span><code>/api/ai/calls/start</code><br/>LiveKit Token + Sync</span></div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-node"><strong>3. LiveKit SFU</strong><span>WebRTC Audio +<br/>DataChannel JSON</span></div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-node"><strong>4. Silero VAD</strong><span>Detects Speech<br/>(0.10s / 0.50s)</span></div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-node"><strong>5. Groq Whisper STT</strong><span>Awaz → Text +<br/>Kids Normalizer</span></div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-node"><strong>6. Orchestrator & MCP</strong><span>Fast-Path / Groq LLM<br/>242 Admin Resources</span></div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-node"><strong>7. Edge / Sarvam TTS</strong><span>Text → Neural Voice<br/>(Hindi/Hinglish)</span></div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-node"><strong>8. Flutter + Godot 3D</strong><span>Lip-Sync + Bottom Sheet<br/>+ 3D World Actions</span></div>
+      </div>
+
+      <div class="callout">
+        <strong>Decoupled Architecture Rule:</strong> Admin Panel → PostgreSQL (<code>pruva_voice</code>) single source of truth hai. <code>api_puruva</code> versioned delta-sync (<code>/api/kids/content/sync</code>) + <code>IMemoryCache</code> deta hai, jise <strong>Flutter App</strong> aur <strong>AI Agent / MCP Server</strong> dono consume karte hain. Koi bhi content (Quiz, 4-Slide Puzzle, 10-Screen Story, ABC, Varnamala, 123) Admin se edit karte hi dono jagah bina APK rebuild ke update ho jata hai.
+      </div>
+    </section>
+
+    <!-- SECTION 2: VOICE PIPELINE DEEP DIVE -->
+    <section id="voice">
+      <h2>2. Real-Time Voice Pipeline Deep Dive (AI Kaise Bolta Hai & Bachhe Ko Kaise Sunta Hai)</h2>
+      <p class="subtitle">Exact technologies, libraries, aur millisecond timings jo current production codebase (<code>ai-agent/pipeline/</code>) mein chal rahi hain:</p>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Stage</th>
+            <th>Exact Question</th>
+            <th>Technology / Library Used</th>
+            <th>Exact Config & Timings (Verified in Code)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Audio Capture</strong></td>
+            <td>Bachhe ki awaz kaise capture hoti hai?</td>
+            <td><code>livekit_client</code> (Flutter WebRTC) + Hardware AEC/NS/AGC</td>
+            <td><code>echoCancellation: true</code>, <code>noiseSuppression: true</code>, <code>autoGainControl: true</code> — speaker ki awaz mic mein echo nahi hoti.</td>
+          </tr>
+          <tr>
+            <td><strong>VAD (Voice Activity Detection)</strong></td>
+            <td>AI ko kaise pata chalta hai ki bachha bol raha hai ya chup ho gaya?</td>
+            <td><code>livekit-plugins-silero</code> (Silero ONNX VAD, prewarmed)</td>
+            <td>
+              • <code>VAD_ACTIVATION_THRESHOLD = 0.28</code> (bachhon ki soft/high-pitch awaz ke liye)<br/>
+              • <code>VAD_MIN_SPEECH_DURATION = 0.10s</code> (chhote shabd "A", "क", "7" bhi catch hote hain)<br/>
+              • <code>VAD_PREFIX_PADDING = 0.30s</code> (shuru ke consonants cut nahi hote)<br/>
+              • <code>VAD_MIN_SILENCE_DURATION = 0.50s</code> (0.5s silence ke baad speech end maanta hai)<br/>
+              • <code>OMP_NUM_THREADS=1</code>, <code>ORT_NUM_THREADS=1</code> (zero CPU lag)
+            </td>
+          </tr>
+          <tr>
+            <td><strong>Turn-Taking & Barge-In</strong></td>
+            <td>AI kitni der tak sunta hai aur beech mein bolne par kya hota hai?</td>
+            <td><code>VoicePipelineAgent</code> + <code>WatchImageEngagement</code></td>
+            <td>
+              • <code>ENDPOINTING_MIN_DELAY = 0.45s</code>, <code>MAX_DELAY = 0.95s</code> (reply start latency)<br/>
+              • <code>ALLOW_INTERRUPTIONS = True</code>, <code>BARGE_IN_SPEECH_DURATION = 0.22s</code> (bachha beech mein bole toh AI turant chup hokar sunta hai)<br/>
+              • <strong>Silence Wait (Zero Irritation):</strong> <code>INITIAL_SILENCE_DELAY = 18.0s</code>, <code>FOLLOWUP = 16.0s</code>, max 3 soft nudges.
+            </td>
+          </tr>
+          <tr>
+            <td><strong>STT (Awaz → Text)</strong></td>
+            <td>Awaz se text kaun banata hai?</td>
+            <td><code>ResilientGroqSTT</code> → Groq <code>whisper-large-v3-turbo</code> + <code>StreamAdapterWrapper</code> + <code>KidsPhoneticNormalizer</code></td>
+            <td>
+              • Streaming adapter + Indian kids vocabulary prompt (<code>STT_LANGUAGE_PROMPT</code>)<br/>
+              • <strong>KidsPhoneticNormalizer</strong>: 120+ lisp/mispronunciation rules (e.g. <em>"pazal" → puzzle</em>, <em>"shair" → sher lion</em>, <em>"pehla" → option a</em>)<br/>
+              • Hallucination filter discards blank/noise tokens while preserving single letters (<code>A-Z</code>, <code>क-ज्ञ</code>, <code>0-9</code>).
+            </td>
+          </tr>
+          <tr>
+            <td><strong>Brain / LLM & Fast-Path</strong></td>
+            <td>Reply aur activity kaun decide karta hai?</td>
+            <td><code>SpeechEventHandler</code> (Fast-Path) + <code>AdaptiveLearningOrchestrator</code> + <code>ResilientGroqLLM</code> + <code>FastMCP</code></td>
+            <td>
+              • <strong>Fast-Path (&lt;400ms):</strong> Direct voice triggers for quiz, puzzle, slide puzzle, memory, story, ABC, varnamala, maths.<br/>
+              • <strong>Primary LLM:</strong> Groq <code>qwen/qwen3.8-27b</code> (~1,100 input tokens/turn using 1,954-char static prefix + 8 core tools).<br/>
+              • <strong>Auto-Failover:</strong> <code>openai/gpt-oss-20b</code> → <code>openai/gpt-oss-120b</code> (with <code>max_tokens=650</code> so reasoning never starves spoken output).<br/>
+              • <strong>Adaptive Ladder:</strong> Rotates pattern every 5 questions (<code>find_image → letter_word → quick_math → varnamala → slide_puzzle</code>) & adjusts <code>Easy ↔ Medium ↔ Hard</code>.
+            </td>
+          </tr>
+          <tr>
+            <td><strong>TTS (Text → Awaz)</strong></td>
+            <td>Text se awaz kaun banata hai?</td>
+            <td><code>TtsFactory</code> → <strong>Edge-TTS</strong> (default), <strong>Sarvam AI Bulbul</strong> (optional), <strong>Kokoro-82M</strong> (local CPU)</td>
+            <td>
+              • Default: Microsoft Neural <code>hi-IN-SwaraNeural</code> (Female, <code>pitch=+20Hz</code>, <code>rate=+18%</code>) / <code>hi-IN-MadhurNeural</code> (Male)<br/>
+              • <code>PREEMPTIVE_SYNTHESIS = True</code> — LLM sentence stream hote hi TTS synthesize hona start ho jata hai.<br/>
+              • Captions + Lip-Sync audio levels LiveKit DataChannel se Flutter avatar ko animate karte hain.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- SECTION 3: ALL 7 SERVICES -->
+    <section id="modules">
+      <h2>3. Core Services & Technology Stack (Docker Compose + Mobile)</h2>
+      <p class="subtitle">Project 7 loosely-coupled components mein divided hai:</p>
+      <div class="grid-3">
+        <div class="card">
+          <h3>📱 Flutter Kids App (<code>flutter_puruva_kids</code>)</h3>
+          <ul>
+            <li><strong>Tech:</strong> Flutter (Dart), <code>livekit_client</code>, <code>flutter_tts</code> (offline fallback), <code>shared_preferences</code>.</li>
+            <li><strong>Features:</strong> Animated Lip-Sync Puruva Avatar + Headphones, 10-Screen Animated Story Player (<code>zoom_in</code>, <code>zoom_out</code>, <code>slide_left</code>, <code>slide_right</code>, <code>fixed</code>, <code>gif</code>), 4-Option Image Quiz, 4-Slide Order Puzzle, 2×2/3×2 Quadrant Jigsaw, Mystery Box, Social Lobby, Offline Lock Screen.</li>
+            <li><strong>Bridge:</strong> <code>GodotBridgeService</code> + <code>KidsSheetCoordinator</code> (never stacks 2 bottom sheets).</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>🎮 Godot 4.3 Engine (<code>godot/</code>)</h3>
+          <ul>
+            <li><strong>Tech:</strong> Godot 4.3 (GDScript, OpenGL ES 3.0 <code>gl_compatibility</code>), <code>godot-lib.aar</code>.</li>
+            <li><strong>Runtime:</strong> Dedicated Android <code>GodotAdventureActivity</code> loading extracted <code>main.pck</code> (269 files, 2.2 MB).</li>
+            <li><strong>12 Verified Scenes:</strong> AdventureWorld Hub, Jungle Mystery, 3D Zoo, Space, Science, Museum, India, Water Park, Park, School, City, Hill Station.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>🧠 AI Voice Agent (<code>ai-agent/</code>)</h3>
+          <ul>
+            <li><strong>Tech:</strong> Python 3.12, <code>livekit-agents</code>, Silero VAD, Groq Whisper + LLM, Edge-TTS, FastMCP, Redis.</li>
+            <li><strong>Orchestration:</strong> <code>AdaptiveLearningOrchestrator</code> (5-Q rotation + Easy→Medium→Hard + answer logging) + <code>KidsContentClient</code> (syncs 242 Admin items) + <code>puruva_mcp.py</code>.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>⚙️ Backend API (<code>api_puruva/</code>)</h3>
+          <ul>
+            <li><strong>Tech:</strong> ASP.NET Core .NET 9 Minimal API, Dapper, Npgsql, SignalR, <code>IMemoryCache</code>.</li>
+            <li><strong>Role:</strong> Auth/JWT, LiveKit Token generation, Kids Content Delta-Sync (<code>/api/kids/content/sync</code>), App Kill-Switch & Live Admin Calling, Wallet, <code>kids_answer_history</code> analytics.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>🖥️ Admin Workspace (<code>admin_puruva/</code>)</h3>
+          <ul>
+            <li><strong>Tech:</strong> React 18, Vite 8, Nginx proxy (<code>http://localhost:3000/#/puruva_kids</code>).</li>
+            <li><strong>Control:</strong> Clean white theme, Age Groups, 4-Option Image Quiz Builder, 4-Slide & Jigsaw Puzzle Builder, 10-Screen Storyboard Editor, ABC/Varnamala/123 Manager, Offline Schedule Modal, Live Audio/Video Admin Call.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>🗄️ Infra: LiveKit + PostgreSQL + Redis</h3>
+          <ul>
+            <li><strong>LiveKit SFU:</strong> Low-latency WebRTC audio/video + DataChannel (<code>ws://192.168.29.221:7880</code>).</li>
+            <li><strong>PostgreSQL 16 (<code>pruva_voice</code>):</strong> 242 learning resources, answer history, user progress, adventure registry, app control.</li>
+            <li><strong>Redis 7:</strong> Agent content version cache, short-term session state, pub/sub.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 4: GODOT 3D ENGINE -->
+    <section id="godot">
+      <h2>4. Godot 4.3 3D Adventure Bridge Architecture</h2>
+      <p class="subtitle">Flutter aur Godot 4.3 ke beech Activity-based JNI bridge kaise kaam karta hai:</p>
+      <div class="flow-strip">
+        <div class="flow-node"><strong>Flutter PLAY Tap</strong><span><code>GodotBridgeService</code></span></div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-node"><strong>MethodChannel</strong><span><code>GodotHostPlugin.kt</code></span></div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-node"><strong>Android Activity</strong><span><code>GodotAdventureActivity</code><br/><code>--main-pack main.pck</code></span></div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-node"><strong>JNI Plugin</strong><span><code>GodotBridgePlugin.kt</code><br/><code>flutter_action_received</code></span></div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-node"><strong>GDScript Runtime</strong><span><code>AIBridge → WorldManager</code><br/>Loads 3D Scene</span></div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h3>✅ Recently Fixed Critical Godot Bugs</h3>
+          <ul>
+            <li>Fixed <code>[sub_resource]</code> ordering Parse Errors in all 14 <code>.tscn</code> files.</li>
+            <li>Fixed <code>WorldManager</code> black <code>FadeOverlay</code> stuck bug & startup race condition.</li>
+            <li>Added <code>onNewIntent()</code> in <code>GodotAdventureActivity.kt</code> for smooth adventure switching.</li>
+            <li>Rebuilt <code>main.pck</code> with Godot 4.3 <code>--import</code> + <code>PCKPacker</code> (269 files, verified all 12 scenes).</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>🎯 Godot Next Improvements</h3>
+          <ul>
+            <li>Replace basic procedural meshes with rigged animated GLB characters (walk, wave, point, celebrate).</li>
+            <li>Add adventure-specific BGM/ambience OGG tracks & spatial animal SFX in <code>AudioManager</code>.</li>
+            <li>Build full 7-chapter interactive Jungle Mystery gameplay synced with AI Director via <code>AIBridge</code>.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 5: ADMIN & 242 CONTENT SYNC -->
+    <section id="admin-sync">
+      <h2>5. Admin-Controlled 242-Resource Catalog & Fast Sync</h2>
+      <p class="subtitle">Zero hardcoded study material — sab kuch Admin Panel se control hota hai:</p>
+      <div class="grid-4">
+        <div class="card"><h3>❓ 54 Quizzes</h3><p>25 Visual 4-distinct-image quizzes + 29 Math/Science/Hindi/GK quizzes across Ages 3–12.</p></div>
+        <div class="card"><h3>🧩 53 Puzzles</h3><p>20 × 4-Slide Order Puzzles + 20 × 2×2/3×2 Photo Slice Jigsaws + 10 Visual Riddles.</p></div>
+        <div class="card"><h3>📖 52 Stories</h3><p>Every story has <strong>10 distinct animated screens</strong> (Zoom/Slide/Fixed/GIF) + Screen 10 Moral.</p></div>
+        <div class="card"><h3>🔤 80 Core Cards</h3><p>26 ABCD + 24 Hindi Varnamala + 30 Counting (1–100) — Series first, then Random by Age.</p></div>
+      </div>
+    </section>
+
+    <!-- SECTION 6: HONEST GAP ANALYSIS -->
+    <section id="gaps">
+      <h2>6. Honest Gap Analysis (Kahan Kami Hai & Kya Sudharne Ki Zaroorat Hai)</h2>
+      <p class="subtitle">Real production readiness audit — bina kisi shortcut ke:</p>
+      <table>
+        <thead>
+          <tr>
+            <th>Area</th>
+            <th>Current Gap / Limitation</th>
+            <th>Severity</th>
+            <th>Recommended Fix</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Groq Free-Tier TPM Limit</strong></td>
+            <td><code>qwen/qwen3.8-27b</code> free tier par 7,000 input tokens/min limit hai; heavy continuous chat mein 429 aa sakta hai.</td>
+            <td><span class="badge b-red">HIGH</span></td>
+            <td>Groq Dev Tier upgrade karein ya <strong>Gemini 2.5 Flash / GPT-4o-mini</strong> ko secondary provider ke roop mein add karein.</td>
+          </tr>
+          <tr>
+            <td><strong>TTS Streaming Latency</strong></td>
+            <td><code>EdgeTTS</code> free hai par kabhi-kabhi 400–900ms network jitter deta hai aur expressive Indian child emotions limited hain.</td>
+            <td><span class="badge b-amber">MEDIUM</span></td>
+            <td>Production mein <strong>Sarvam AI Bulbul v2</strong> (best Hindi/Hinglish) ya <strong>Cartesia Sonic / ElevenLabs Flash v2.5</strong> enable karein.</td>
+          </tr>
+          <tr>
+            <td><strong>Image Upload & CDN</strong></td>
+            <td>Admin mein abhi external image URLs paste karne padte hain; offline hone par uncached network images load nahi hoti.</td>
+            <td><span class="badge b-amber">MEDIUM</span></td>
+            <td>Admin mein direct Image/GIF file upload (S3 / Cloudflare R2 / MinIO) + Flutter mein <code>cached_network_image</code> disk cache add karein.</td>
+          </tr>
+          <tr>
+            <td><strong>Godot 3D Visual Polish</strong></td>
+            <td>12 scenes load hote hain par characters abhi simple meshes hain; rigged animations, lip-sync 3D, aur custom BGM pending hain.</td>
+            <td><span class="badge b-amber">MEDIUM</span></td>
+            <td>Rigged GLB models + <code>AnimationTree</code> + chapter-wise interactive missions (Jungle Mystery 7 chapters) complete karein.</td>
+          </tr>
+          <tr>
+            <td><strong>Admin Security & Analytics UI</strong></td>
+            <td><code>kids_answer_history</code> DB & API ready hai par Admin UI mein child-wise accuracy charts aur parent report PDF export abhi add karna hai.</td>
+            <td><span class="badge b-blue">LOW-MED</span></td>
+            <td>Admin mein Parent/Child Analytics Dashboard + JWT role guard on all <code>/api/admin/*</code> endpoints enforce karein.</td>
+          </tr>
+          <tr>
+            <td><strong>Production HTTPS & Domain</strong></td>
+            <td>Abhi LAN IP (<code>192.168.29.221</code>) par HTTP/WS chal raha hai; mobile data / outside Wi-Fi ke liye public WSS/HTTPS chahiye.</td>
+            <td><span class="badge b-red">HIGH (Prod)</span></td>
+            <td>Cloud VPS par Caddy/Nginx + SSL (<code>https://api.puruva.ai</code>, <code>wss://livekit.puruva.ai</code>) + TURN server configure karein.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- SECTION 7: FUTURE UPGRADES -->
+    <section id="upgrades">
+      <h2>7. Yahan Par Aur Kya Best Technologies Use Kar Sakte Hain?</h2>
+      <p class="subtitle">Next-level production upgrades jo voice latency &lt;500ms aur UX ko world-class bana denge:</p>
+      <table>
+        <thead>
+          <tr>
+            <th>Layer</th>
+            <th>Current Solution</th>
+            <th>Best-in-Class Upgrade Options</th>
+            <th>Why Upgrade?</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>STT (Speech-to-Text)</strong></td>
+            <td>Groq <code>whisper-large-v3-turbo</code> (chunked via VAD)</td>
+            <td><strong>Deepgram Nova-3 (Hindi/Hinglish)</strong> or <strong>Sarvam Saarika v2</strong> (True WebSocket Streaming)</td>
+            <td>Interim results while child is still speaking → 300–500ms faster response & superior Indian accent accuracy.</td>
+          </tr>
+          <tr>
+            <td><strong>Turn Detection</strong></td>
+            <td>Silero VAD (Acoustic silence timer)</td>
+            <td><strong>LiveKit Turn Detector Plugin</strong> (Semantic EOU model)</td>
+            <td>Samajhta hai ki bachha soch raha hai ("umm... sher...") vs sentence complete ho gaya — zero awkward cutoffs!</td>
+          </tr>
+          <tr>
+            <td><strong>LLM / Multimodal</strong></td>
+            <td>Groq <code>qwen/qwen3.8-27b</code> + <code>gpt-oss-20b</code></td>
+            <td><strong>Gemini 2.5 Flash Live API</strong> (Native Audio-to-Audio) or <strong>Groq Dev Tier + Llama 3.3 70B</strong></td>
+            <td>Native speech-to-speech eliminates STT+TTS hop completely (&lt;350ms latency) with natural laughter & emotion!</td>
+          </tr>
+          <tr>
+            <td><strong>TTS (Text-to-Speech)</strong></td>
+            <td>Microsoft Edge-TTS (<code>SwaraNeural</code>)</td>
+            <td><strong>Sarvam AI Bulbul v2</strong> (Indian languages) / <strong>Cartesia Sonic-2</strong> / <strong>ElevenLabs Flash v2.5</strong></td>
+            <td>Sub-150ms first-byte audio, super-cute Hindi/Hinglish voice clones for Puruva, Kairi & Tray.</td>
+          </tr>
+          <tr>
+            <td><strong>RAG & Long-Term Memory</strong></td>
+            <td>PostgreSQL JSON + lightweight retriever</td>
+            <td><strong>pgvector</strong> (already in Postgres) or <strong>Qdrant</strong> + <strong>Mem0</strong></td>
+            <td>True semantic memory: remembers child's favourite dinosaur, weak maths tables, and past adventure choices.</td>
+          </tr>
+          <tr>
+            <td><strong>Media & Offline Sync</strong></td>
+            <td>External Unsplash/Wikimedia URLs</td>
+            <td><strong>Cloudflare R2 + CDN</strong> + Flutter <code>cached_network_image</code> + Hive/SQLite</td>
+            <td>100% reliable image/GIF/audio loading even on slow 3G/4G networks and offline mode.</td>
+          </tr>
+          <tr>
+            <td><strong>Observability</strong></td>
+            <td>Docker logs + JSON trace</td>
+            <td><strong>Langfuse / Arize Phoenix</strong> + <strong>Prometheus / Grafana</strong></td>
+            <td>Track exact per-turn STT/LLM/TTS latency, token cost, and child engagement funnels in real time.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- SECTION 8: SCREENSHOTS (EACH ON ITS OWN DEDICATED SCREEN CARD) -->
+    <section id="screenshots">
+      <h2>8. App & Admin Screenshots (Alag-Alag Screen View)</h2>
+      <p class="subtitle">Har screen ko alag-alag card par clean preview aur explanation ke saath dikhaya gaya hai:</p>
+
+      <div class="screen-card">
+        <div class="screen-header">
+          <h3>Screen 1 — Puruva Kids Mobile App Dashboard (AI Voice + Avatar + Adventure + Mystery Box)</h3>
+          <span class="badge b-indigo">Flutter Android App</span>
+        </div>
+        <div class="screen-body">
+          <img src="screenshots/01_kids_app_dashboard.jpg" alt="Puruva Kids App Dashboard" />
+        </div>
+        <div class="screen-caption">
+          Animated lip-sync Puruva avatar with headphones, live voice status & subtitles, 3D Adventure World launcher, Mystery Box, Friends & Play lobby, aur instant curiosity/game prompt cards.
+        </div>
+      </div>
+
+      <div class="screen-card">
+        <div class="screen-header">
+          <h3>Screen 2 — Admin Master App Control (Online/Offline Kill-Switch + Live Admin Audio/Video Call)</h3>
+          <span class="badge b-green">Admin Workspace</span>
+        </div>
+        <div class="screen-body">
+          <img src="screenshots/02_admin_app_control_live_call.jpg" alt="Admin Master App Control & Live Calling" />
+        </div>
+        <div class="screen-caption">
+          Real-time SignalR + API kill-switch (instant ya scheduled offline countdown), feature toggles (Voice AI, 3D Godot, Social Lobby, Offline Games), aur kisi bhi online/offline child ya age group ko direct Audio/Video call.
+        </div>
+      </div>
+
+      <div class="screen-card">
+        <div class="screen-header">
+          <h3>Screen 3 — Godot 4.3 3D Worlds Registry & Child Learning Progress Lookup</h3>
+          <span class="badge b-blue">Godot + PostgreSQL</span>
+        </div>
+        <div class="screen-body">
+          <img src="screenshots/03_admin_godot_worlds_registry.jpg" alt="Admin Godot 3D Worlds Registry" />
+        </div>
+        <div class="screen-caption">
+          Admin se Godot 4.3 3D Worlds ko activate/deactivate, reorder, aur manage karne ka control + PostgreSQL se child learning progress lookup.
+        </div>
+      </div>
+
+      <div class="screen-card">
+        <div class="screen-header">
+          <h3>Screen 4 — AI Adventure Creator Studio (Manifest & Asset Audit)</h3>
+          <span class="badge b-indigo">AI Creator Studio</span>
+        </div>
+        <div class="screen-body">
+          <img src="screenshots/04_admin_ai_adventure_creator.png" alt="AI Adventure Creator Studio" />
+        </div>
+        <div class="screen-caption">
+          Natural-language idea, Age Group, aur Environment select karke naya 3D adventure JSON manifest aur asset checklist generate karne ka studio.
+        </div>
+      </div>
+
+      <div class="screen-card">
+        <div class="screen-header">
+          <h3>Screen 5 — Kids Resource View Modal (Stories, 10-Screen Storyboard, Quizzes & Puzzles)</h3>
+          <span class="badge b-amber">242-Resource CMS</span>
+        </div>
+        <div class="screen-body">
+          <img src="screenshots/05_admin_story_modal_view.jpg" alt="Admin Story Resource Modal" />
+        </div>
+        <div class="screen-caption">
+          Clean white modal view for Stories, 4-Option Image Quizzes, 4-Slide Order Puzzles, Photo Jigsaws, aur ABC/Varnamala/123 cards — ab har story mein 10 animated screens (Zoom/Slide/Fixed/GIF) + Moral screen ke saath.
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    Puruva AI Ecosystem — Architecture Blueprint • Generated from verified live codebase (<code>flutter_puruva_kids</code>, <code>godot</code>, <code>ai-agent</code>, <code>api_puruva</code>, <code>admin_puruva</code>)
+  </footer>
+</body>
+</html>
