@@ -180,45 +180,26 @@ def build_dynamic_kids_greeting(
         )
         return greeting, f"kids_first_welcome_{char_id}"
 
-    # 2. Repeat caller: Dynamically vary between 5 natural, friendly styles
-    name_call = f"{c_name}" if c_name != "superstar" else "champ"
+    # 2. Repeat caller: Short, natural, varied greetings using the child's actual name (no repetitive "superstar")
+    has_real_name = bool(child_name and child_name.strip() and child_name.strip().lower() not in {"superstar", "champ", "guest", "user", "kid"})
+    name_call = child_name.strip() if has_real_name else ""
 
-    options = [
-        # Style A: Time of Day + Name
-        (
-            f"{time_greeting} {name_call}! Kaisi ho superstar? Chalo {time_phrase} kuch mazedaar karte hain!",
-            "time_of_day"
-        ),
-        # Style B: Friendly Repeat Welcome (No robotic introduction)
-        (
-            f"Arey {name_call}! Wapas aa gaye? Yaaay, main kab se aapka hi wait kar rahi thi! Chalo aage khelte hain!",
-            "warm_repeat"
-        ),
-        # Style C: Direct Fun Question / Riddle
-        (
-            random.choice([
-                f"Arey {name_call} superstar! Ek mazedaar sawal batao — haathi bada hota hai ya chuha?",
-                f"Arey {name_call}! Ek chhota sa sawal — jungle ka raja kaun hota hai, sher ya billi?",
-                f"Arey champ! Ek riddle puchoon? Ek aisi cheez jo baarish aane par khil jaati hai?",
-                f"Superstar {name_call}! Batao toh — A for Apple hota hai toh B for kya hota hai?",
-            ]),
-            "direct_question"
-        ),
-        # Style D: Ask User Interest / What to do today
-        (
-            random.choice([
-                f"Hello {name_call}! Aaj kya karne ka mann hai — animal quiz khelein, jigsaw puzzle ya drawing karein?",
-                f"Batao {name_call} champ! Aaj kaun sa naya khel shuru karein — ABCD padhein ya pyari si kahani sunein?",
-                f"Arey {name_call}! Aaj sabse pehle kya masti karein? Jo aap bologe wahi shuru karenge!",
-            ]),
-            "ask_interest"
-        ),
-        # Style E: Short & Sweet Hello
-        (
-            f"Hello {name_call} superstar! Namaste champ, chalo mast khel shuru karein!",
-            "quick_hello"
-        ),
-    ]
+    if name_call:
+        options = [
+            (f"Hello {name_call}!", "ultra_short_hello"),
+            (f"Hi {name_call}! Aaj kya khelein?", "short_ask"),
+            (f"{time_greeting} {name_call}! Ready ho?", "time_short"),
+            (f"Hey {name_call}! Kahani sunein ya quiz khelein?", "quick_choice"),
+            (f"Namaste {name_call}! Bolo, aaj kya masti karein?", "warm_short"),
+            (f"Arey {name_call}, wapas aa gaye! Bolo kya karna hai?", "casual_return"),
+        ]
+    else:
+        options = [
+            ("Hello!", "ultra_short_hello"),
+            (f"{time_greeting}! Aaj kya khelein?", "time_short"),
+            ("Hi! Kahani sunein ya quiz khelein?", "quick_choice"),
+            ("Namaste! Bolo, aaj kya masti karein?", "warm_short"),
+        ]
 
     chosen_text, chosen_style = random.choice(options)
     return chosen_text, f"kids_{chosen_style}_{char_id}"

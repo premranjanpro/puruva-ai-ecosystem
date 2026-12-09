@@ -24,15 +24,15 @@ VAD_ACTIVATION_THRESHOLD = float(os.getenv("VAD_ACTIVATION_THRESHOLD", "0.42"))
 VAD_MIN_SPEECH_DURATION = float(os.getenv("VAD_MIN_SPEECH_DURATION", "0.14"))
 # 300ms prefix padding preserves initial soft consonants (p, b, t, k)
 VAD_PREFIX_PADDING = float(os.getenv("VAD_PREFIX_PADDING", "0.30"))
-# 0.50s silence duration detects end of speech smoothly without long awkward gaps
-VAD_MIN_SILENCE_DURATION = float(os.getenv("VAD_MIN_SILENCE_DURATION", "0.50"))
+# 0.35s silence duration detects end of speech snappily without awkward delay
+VAD_MIN_SILENCE_DURATION = float(os.getenv("VAD_MIN_SILENCE_DURATION", "0.35"))
 
 # =============================================================================
 # 2. Turn-Taking & Endpointing Delays (Low-Latency Smooth Turn Transition)
 # =============================================================================
-# 0.45s min / 0.95s max endpointing keeps replies snappy (~1.5s faster per turn)
-ENDPOINTING_MIN_DELAY = float(os.getenv("ENDPOINTING_MIN_DELAY", "0.45"))
-ENDPOINTING_MAX_DELAY = float(os.getenv("ENDPOINTING_MAX_DELAY", "0.95"))
+# 0.25s min / 0.60s max endpointing gives ultra-snappy replies
+ENDPOINTING_MIN_DELAY = float(os.getenv("ENDPOINTING_MIN_DELAY", "0.25"))
+ENDPOINTING_MAX_DELAY = float(os.getenv("ENDPOINTING_MAX_DELAY", "0.60"))
 
 # =============================================================================
 # 3. Barge-In / Interruption Handling

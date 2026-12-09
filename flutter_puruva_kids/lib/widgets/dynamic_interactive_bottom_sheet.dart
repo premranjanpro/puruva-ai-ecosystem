@@ -126,6 +126,7 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
         _paintWidths.clear();
       });
       _karaokeTimer?.cancel();
+      _storyAutoPlayTimer?.cancel();
       _inactivityTimer?.cancel();
     }
   }
@@ -2191,6 +2192,34 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
 
   // 6. Interactive Illustrated Story View with Real-time Word-by-Word Karaoke Highlight
   int _activeStoryScreenIndex = 0;
+  Timer? _storyAutoPlayTimer;
+  bool _isStoryAutoPlaying = true;
+
+  void _ensureStoryAutoPlay(List<Map<String, dynamic>> screens) {
+    if (screens.length <= 1 || !_isStoryAutoPlaying) {
+      _storyAutoPlayTimer?.cancel();
+      return;
+    }
+    if (_storyAutoPlayTimer != null && _storyAutoPlayTimer!.isActive) return;
+    _storyAutoPlayTimer = Timer.periodic(const Duration(seconds: 7), (t) {
+      if (!mounted || !_isStoryAutoPlaying) {
+        t.cancel();
+        return;
+      }
+      if (_activeStoryScreenIndex < screens.length - 1) {
+        setState(() {
+          _activeStoryScreenIndex++;
+          final nextTxt = screens[_activeStoryScreenIndex]['text']?.toString() ?? '';
+          _storyWords = nextTxt.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+          _karaokeWordIndex = 0;
+        });
+        final nextTxt = screens[_activeStoryScreenIndex]['text']?.toString() ?? '';
+        widget.onOptionSelected?.call('story_screen_$_activeStoryScreenIndex', nextTxt);
+      } else {
+        t.cancel();
+      }
+    });
+  }
 
   Widget _buildAnimatedStoryFrame(String imgUrl, String motion, int sceneIdx) {
     final bool isZoomIn = motion == 'zoom_in';
@@ -2254,6 +2283,7 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
     if (_activeStoryScreenIndex >= screens.length && screens.isNotEmpty) {
       _activeStoryScreenIndex = screens.length - 1;
     }
+    _ensureStoryAutoPlay(screens);
     final activeScreen = screens.isNotEmpty ? screens[_activeStoryScreenIndex] : null;
     final activeMotion = activeScreen?['motion']?.toString() ?? storyScene?['motion']?.toString() ?? 'zoom_in';
     final isMoralScreen = activeScreen?['is_moral'] == true ||
@@ -2311,6 +2341,24 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
                 ),
               ),
               const Spacer(),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: _isStoryAutoPlaying ? 'Pause Auto-Play' : 'Play Story',
+                onPressed: () {
+                  setState(() {
+                    _isStoryAutoPlaying = !_isStoryAutoPlaying;
+                    if (!_isStoryAutoPlaying) {
+                      _storyAutoPlayTimer?.cancel();
+                    } else {
+                      _ensureStoryAutoPlay(screens);
+                    }
+                  });
+                },
+                icon: Icon(
+                  _isStoryAutoPlaying ? Icons.pause_circle_outline_rounded : Icons.play_circle_outline_rounded,
+                  color: Colors.amberAccent,
+                ),
+              ),
               IconButton(
                 visualDensity: VisualDensity.compact,
                 onPressed: _activeStoryScreenIndex > 0
