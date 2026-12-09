@@ -37,8 +37,8 @@ ENDPOINTING_MAX_DELAY = float(os.getenv("ENDPOINTING_MAX_DELAY", "1.80"))
 # =============================================================================
 # 3. Barge-In / Interruption Handling
 # =============================================================================
-# 0.50s minimum speech duration prevents random ambient noise from killing AI speech
-BARGE_IN_SPEECH_DURATION = float(os.getenv("BARGE_IN_SPEECH_DURATION", "0.50"))
+# 0.30s minimum speech duration lets kids interrupt naturally while filtering brief clicks
+BARGE_IN_SPEECH_DURATION = float(os.getenv("BARGE_IN_SPEECH_DURATION", "0.30"))
 # Require at least 1 recognized word before interrupting AI speech playout
 BARGE_IN_MIN_WORDS = int(os.getenv("BARGE_IN_MIN_WORDS", "1"))
 ALLOW_INTERRUPTIONS = True
@@ -46,7 +46,7 @@ ALLOW_INTERRUPTIONS = True
 # =============================================================================
 # 4. LLM & Token Budget Constraints (Hierarchical Long-Call Window)
 # =============================================================================
-LLM_MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS", "150"))
+LLM_MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS", "100"))
 PREEMPTIVE_SYNTHESIS = True
 MAX_NESTED_FNC_CALLS = 2
 MAX_TURNS_BEFORE_PRUNING = 20  # Trigger rolling summary when turns exceed 20

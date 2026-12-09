@@ -60,6 +60,7 @@ class VoicePipelineBuilder:
             tts=tts,
             chat_ctx=chat_ctx,
             fnc_ctx=fnc_ctx,
+            allow_interruptions=cfg.allow_interruptions,
             min_endpointing_delay=cfg.vad_min_endpointing_delay,
             max_endpointing_delay=cfg.vad_max_endpointing_delay,
             interrupt_speech_duration=cfg.interrupt_speech_duration,

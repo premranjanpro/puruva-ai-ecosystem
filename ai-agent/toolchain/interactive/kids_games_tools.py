@@ -2941,7 +2941,7 @@ class KidsGamesToolsMixin:
             available = [k for k in JIGSAW_PUZZLES.keys() if k not in shown_p[-3:]]
             clean = random.choice(available if available else list(JIGSAW_PUZZLES.keys()))
             shown_p.append(clean)
-        puzzle_data = JIGSAW_PUZZLES.get(clean) or JIGSAW_PUZZLES["lion"]
+        puzzle_data = JIGSAW_PUZZLES.get(clean) or random.choice(list(JIGSAW_PUZZLES.values()))
 
         # Parse grid
         rows, cols = (2, 2)
@@ -2973,6 +2973,7 @@ class KidsGamesToolsMixin:
 
         for i, tile in enumerate(tiles):
             tile["current_pos"] = shuffled_positions[i]
+        tiles.sort(key=lambda t: t["current_pos"])
 
         p_state = self.session_data["jigsaw_puzzle"]
         p_state["topic"] = puzzle_data["id"]

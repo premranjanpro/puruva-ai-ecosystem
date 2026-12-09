@@ -3197,11 +3197,9 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
               final tileId = tile['id'] as int? ?? index;
               final isSelected = _selectedPuzzleTileIndex == index;
 
-              // Alignment coordinates for 2x2 or 3x2 photo slices
+              // Row/Col coordinates for 2x2 or 3x2 photo slices
               final tRow = tile['row'] as int? ?? (tileId ~/ cols);
               final tCol = tile['col'] as int? ?? (tileId % cols);
-              final alignX = cols > 1 ? (tCol / (cols - 1.0) * 2.0 - 1.0) : 0.0;
-              final alignY = rows > 1 ? (tRow / (rows - 1.0) * 2.0 - 1.0) : 0.0;
 
               return GestureDetector(
                 onTap: () {
@@ -3240,14 +3238,23 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
                     fit: StackFit.expand,
                     children: [
                       if (imageUrl.isNotEmpty)
-                        FittedBox(
-                          fit: BoxFit.cover,
-                          alignment: Alignment(alignX, alignY),
-                          child: SizedBox(
-                            width: 260,
-                            height: 200,
-                            child: Image.network(imageUrl, fit: BoxFit.cover),
-                          ),
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final tileW = constraints.maxWidth;
+                            final tileH = constraints.maxHeight;
+                            return Stack(
+                              clipBehavior: Clip.hardEdge,
+                              children: [
+                                Positioned(
+                                  left: -tCol * tileW,
+                                  top: -tRow * tileH,
+                                  width: cols * tileW,
+                                  height: rows * tileH,
+                                  child: Image.network(imageUrl, fit: BoxFit.cover),
+                                ),
+                              ],
+                            );
+                          },
                         )
                       else
                         Container(

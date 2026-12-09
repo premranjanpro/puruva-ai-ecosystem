@@ -25,9 +25,9 @@ class WatchImageEngagement:
     - Enters gentle sleep mode after 4 unanswered nudges (~60s total silence).
     """
 
-    INITIAL_SILENCE_DELAY: float = 8.5
-    FOLLOWUP_SILENCE_DELAY: float = 7.5
-    MAX_UNANSWERED_NUDGES: int = 4
+    INITIAL_SILENCE_DELAY: float = 18.0
+    FOLLOWUP_SILENCE_DELAY: float = 16.0
+    MAX_UNANSWERED_NUDGES: int = 3
 
     # Rich, diverse library of visual and voice interaction prompts (No single-animal bias)
     PROACTIVE_VISUAL_TOPICS = [

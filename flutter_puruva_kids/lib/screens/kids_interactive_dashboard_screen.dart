@@ -267,27 +267,31 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
         await Permission.microphone.request();
       } catch (_) {}
 
-      RingtoneService().playRingback();
-
       String token = widget.preloadedToken ?? '';
       String liveKitUrl = widget.preloadedLiveKitUrl ?? '';
       String? callId = widget.callId;
 
-      // If tokens not preloaded, request call start from API
+      // If tokens not preloaded, request call start from API BEFORE playing ringback
       if (token.isEmpty || liveKitUrl.isEmpty) {
         final res = await AiCallService.startAiCall(
           personaId: 'persona_role_kids_learning',
           language: 'hinglish',
           gender: 'female',
         );
-        token = res['token'] as String;
-        liveKitUrl = res['liveKitUrl'] as String;
-        callId = res['callId']?.toString();
+        token = (res['livekitToken'] ?? res['token'] ?? '').toString();
+        liveKitUrl = (res['livekitUrl'] ?? res['liveKitUrl'] ?? res['url'] ?? '').toString();
+        callId = res['callId']?.toString() ?? callId;
         _currentCallId = callId;
         if (res['persona'] != null && res['persona'] is Map) {
           _activeCharacter = Map<String, dynamic>.from(res['persona'] as Map);
         }
       }
+
+      if (token.isEmpty || liveKitUrl.isEmpty) {
+        throw Exception('LiveKit connection details unavailable');
+      }
+
+      RingtoneService().playRingback();
 
       final room = Room(
         roomOptions: const RoomOptions(
@@ -349,9 +353,23 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
       debugPrint('[Puruva AI] LiveKit connection error: $e');
       await RingtoneService().stop();
       if (!mounted) return;
+      final errStr = e.toString();
+      final isLowBalance = errStr.contains('LOW_BALANCE') || errStr.toLowerCase().contains('balance');
+      final friendlyMsg = isLowBalance
+          ? 'Wallet balance kam hai! Kripya recharge karein ya Admin se balance badhwayein.'
+          : 'Call connect nahi ho payi. Internet check karke dobara koshish karein.';
       setState(() {
         _isConnecting = false;
+        _liveSubtitle = friendlyMsg;
       });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(friendlyMsg),
+          backgroundColor: isLowBalance ? const Color(0xffdc2626) : const Color(0xffb45309),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 5),
+        ),
+      );
     }
   }
 
@@ -2100,7 +2118,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
       'fun_fact': '💡 Fun Fact: Memory game khelne se yaaddasht 2x tez hoti hai!',
       'point1': '🃏 Cards ko yaad rakhna hai',
       'point2': '⭐ Har match par 10 stars milte hain',
-      'image_url': 'https://images.unsplash.com/photo-1546182990-dffeafbe841d?w=600',
+      'image_url': 'https://images.unsplash.com/photo-1561731216-c3a4d99437d5?w=600',
       'gradient': [const Color(0xfff59e0b), const Color(0xffd97706)],
     },
     {

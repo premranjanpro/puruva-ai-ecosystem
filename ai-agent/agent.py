@@ -1144,8 +1144,8 @@ async def entrypoint(ctx: JobContext):
 
     latency_tracker.mark("tts_first_audio")
     logger.info(f"🔊 [Agent] Speaking greeting (Name: '{known_name}'): '{greeting_text}'")
-    # CRITICAL: allow_interruptions MUST be False for the opening greeting so mic transient clicks never cancel it!
-    await agent.say(greeting_text, allow_interruptions=False)
+    # Allow child to interrupt naturally once WebRTC audio is settled
+    await agent.say(greeting_text, allow_interruptions=True)
     latency_tracker.mark("first_audio_to_child")
     latency_tracker.mark("total_response")
     latency_tracker.log_report()
