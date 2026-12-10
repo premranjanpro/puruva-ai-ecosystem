@@ -223,8 +223,26 @@ function App() {
     username: '',
     phone: '',
     gender: 'neutral',
-    walletBalance: 0
+    age: 6,
+    city: '',
+    language: 'hinglish',
+    status: 'active',
+    walletBalance: 0,
+    assignedPersonaId: 'persona_role_kids_learning'
   });
+  const [userPresenceTick, setUserPresenceTick] = useState(Date.now());
+
+  useEffect(() => {
+    if (tab !== 'users') return;
+    const tSec = setInterval(() => setUserPresenceTick(Date.now()), 1000);
+    const tPoll = setInterval(() => {
+      fetch('/api/admin/users')
+        .then(res => res.json())
+        .then(data => { if (Array.isArray(data)) setUsers(data); })
+        .catch(() => {});
+    }, 10000);
+    return () => { clearInterval(tSec); clearInterval(tPoll); };
+  }, [tab]);
 
   // Campaign Modal State
   const [isCampaignModalOpen, setIsCampaignModalOpen] = useState(false);
@@ -647,7 +665,7 @@ function App() {
       // Fetch users list
       fetch('/api/admin/users')
         .then(res => res.json())
-        .then(data => setUsers(data))
+        .then(data => { setUsers(Array.isArray(data) ? data : []); setUserPresenceTick(Date.now()); })
         .catch(err => console.error(err));
 
       // Fetch whitelist users list
@@ -1074,7 +1092,7 @@ function App() {
   };
 
   const handleToggleUserStatus = (userId, currentStatus) => {
-    const nextStatus = currentStatus === 'active' ? 'suspended' : 'active';
+    const nextStatus = currentStatus === 'active' ? 'deactivated' : 'active';
     fetch(`/api/admin/users/${userId}/status`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1082,7 +1100,7 @@ function App() {
     })
     .then(res => {
       if (res.ok) {
-        alert(`User status updated to ${nextStatus}!`);
+        alert(`Account ${nextStatus === 'active' ? 'activated' : 'deactivated'} successfully!`);
         fetch('/api/admin/users').then(res => res.json()).then(data => setUsers(data));
       } else {
         alert('Failed to update user status.');
@@ -1103,12 +1121,38 @@ function App() {
     return `${day}/${month}/${year} ${hours}:${minutes}`;
   };
 
+  const formatDurationShort = (secs) => {
+    const s = Math.max(1, Math.floor(Number(secs) || 0));
+    if (s < 60) return `${s} sec`;
+    const m = Math.floor(s / 60);
+    const rs = s % 60;
+    if (m < 60) return rs > 0 ? `${m}m ${rs}s` : `${m}m`;
+    const h = Math.floor(m / 60);
+    return `${h}h ${m % 60}m`;
+  };
+
+  const formatLastSeenAgo = (dateStr) => {
+    if (!dateStr) return 'Never online';
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return 'Never online';
+    const diff = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
+    let rel = `${diff}s ago`;
+    if (diff >= 86400) rel = `${Math.floor(diff / 86400)}d ago`;
+    else if (diff >= 3600) rel = `${Math.floor(diff / 3600)}h ago`;
+    else if (diff >= 60) rel = `${Math.floor(diff / 60)}m ago`;
+    return `${rel} (${formatJoinDate(dateStr)})`;
+  };
+
   const handleOpenUserEdit = (user) => {
     setEditingUser(user);
     setUserForm({
-      username: user.username || '',
+      username: user.username || user.display_name || '',
       phone: user.phone || '',
-      gender: user.display_gender || 'neutral',
+      gender: user.display_gender || user.gender || 'neutral',
+      age: user.age ?? 6,
+      city: user.city || '',
+      language: user.language || 'hinglish',
+      status: user.status || 'active',
       walletBalance: parseFloat(user.wallet_balance || 0),
       assignedPersonaId: user.assigned_persona_id || 'persona_role_kids_learning'
     });
@@ -1144,6 +1188,10 @@ function App() {
         Username: userForm.username,
         Phone: userForm.phone,
         Gender: userForm.gender,
+        Age: userForm.age ? parseInt(userForm.age, 10) : null,
+        City: userForm.city || '',
+        Language: userForm.language || 'hinglish',
+        Status: userForm.status || 'active',
         WalletBalance: parseFloat(userForm.walletBalance),
         AssignedPersonaId: userForm.assignedPersonaId
       })
@@ -2299,8 +2347,9 @@ function App() {
               <thead>
                 <tr>
                   <th>Sl No</th>
-                  <th>Username</th>
+                  <th>User & Online Status</th>
                   <th>Mobile Number</th>
+                  <th>Age / City / Lang</th>
                   <th>Gender</th>
                   <th>Wallet Balance</th>
                   <th>Referral Code</th>
@@ -2309,33 +2358,49 @@ function App() {
                   <th>Role</th>
                   <th>AI Persona</th>
                   <th>Joined At</th>
-                  <th>Status</th>
+                  <th>Account</th>
                   <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {users.length === 0 ? (
-                  <tr><td colSpan="13" style={{ textAlign: 'center', color: '#64748b' }}>No users registered.</td></tr>
+                  <tr><td colSpan="14" style={{ textAlign: 'center', color: '#64748b' }}>No users registered.</td></tr>
                 ) : (
-                  users.map((u, idx) => (
+                  users.map((u, idx) => {
+                    const isOnline = u.presence === 'online';
+                    const liveSecs = isOnline && u.online_since
+                      ? Math.max(1, Math.floor((userPresenceTick - new Date(u.online_since).getTime()) / 1000))
+                      : (u.online_seconds || 0);
+                    return (
                     <tr key={u.id}>
                       <td>{idx + 1}</td>
                       <td>
-                        <span style={{ 
-                          display: 'inline-block', 
-                          width: '8px', 
-                          height: '8px', 
-                          borderRadius: '50%', 
-                          backgroundColor: u.presence === 'online' ? '#10b981' : (u.presence === 'busy' ? '#ef4444' : '#64748b'), 
-                          marginRight: '8px',
-                          boxShadow: u.presence === 'online' ? '0 0 8px #10b981' : (u.presence === 'busy' ? '0 0 8px #ef4444' : 'none')
-                        }} />
-                        <strong>{u.username || 'N/A'}</strong>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <span style={{ 
+                            display: 'inline-block', 
+                            width: '8px', 
+                            height: '8px', 
+                            borderRadius: '50%', 
+                            backgroundColor: isOnline ? '#10b981' : (u.presence === 'busy' ? '#ef4444' : '#64748b'), 
+                            boxShadow: isOnline ? '0 0 8px #10b981' : (u.presence === 'busy' ? '0 0 8px #ef4444' : 'none')
+                          }} />
+                          <strong>{u.username || u.display_name || 'N/A'}</strong>
+                        </div>
+                        <div style={{ fontSize: '11px', marginTop: '3px', color: isOnline ? '#059669' : '#64748b', fontWeight: isOnline ? 700 : 500 }}>
+                          {isOnline
+                            ? `🟢 ${formatDurationShort(liveSecs)} se online`
+                            : `⚫ Last online: ${formatLastSeenAgo(u.last_seen_at)}`}
+                        </div>
                       </td>
-                      <td>{u.phone}</td>
+                      <td>{u.phone || '—'}</td>
+                      <td style={{ fontSize: '11.5px', color: '#334155' }}>
+                        <div><strong>Age:</strong> {u.age ? `${u.age} yrs` : (u.age_group || '—')}</div>
+                        <div><strong>City:</strong> {u.city || '—'}</div>
+                        <div><strong>Lang:</strong> <span style={{ textTransform: 'capitalize', color: '#4f46e5', fontWeight: 600 }}>{u.language || 'hinglish'}</span></div>
+                      </td>
                       <td>
-                        <span className="pill-badge" style={{ backgroundColor: u.display_gender === 'male' ? '#dbeafe' : u.display_gender === 'female' ? '#fce7f3' : '#f1f5f9', color: u.display_gender === 'male' ? '#1e40af' : u.display_gender === 'female' ? '#9d174d' : '#475569', textTransform: 'capitalize' }}>
-                          {u.display_gender}
+                        <span className="pill-badge" style={{ backgroundColor: u.display_gender === 'male' ? '#dbeafe' : u.display_gender === 'female' ? '#fce7f3' : '#f1f5f9', color: u.display_gender === 'male' ? '#1e40af' : u.display_gender === 'female' ? '#9d174d' : '#334155', textTransform: 'capitalize', fontWeight: 700 }}>
+                          {u.display_gender || 'neutral'}
                         </span>
                       </td>
                       <td style={{ fontWeight: 700, color: '#10b981' }}>₹{parseFloat(u.wallet_balance || 0).toFixed(2)}</td>
@@ -2392,7 +2457,7 @@ function App() {
                             <PhoneCall size={12} /> Call
                           </button>
                           {u.status === 'active' ? (
-                            <button className="btn-danger" style={{ padding: '4px 8px', fontSize: '11px', display: 'inline-flex', alignItems: 'center', gap: '4px' }} onClick={() => handleToggleUserStatus(u.id, u.status)}><Ban size={12} /> Suspend</button>
+                            <button className="btn-danger" style={{ padding: '4px 8px', fontSize: '11px', display: 'inline-flex', alignItems: 'center', gap: '4px' }} onClick={() => handleToggleUserStatus(u.id, u.status)}><Ban size={12} /> Deactivate</button>
                           ) : (
                             <button className="btn-primary" style={{ backgroundColor: '#10b981', borderColor: '#10b981', padding: '4px 8px', fontSize: '11px', display: 'inline-flex', alignItems: 'center', gap: '4px' }} onClick={() => handleToggleUserStatus(u.id, u.status)}><CheckCircle2 size={12} /> Activate</button>
                           )}
@@ -2405,7 +2470,8 @@ function App() {
                         </div>
                       </td>
                     </tr>
-                  ))
+                  );
+                  })
                 )}
               </tbody>
             </table>
@@ -5776,7 +5842,7 @@ function App() {
             </div>
             <form onSubmit={handleSaveUser} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <label>
-                Username
+                Name / Username
                 <input 
                   type="text" 
                   value={userForm.username} 
@@ -5790,30 +5856,76 @@ function App() {
                   type="text" 
                   value={userForm.phone} 
                   onChange={e => setUserForm({...userForm, phone: e.target.value})} 
-                  required 
                 />
               </label>
-              <label>
-                Gender
-                <select 
-                  value={userForm.gender} 
-                  onChange={e => setUserForm({...userForm, gender: e.target.value})}
-                >
-                  <option value="male">Male</option>
-                  <option value="female">Female</option>
-                  <option value="neutral">Neutral</option>
-                </select>
-              </label>
-              <label>
-                Wallet Balance (₹)
-                <input 
-                  type="number" 
-                  value={userForm.walletBalance} 
-                  onChange={e => setUserForm({...userForm, walletBalance: parseFloat(e.target.value || 0)})} 
-                  step="0.01"
-                  required 
-                />
-              </label>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                <label>
+                  Age (Years)
+                  <input 
+                    type="number" 
+                    min="2" 
+                    max="99"
+                    value={userForm.age ?? ''} 
+                    onChange={e => setUserForm({...userForm, age: e.target.value})} 
+                  />
+                </label>
+                <label>
+                  City
+                  <input 
+                    type="text" 
+                    placeholder="e.g. Delhi, Patna..."
+                    value={userForm.city || ''} 
+                    onChange={e => setUserForm({...userForm, city: e.target.value})} 
+                  />
+                </label>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                <label>
+                  Language
+                  <select 
+                    value={userForm.language || 'hinglish'} 
+                    onChange={e => setUserForm({...userForm, language: e.target.value})}
+                  >
+                    <option value="hinglish">Hinglish</option>
+                    <option value="hindi">Hindi</option>
+                    <option value="english">English</option>
+                  </select>
+                </label>
+                <label>
+                  Gender
+                  <select 
+                    value={userForm.gender} 
+                    onChange={e => setUserForm({...userForm, gender: e.target.value})}
+                  >
+                    <option value="male">Male (Boy)</option>
+                    <option value="female">Female (Girl)</option>
+                    <option value="neutral">Neutral</option>
+                  </select>
+                </label>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                <label>
+                  Account Status
+                  <select 
+                    value={userForm.status || 'active'} 
+                    onChange={e => setUserForm({...userForm, status: e.target.value})}
+                  >
+                    <option value="active">Active</option>
+                    <option value="deactivated">Deactivated</option>
+                    <option value="suspended">Suspended</option>
+                  </select>
+                </label>
+                <label>
+                  Wallet Balance (₹)
+                  <input 
+                    type="number" 
+                    value={userForm.walletBalance} 
+                    onChange={e => setUserForm({...userForm, walletBalance: parseFloat(e.target.value || 0)})} 
+                    step="0.01"
+                    required 
+                  />
+                </label>
+              </div>
               <label>
                 Assigned AI Persona
                 <select 

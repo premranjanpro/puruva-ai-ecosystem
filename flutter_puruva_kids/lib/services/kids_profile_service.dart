@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'api_client.dart';
 
 /// Persists child's profile (Name, Age, City, Gender) locally so
 /// all 242 Admin-synced resources & Puruva AI voice personalize automatically.
@@ -65,6 +66,18 @@ class KidsProfileService extends ChangeNotifier {
     await prefs.setString(_kLanguage, _language);
     _loaded = true;
     notifyListeners();
+    syncToBackend();
+  }
+
+  Future<void> syncToBackend() async {
+    try {
+      final userId = ApiClient.user?['id']?.toString();
+      if (userId == null || userId.isEmpty) return;
+      await ApiClient.post('/api/kids/profile', {
+        'userId': userId,
+        ...toPayload(),
+      });
+    } catch (_) {}
   }
 
   Map<String, dynamic> toPayload() => {

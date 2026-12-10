@@ -22,7 +22,13 @@ public class CallHub(IServiceScopeFactory scopeFactory) : Hub
                 var db = scope.ServiceProvider.GetRequiredService<IDbConnection>();
                 await db.ExecuteAsync(@"
                     INSERT INTO app_user(id, username, role, language) VALUES(CAST(@userId AS uuid), 'Puruva Kid', 'user', 'hinglish') ON CONFLICT(id) DO NOTHING;
-                    INSERT INTO user_presence(user_id, status, last_seen_at, updated_at) VALUES(CAST(@userId AS uuid), 'online', now(), now()) ON CONFLICT(user_id) DO UPDATE SET status='online', last_seen_at=now(), updated_at=now();", new { userId });
+                    INSERT INTO user_presence(user_id, status, online_since, last_seen_at, updated_at)
+                    VALUES(CAST(@userId AS uuid), 'online', now(), now(), now())
+                    ON CONFLICT(user_id) DO UPDATE SET
+                        status='online',
+                        online_since = CASE WHEN user_presence.status <> 'online' OR user_presence.online_since IS NULL OR user_presence.updated_at < now() - interval '3 minutes' THEN now() ELSE user_presence.online_since END,
+                        last_seen_at=now(),
+                        updated_at=now();", new { userId });
                 await Clients.All.SendAsync("presenceChanged", new { userId, status = "online" });
             }
             catch (Exception ex)
@@ -43,7 +49,7 @@ public class CallHub(IServiceScopeFactory scopeFactory) : Hub
                 using var scope = scopeFactory.CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<IDbConnection>();
                 // Automatically mark host as offline in database when connection is closed
-                await db.ExecuteAsync("UPDATE user_presence SET status='offline', updated_at=now() WHERE user_id=CAST(@userId AS uuid)", new { userId });
+                await db.ExecuteAsync("UPDATE user_presence SET status='offline', online_since=NULL, last_seen_at=now(), updated_at=now() WHERE user_id=CAST(@userId AS uuid)", new { userId });
                 await Clients.All.SendAsync("presenceChanged", new { userId, status = "offline" });
             }
             catch (Exception ex)
@@ -63,7 +69,13 @@ public class CallHub(IServiceScopeFactory scopeFactory) : Hub
             var db = scope.ServiceProvider.GetRequiredService<IDbConnection>();
             await db.ExecuteAsync(@"
                 INSERT INTO app_user(id, username, role, language) VALUES(CAST(@userId AS uuid), 'Puruva Kid', 'user', 'hinglish') ON CONFLICT(id) DO NOTHING;
-                INSERT INTO user_presence(user_id, status, last_seen_at, updated_at) VALUES(CAST(@userId AS uuid), 'online', now(), now()) ON CONFLICT(user_id) DO UPDATE SET status='online', last_seen_at=now(), updated_at=now();", new { userId });
+                INSERT INTO user_presence(user_id, status, online_since, last_seen_at, updated_at)
+                VALUES(CAST(@userId AS uuid), 'online', now(), now(), now())
+                ON CONFLICT(user_id) DO UPDATE SET
+                    status='online',
+                    online_since = CASE WHEN user_presence.status <> 'online' OR user_presence.online_since IS NULL OR user_presence.updated_at < now() - interval '3 minutes' THEN now() ELSE user_presence.online_since END,
+                    last_seen_at=now(),
+                    updated_at=now();", new { userId });
             await Clients.All.SendAsync("presenceChanged", new { userId, status = "online" });
         }
         catch (Exception ex)

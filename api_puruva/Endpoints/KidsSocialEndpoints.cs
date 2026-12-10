@@ -1078,7 +1078,7 @@ public static class KidsSocialEndpoints
             return Results.Ok(new { success = true, config = cfg });
         });
 
-        // 22b. Kids Presence Heartbeat (marks child online even before/during SignalR reconnect)
+        // 22b. Kids Presence Heartbeat & Live Profile Sync
         app.MapPost("/api/kids/presence/heartbeat", async (KidsPresenceHeartbeatDto dto, IDbConnection db, IHubContext<CallHub> hubContext) =>
         {
             if (string.IsNullOrWhiteSpace(dto.UserId) || !Guid.TryParse(dto.UserId, out var uid))
@@ -1088,51 +1088,227 @@ public static class KidsSocialEndpoints
             // Ensure app_user record exists so FK constraints on user_presence / user_device never fail
             await db.ExecuteAsync(@"
                 INSERT INTO app_user (id, username, role, language)
-                VALUES (@Uid, 'Puruva Kid', 'user', 'hinglish')
-                ON CONFLICT (id) DO NOTHING", new { Uid = uid });
-            await db.ExecuteAsync(@"
-                INSERT INTO user_presence (user_id, status, last_seen_at, updated_at)
-                VALUES (@Uid, @St, now(), now())
-                ON CONFLICT (user_id) DO UPDATE
-                    SET status = @St, last_seen_at = now(), updated_at = now()",
-                new { Uid = uid, St = st });
+                VALUES (@Uid, COALESCE(NULLIF(@Name, ''), 'Puruva Kid'), 'user', COALESCE(NULLIF(@Lang, ''), 'hinglish'))
+                ON CONFLICT (id) DO NOTHING",
+                new { Uid = uid, Name = dto.Name, Lang = dto.Language });
+
+            var acct = await db.QueryFirstOrDefaultAsync<dynamic>(
+                "SELECT COALESCE(status, 'active') AS status, COALESCE(is_blocked, false) AS is_blocked FROM app_user WHERE id = @Uid",
+                new { Uid = uid });
+            if (acct != null && (((string)acct.status) != "active" || (bool)acct.is_blocked))
+            {
+                await db.ExecuteAsync(
+                    "INSERT INTO user_presence (user_id, status, online_since, last_seen_at, updated_at) VALUES (@Uid, 'offline', NULL, now(), now()) ON CONFLICT (user_id) DO UPDATE SET status='offline', online_since=NULL, last_seen_at=now(), updated_at=now()",
+                    new { Uid = uid });
+                return Results.Json(new { success = false, deactivated = true, status = "deactivated", error = "Account has been deactivated by admin." }, statusCode: 403);
+            }
+
+            if (!string.IsNullOrWhiteSpace(dto.Name) || dto.Age.HasValue || !string.IsNullOrWhiteSpace(dto.City) || !string.IsNullOrWhiteSpace(dto.Language) || !string.IsNullOrWhiteSpace(dto.Gender))
+            {
+                var mappedGender = string.IsNullOrWhiteSpace(dto.Gender) ? null :
+                    (dto.Gender.Trim().ToLowerInvariant() is "boy" or "male" ? "male" :
+                     dto.Gender.Trim().ToLowerInvariant() is "girl" or "female" ? "female" : dto.Gender.Trim().ToLowerInvariant());
+                await db.ExecuteAsync(@"
+                    UPDATE app_user SET
+                        username = CASE WHEN NULLIF(@Name, '') IS NOT NULL THEN @Name ELSE username END,
+                        display_name = CASE WHEN NULLIF(@Name, '') IS NOT NULL THEN @Name ELSE display_name END,
+                        age = COALESCE(@Age, age),
+                        city = COALESCE(NULLIF(@City, ''), city),
+                        language = COALESCE(NULLIF(@Lang, ''), language),
+                        gender = COALESCE(@Gender, gender),
+                        display_gender = COALESCE(@Gender, display_gender)
+                    WHERE id = @Uid;",
+                    new { Uid = uid, Name = dto.Name, Age = dto.Age, City = dto.City, Lang = dto.Language, Gender = mappedGender });
+                var ag = dto.Age.HasValue ? (dto.Age.Value <= 5 ? "3-5" : (dto.Age.Value <= 8 ? "5-8" : "8-12")) : null;
+                await db.ExecuteAsync(@"
+                    INSERT INTO kids_learning_progress (user_id, child_name, age_group, preferred_language)
+                    VALUES (@Uid, COALESCE(NULLIF(@Name, ''), 'Puruva Kid'), COALESCE(@Ag, '5-8'), COALESCE(NULLIF(@Lang, ''), 'hinglish'))
+                    ON CONFLICT (user_id) DO UPDATE SET
+                        child_name = COALESCE(NULLIF(@Name, ''), kids_learning_progress.child_name),
+                        age_group = COALESCE(@Ag, kids_learning_progress.age_group),
+                        preferred_language = COALESCE(NULLIF(@Lang, ''), kids_learning_progress.preferred_language);",
+                    new { Uid = uid, Name = dto.Name, Ag = ag, Lang = dto.Language });
+            }
+
+            if (st == "online")
+            {
+                await db.ExecuteAsync(@"
+                    INSERT INTO user_presence (user_id, status, online_since, last_seen_at, updated_at)
+                    VALUES (@Uid, 'online', now(), now(), now())
+                    ON CONFLICT (user_id) DO UPDATE SET
+                        status = 'online',
+                        online_since = CASE WHEN user_presence.status <> 'online' OR user_presence.online_since IS NULL OR user_presence.updated_at < now() - interval '3 minutes' THEN now() ELSE user_presence.online_since END,
+                        last_seen_at = now(),
+                        updated_at = now()",
+                    new { Uid = uid });
+            }
+            else
+            {
+                await db.ExecuteAsync(@"
+                    INSERT INTO user_presence (user_id, status, online_since, last_seen_at, updated_at)
+                    VALUES (@Uid, @St, NULL, now(), now())
+                    ON CONFLICT (user_id) DO UPDATE SET
+                        status = @St,
+                        online_since = NULL,
+                        last_seen_at = now(),
+                        updated_at = now()",
+                    new { Uid = uid, St = st });
+            }
             await hubContext.Clients.All.SendAsync("presenceChanged", new { userId = uid.ToString(), status = st });
-            return Results.Ok(new { success = true, status = st });
+            return Results.Ok(new { success = true, status = st, deactivated = false });
         });
 
-        // 23. Admin: List Kids Users with Live Presence (Online / Offline) & Age Group
+        // 22c. Kids Profile Sync Endpoint
+        app.MapPost("/api/kids/profile", async (KidsPresenceHeartbeatDto dto, IDbConnection db) =>
+        {
+            if (string.IsNullOrWhiteSpace(dto.UserId) || !Guid.TryParse(dto.UserId, out var uid))
+                return Results.BadRequest(new { error = "Invalid userId" });
+            await EnsureKidsContentSeededAsync(db);
+            var mappedGender = string.IsNullOrWhiteSpace(dto.Gender) ? null :
+                (dto.Gender.Trim().ToLowerInvariant() is "boy" or "male" ? "male" :
+                 dto.Gender.Trim().ToLowerInvariant() is "girl" or "female" ? "female" : dto.Gender.Trim().ToLowerInvariant());
+            await db.ExecuteAsync(@"
+                INSERT INTO app_user (id, username, role, age, city, language, gender, display_gender)
+                VALUES (@Uid, COALESCE(NULLIF(@Name, ''), 'Puruva Kid'), 'user', @Age, @City, COALESCE(NULLIF(@Lang, ''), 'hinglish'), @Gender, @Gender)
+                ON CONFLICT (id) DO UPDATE SET
+                    username = COALESCE(NULLIF(@Name, ''), app_user.username),
+                    display_name = COALESCE(NULLIF(@Name, ''), app_user.display_name),
+                    age = COALESCE(@Age, app_user.age),
+                    city = COALESCE(NULLIF(@City, ''), app_user.city),
+                    language = COALESCE(NULLIF(@Lang, ''), app_user.language),
+                    gender = COALESCE(@Gender, app_user.gender),
+                    display_gender = COALESCE(@Gender, app_user.display_gender);",
+                new { Uid = uid, Name = dto.Name, Age = dto.Age, City = dto.City, Lang = dto.Language, Gender = mappedGender });
+            var ag = dto.Age.HasValue ? (dto.Age.Value <= 5 ? "3-5" : (dto.Age.Value <= 8 ? "5-8" : "8-12")) : null;
+            await db.ExecuteAsync(@"
+                INSERT INTO kids_learning_progress (user_id, child_name, age_group, preferred_language)
+                VALUES (@Uid, COALESCE(NULLIF(@Name, ''), 'Puruva Kid'), COALESCE(@Ag, '5-8'), COALESCE(NULLIF(@Lang, ''), 'hinglish'))
+                ON CONFLICT (user_id) DO UPDATE SET
+                    child_name = COALESCE(NULLIF(@Name, ''), kids_learning_progress.child_name),
+                    age_group = COALESCE(@Ag, kids_learning_progress.age_group),
+                    preferred_language = COALESCE(NULLIF(@Lang, ''), kids_learning_progress.preferred_language);",
+                new { Uid = uid, Name = dto.Name, Ag = ag, Lang = dto.Language });
+            return Results.Ok(new { success = true });
+        });
+
+        // 23. Admin: List Kids Users with Live Presence (Online Duration / Last Seen), Name, Age, City, Language, Gender, Account Status
         app.MapGet("/api/admin/kids/users", async (string? age_group, string? status, IDbConnection db) =>
         {
             await EnsureKidsContentSeededAsync(db);
             var users = (await db.QueryAsync<dynamic>(@"
                 SELECT
                     u.id AS user_id,
-                    COALESCE(p.child_name, u.username, u.phone, 'Child') AS child_name,
+                    COALESCE(NULLIF(p.child_name, ''), NULLIF(u.display_name, ''), NULLIF(u.username, ''), u.phone, 'Child') AS child_name,
                     u.phone,
-                    COALESCE(p.age_group, '5-8') AS age_group,
-                    COALESCE(p.preferred_language, 'hinglish') AS language,
+                    u.age,
+                    COALESCE(p.age_group, CASE WHEN COALESCE(u.age,6) <= 5 THEN '3-5' WHEN COALESCE(u.age,6) <= 8 THEN '5-8' ELSE '8-12' END) AS age_group,
+                    COALESCE(u.city, '') AS city,
+                    COALESCE(NULLIF(u.language, ''), p.preferred_language, 'hinglish') AS language,
+                    COALESCE(NULLIF(u.display_gender, ''), NULLIF(u.gender, ''), 'neutral') AS gender,
+                    COALESCE(u.status, 'active') AS account_status,
+                    COALESCE(u.is_blocked, false) AS is_blocked,
                     COALESCE(p.total_stars, 0) AS total_stars,
                     CASE
+                        WHEN COALESCE(u.status, 'active') <> 'active' OR COALESCE(u.is_blocked, false) = true THEN 'offline'
                         WHEN COALESCE(up.status, 'offline') = 'online'
                           OR (up.updated_at IS NOT NULL AND up.updated_at >= now() - interval '2 minutes')
                         THEN 'online'
                         ELSE 'offline'
                     END AS presence_status,
-                    up.updated_at AS last_seen_at,
+                    up.online_since,
+                    CASE
+                        WHEN COALESCE(u.status, 'active') = 'active' AND COALESCE(u.is_blocked, false) = false
+                          AND (COALESCE(up.status, 'offline') = 'online' OR (up.updated_at IS NOT NULL AND up.updated_at >= now() - interval '2 minutes'))
+                          AND COALESCE(up.online_since, up.updated_at) IS NOT NULL
+                        THEN GREATEST(0, EXTRACT(EPOCH FROM (now() - COALESCE(up.online_since, up.updated_at)))::int)
+                        ELSE 0
+                    END AS online_seconds,
+                    COALESCE(up.last_seen_at, up.updated_at, u.last_login_at, u.created_at) AS last_seen_at,
+                    u.created_at,
                     EXISTS (SELECT 1 FROM user_device ud WHERE ud.user_id = u.id AND ud.fcm_token IS NOT NULL AND ud.fcm_token <> '') AS has_fcm
                 FROM app_user u
                 LEFT JOIN user_presence up ON up.user_id = u.id
                 LEFT JOIN kids_learning_progress p ON p.user_id = u.id
-                WHERE (@AgeGroup IS NULL OR @AgeGroup = '' OR COALESCE(p.age_group, '5-8') = @AgeGroup)
+                WHERE u.role <> 'admin'
+                  AND (@AgeGroup IS NULL OR @AgeGroup = '' OR COALESCE(p.age_group, '5-8') = @AgeGroup)
                   AND (@Status IS NULL OR @Status = '' OR
-                       (CASE WHEN COALESCE(up.status, 'offline') = 'online' OR (up.updated_at IS NOT NULL AND up.updated_at >= now() - interval '2 minutes') THEN 'online' ELSE 'offline' END) = @Status)
-                ORDER BY (CASE WHEN COALESCE(up.status, 'offline') = 'online' OR (up.updated_at IS NOT NULL AND up.updated_at >= now() - interval '2 minutes') THEN 0 ELSE 1 END),
-                         up.updated_at DESC NULLS LAST,
-                         u.created_at DESC
+                       (CASE
+                            WHEN COALESCE(u.status, 'active') <> 'active' OR COALESCE(u.is_blocked, false) = true THEN 'offline'
+                            WHEN COALESCE(up.status, 'offline') = 'online' OR (up.updated_at IS NOT NULL AND up.updated_at >= now() - interval '2 minutes') THEN 'online'
+                            ELSE 'offline'
+                        END) = @Status)
+                ORDER BY (CASE WHEN COALESCE(u.status, 'active') = 'active' AND (COALESCE(up.status, 'offline') = 'online' OR (up.updated_at IS NOT NULL AND up.updated_at >= now() - interval '2 minutes')) THEN 0 ELSE 1 END),
+                         COALESCE(up.last_seen_at, up.updated_at, u.created_at) DESC NULLS LAST
                 LIMIT 100",
                 new { AgeGroup = age_group, Status = status })).ToList();
 
             return Results.Ok(new { success = true, users });
+        });
+
+        // 23b. Admin: Update Kid Profile Modal (Name, Age, City, Language, Gender, Active/Deactive Status)
+        app.MapPost("/api/admin/kids/users/{userId:guid}/update", async (Guid userId, AdminUpdateKidUserDto dto, IDbConnection db, IHubContext<CallHub> hubContext) =>
+        {
+            await EnsureKidsContentSeededAsync(db);
+            var cleanStatus = string.IsNullOrWhiteSpace(dto.Status) ? null : dto.Status.Trim().ToLowerInvariant();
+            bool? isBlocked = cleanStatus == null ? null : (cleanStatus != "active");
+            await db.ExecuteAsync(@"
+                UPDATE app_user SET
+                    username = COALESCE(NULLIF(@Name, ''), username),
+                    display_name = COALESCE(NULLIF(@Name, ''), display_name),
+                    age = COALESCE(@Age, age),
+                    city = COALESCE(@City, city),
+                    language = COALESCE(NULLIF(@Lang, ''), language),
+                    gender = COALESCE(NULLIF(@Gender, ''), gender),
+                    display_gender = COALESCE(NULLIF(@Gender, ''), display_gender),
+                    status = COALESCE(@Status, status, 'active'),
+                    is_blocked = COALESCE(@Blocked, is_blocked, false)
+                WHERE id = @Uid",
+                new { Uid = userId, Name = dto.Name, Age = dto.Age, City = dto.City, Lang = dto.Language, Gender = dto.Gender, Status = cleanStatus, Blocked = isBlocked });
+
+            var ag = dto.Age.HasValue ? (dto.Age.Value <= 5 ? "3-5" : (dto.Age.Value <= 8 ? "5-8" : "8-12")) : null;
+            await db.ExecuteAsync(@"
+                INSERT INTO kids_learning_progress (user_id, child_name, age_group, preferred_language)
+                VALUES (@Uid, COALESCE(NULLIF(@Name, ''), 'Child'), COALESCE(@Ag, '5-8'), COALESCE(NULLIF(@Lang, ''), 'hinglish'))
+                ON CONFLICT (user_id) DO UPDATE SET
+                    child_name = COALESCE(NULLIF(@Name, ''), kids_learning_progress.child_name),
+                    age_group = COALESCE(@Ag, kids_learning_progress.age_group),
+                    preferred_language = COALESCE(NULLIF(@Lang, ''), kids_learning_progress.preferred_language);",
+                new { Uid = userId, Name = dto.Name, Ag = ag, Lang = dto.Language });
+
+            if (isBlocked == true)
+            {
+                await db.ExecuteAsync("UPDATE user_presence SET status='offline', online_since=NULL, last_seen_at=now(), updated_at=now() WHERE user_id=@Uid", new { Uid = userId });
+                await hubContext.Clients.Group($"user:{userId}").SendAsync("AccountStatusChanged", new { userId = userId.ToString(), status = cleanStatus, isActive = false });
+            }
+            else if (cleanStatus == "active")
+            {
+                await hubContext.Clients.Group($"user:{userId}").SendAsync("AccountStatusChanged", new { userId = userId.ToString(), status = "active", isActive = true });
+            }
+
+            await hubContext.Clients.Group($"user:{userId}").SendAsync("ProfileUpdatedByAdmin", new
+            {
+                userId = userId.ToString(),
+                name = dto.Name,
+                age = dto.Age,
+                city = dto.City,
+                language = dto.Language,
+                gender = dto.Gender,
+            });
+            return Results.Ok(new { success = true });
+        });
+
+        app.MapPost("/api/admin/kids/users/{userId:guid}/status", async (Guid userId, AdminUpdateKidUserDto dto, IDbConnection db, IHubContext<CallHub> hubContext) =>
+        {
+            await EnsureKidsContentSeededAsync(db);
+            var st = string.IsNullOrWhiteSpace(dto.Status) ? "active" : dto.Status.Trim().ToLowerInvariant();
+            bool blocked = st != "active";
+            await db.ExecuteAsync("UPDATE app_user SET status=@St, is_blocked=@Blocked WHERE id=@Uid", new { Uid = userId, St = st, Blocked = blocked });
+            if (blocked)
+            {
+                await db.ExecuteAsync("UPDATE user_presence SET status='offline', online_since=NULL, last_seen_at=now(), updated_at=now() WHERE user_id=@Uid", new { Uid = userId });
+            }
+            await hubContext.Clients.Group($"user:{userId}").SendAsync("AccountStatusChanged", new { userId = userId.ToString(), status = st, isActive = !blocked });
+            return Results.Ok(new { success = true, status = st, isActive = !blocked });
         });
 
         // 24. Admin: Initiate Live Audio / Video Call to Individual Kid, Age Group, or All Kids
@@ -1447,6 +1623,7 @@ public static class KidsSocialEndpoints
                 );
 
                 ALTER TABLE user_presence ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ DEFAULT now();
+                ALTER TABLE user_presence ADD COLUMN IF NOT EXISTS online_since TIMESTAMPTZ NULL;
 
                 CREATE TABLE IF NOT EXISTS user_device (
                     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1692,4 +1869,20 @@ public record SessionModelLogDto(
     string? TtsProvider = "",
     string? SttProvider = ""
 );
-public record KidsPresenceHeartbeatDto(string? UserId = "", string? Status = "online");
+public record KidsPresenceHeartbeatDto(
+    string? UserId = "",
+    string? Status = "online",
+    string? Name = null,
+    int? Age = null,
+    string? City = null,
+    string? Language = null,
+    string? Gender = null
+);
+public record AdminUpdateKidUserDto(
+    string? Name = null,
+    int? Age = null,
+    string? City = null,
+    string? Language = null,
+    string? Gender = null,
+    string? Status = null
+);

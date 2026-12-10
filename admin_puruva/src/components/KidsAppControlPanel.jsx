@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Room, RoomEvent, Track } from 'livekit-client';
-import { Power, Phone, Video, Users, RefreshCw, Mic, MicOff, VideoOff, PhoneOff, Radio, Clock } from 'lucide-react';
+import { Power, Phone, Video, Users, RefreshCw, Mic, MicOff, VideoOff, PhoneOff, Radio, Clock, Edit3, ShieldOff, ShieldCheck } from 'lucide-react';
 import KidsModal from './KidsModal';
 
 const inputStyle = {
@@ -39,6 +39,10 @@ export default function KidsAppControlPanel({ ageGroups = [] }) {
   const [filterAge, setFilterAge] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
   const [callStatusMsg, setCallStatusMsg] = useState('');
+  const [nowTick, setNowTick] = useState(Date.now());
+  const [editingKid, setEditingKid] = useState(null);
+  const [kidForm, setKidForm] = useState({ name: '', age: 6, city: '', language: 'hinglish', gender: 'male', status: 'active' });
+  const [savingKid, setSavingKid] = useState(false);
 
   // Active LiveKit Admin Call Modal state
   const [activeCall, setActiveCall] = useState(null);
@@ -76,10 +80,94 @@ export default function KidsAppControlPanel({ ageGroups = [] }) {
   useEffect(() => {
     loadConfig();
     loadUsers();
+    const tSec = setInterval(() => setNowTick(Date.now()), 1000);
+    const tPoll = setInterval(() => loadUsers(), 10000);
     return () => {
+      clearInterval(tSec);
+      clearInterval(tPoll);
       if (roomRef.current) roomRef.current.disconnect();
     };
   }, []);
+
+  const formatOnlineDuration = (secs) => {
+    const s = Math.max(1, Math.floor(Number(secs) || 0));
+    if (s < 60) return `${s} sec`;
+    const m = Math.floor(s / 60);
+    const rs = s % 60;
+    if (m < 60) return rs > 0 ? `${m}m ${rs}s` : `${m}m`;
+    const h = Math.floor(m / 60);
+    return `${h}h ${m % 60}m`;
+  };
+
+  const formatLastSeen = (dateStr) => {
+    if (!dateStr) return 'Never online';
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return 'Never online';
+    const diff = Math.max(0, Math.floor((nowTick - d.getTime()) / 1000));
+    let rel = `${diff}s ago`;
+    if (diff >= 86400) rel = `${Math.floor(diff / 86400)}d ago`;
+    else if (diff >= 3600) rel = `${Math.floor(diff / 3600)}h ago`;
+    else if (diff >= 60) rel = `${Math.floor(diff / 60)}m ago`;
+    const day = String(d.getDate()).padStart(2, '0');
+    const mon = String(d.getMonth() + 1).padStart(2, '0');
+    const hr = String(d.getHours()).padStart(2, '0');
+    const min = String(d.getMinutes()).padStart(2, '0');
+    return `${rel} (${day}/${mon} ${hr}:${min})`;
+  };
+
+  const openEditKidModal = (u) => {
+    setEditingKid(u);
+    setKidForm({
+      name: u.child_name || '',
+      age: u.age ?? 6,
+      city: u.city || '',
+      language: u.language || 'hinglish',
+      gender: u.gender || 'neutral',
+      status: u.account_status || 'active',
+    });
+  };
+
+  const saveKidModal = async (e) => {
+    e.preventDefault();
+    if (!editingKid) return;
+    setSavingKid(true);
+    try {
+      const res = await fetch(`/api/admin/kids/users/${editingKid.user_id}/update`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          Name: kidForm.name,
+          Age: kidForm.age ? parseInt(kidForm.age, 10) : null,
+          City: kidForm.city,
+          Language: kidForm.language,
+          Gender: kidForm.gender,
+          Status: kidForm.status,
+        }),
+      });
+      if (res.ok) {
+        setEditingKid(null);
+        await loadUsers();
+      } else {
+        alert('Failed to update kid profile.');
+      }
+    } finally {
+      setSavingKid(false);
+    }
+  };
+
+  const toggleKidStatus = async (u) => {
+    const nextStatus = (u.account_status || 'active') === 'active' ? 'deactivated' : 'active';
+    const res = await fetch(`/api/admin/kids/users/${u.user_id}/status`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ Status: nextStatus }),
+    });
+    if (res.ok) {
+      await loadUsers();
+    } else {
+      alert('Failed to update account status.');
+    }
+  };
 
   useEffect(() => {
     loadUsers();
@@ -390,27 +478,44 @@ export default function KidsAppControlPanel({ ageGroups = [] }) {
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px', color: '#1e293b' }}>
             <thead>
               <tr style={{ textAlign: 'left', color: '#475569', borderBottom: '1px solid #e2e8f0', background: '#f8fafc' }}>
-                <th style={{ padding: '10px 8px' }}>Kid Name</th>
-                <th style={{ padding: '10px 8px' }}>Age Group / Stars</th>
-                <th style={{ padding: '10px 8px' }}>Status</th>
-                <th style={{ padding: '10px 8px' }}>Direct Call Actions</th>
+                <th style={{ padding: '10px 8px' }}>Kid Name & Contact</th>
+                <th style={{ padding: '10px 8px' }}>Age / City / Lang / Gender</th>
+                <th style={{ padding: '10px 8px' }}>Online / Last Online</th>
+                <th style={{ padding: '10px 8px' }}>Account</th>
+                <th style={{ padding: '10px 8px' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
               {users.map((u) => {
                 const isOnline = u.presence_status === 'online';
+                const isActiveAcct = (u.account_status || 'active') === 'active';
+                const liveSecs = isOnline && u.online_since
+                  ? Math.max(1, Math.floor((nowTick - new Date(u.online_since).getTime()) / 1000))
+                  : (u.online_seconds || 0);
                 return (
-                  <tr key={u.user_id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                  <tr key={u.user_id} style={{ borderBottom: '1px solid #f1f5f9', opacity: isActiveAcct ? 1 : 0.72 }}>
                     <td style={{ padding: '10px 8px' }}>
-                      <div style={{ fontWeight: 600, color: '#0f172a' }}>{u.child_name}</div>
+                      <div style={{ fontWeight: 700, color: '#0f172a' }}>{u.child_name}</div>
                       <div style={{ fontSize: '11px', color: '#64748b' }}>{u.phone || u.user_id}</div>
                     </td>
-                    <td style={{ padding: '10px 8px' }}>
-                      <span style={{ background: '#f1f5f9', padding: '2px 7px', borderRadius: '6px', marginRight: '6px', color: '#334155' }}>{u.age_group}</span>
-                      <span style={{ color: '#d97706', fontWeight: 600 }}>⭐ {u.total_stars}</span>
+                    <td style={{ padding: '10px 8px', fontSize: '11.5px', color: '#334155' }}>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginBottom: '3px' }}>
+                        <span style={{ background: '#f1f5f9', padding: '2px 7px', borderRadius: '6px', color: '#334155', fontWeight: 600 }}>
+                          {u.age ? `${u.age} yrs (${u.age_group})` : u.age_group}
+                        </span>
+                        <span style={{ background: '#eef2ff', padding: '2px 7px', borderRadius: '6px', color: '#4338ca', fontWeight: 600, textTransform: 'capitalize' }}>
+                          {u.language || 'hinglish'}
+                        </span>
+                        <span style={{ background: u.gender === 'female' ? '#fce7f3' : '#dbeafe', padding: '2px 7px', borderRadius: '6px', color: u.gender === 'female' ? '#9d174d' : '#1e40af', fontWeight: 600, textTransform: 'capitalize' }}>
+                          {u.gender || 'neutral'}
+                        </span>
+                        <span style={{ color: '#d97706', fontWeight: 700, padding: '2px 4px' }}>⭐ {u.total_stars}</span>
+                      </div>
+                      <div style={{ fontSize: '11px', color: '#64748b' }}>City: <strong style={{ color: '#334155' }}>{u.city || 'Not set'}</strong></div>
                     </td>
                     <td style={{ padding: '10px 8px' }}>
-                      <span style={{
+                      <div style={{
+                        display: 'inline-block',
                         padding: '3px 9px',
                         borderRadius: '999px',
                         fontSize: '11px',
@@ -418,28 +523,59 @@ export default function KidsAppControlPanel({ ageGroups = [] }) {
                         background: isOnline ? '#dcfce7' : '#f1f5f9',
                         color: isOnline ? '#15803d' : '#475569',
                       }}>
-                        {isOnline ? '🟢 Online (Auto-Open)' : (u.has_fcm ? '⚫ Offline (Will Ring)' : '⚫ Offline')}
-                      </span>
+                        {isOnline ? `🟢 Online • ${formatOnlineDuration(liveSecs)} se` : (u.has_fcm ? '⚫ Offline (Will Ring)' : '⚫ Offline')}
+                      </div>
+                      <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>
+                        {isOnline ? 'Active now' : `Last: ${formatLastSeen(u.last_seen_at)}`}
+                      </div>
+                    </td>
+                    <td style={{ padding: '10px 8px', whiteSpace: 'nowrap' }}>
+                      <button
+                        onClick={() => toggleKidStatus(u)}
+                        title={isActiveAcct ? 'Click to Deactivate account' : 'Click to Activate account'}
+                        style={{
+                          padding: '4px 9px',
+                          borderRadius: '999px',
+                          border: isActiveAcct ? '1px solid #fecaca' : '1px solid #bbf7d0',
+                          background: isActiveAcct ? '#fee2e2' : '#dcfce7',
+                          color: isActiveAcct ? '#b91c1c' : '#15803d',
+                          fontSize: '11px',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '4px',
+                        }}
+                      >
+                        {isActiveAcct ? <ShieldOff size={12} /> : <ShieldCheck size={12} />}
+                        {isActiveAcct ? 'Active • Deactivate' : 'Deactivated • Activate'}
+                      </button>
                     </td>
                     <td style={{ padding: '10px 8px', whiteSpace: 'nowrap' }}>
                       <button
                         onClick={() => startCall({ targetType: 'user', targetUserId: u.user_id, callMode: 'audio', label: u.child_name })}
-                        style={{ padding: '5px 10px', borderRadius: '6px', border: 'none', background: '#0284c7', color: '#fff', fontSize: '11.5px', fontWeight: 600, cursor: 'pointer', marginRight: '6px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                        style={{ padding: '5px 9px', borderRadius: '6px', border: 'none', background: '#0284c7', color: '#fff', fontSize: '11.5px', fontWeight: 600, cursor: 'pointer', marginRight: '5px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                       >
                         <Phone size={12} /> Audio
                       </button>
                       <button
                         onClick={() => startCall({ targetType: 'user', targetUserId: u.user_id, callMode: 'video', label: u.child_name })}
-                        style={{ padding: '5px 10px', borderRadius: '6px', border: 'none', background: '#7c3aed', color: '#fff', fontSize: '11.5px', fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                        style={{ padding: '5px 9px', borderRadius: '6px', border: 'none', background: '#7c3aed', color: '#fff', fontSize: '11.5px', fontWeight: 600, cursor: 'pointer', marginRight: '5px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                       >
                         <Video size={12} /> Video
+                      </button>
+                      <button
+                        onClick={() => openEditKidModal(u)}
+                        style={{ padding: '5px 9px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#f8fafc', color: '#0f172a', fontSize: '11.5px', fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                      >
+                        <Edit3 size={12} /> Edit
                       </button>
                     </td>
                   </tr>
                 );
               })}
               {users.length === 0 && (
-                <tr><td colSpan={4} style={{ padding: '16px', textAlign: 'center', color: '#64748b' }}>No kids users found.</td></tr>
+                <tr><td colSpan={5} style={{ padding: '16px', textAlign: 'center', color: '#64748b' }}>No kids users found.</td></tr>
               )}
             </tbody>
           </table>
@@ -555,6 +691,67 @@ export default function KidsAppControlPanel({ ageGroups = [] }) {
             <PhoneOff size={15} /> End Call
           </button>
         </div>
+      </KidsModal>
+      {/* Edit Kid Profile & Status Modal */}
+      <KidsModal
+        open={Boolean(editingKid)}
+        onClose={() => setEditingKid(null)}
+        title={`Edit Kid Profile • ${editingKid?.child_name || ''}`}
+        subtitle={`Last online: ${editingKid ? formatLastSeen(editingKid.last_seen_at) : ''}`}
+        width="540px"
+      >
+        <form onSubmit={saveKidModal} style={{ display: 'grid', gap: '12px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 120px', gap: '10px' }}>
+            <div>
+              <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>Name</label>
+              <input value={kidForm.name} onChange={(e) => setKidForm({ ...kidForm, name: e.target.value })} required style={{ ...inputStyle, width: '100%' }} />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>Age</label>
+              <input type="number" min="2" max="18" value={kidForm.age} onChange={(e) => setKidForm({ ...kidForm, age: e.target.value })} required style={{ ...inputStyle, width: '100%' }} />
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+            <div>
+              <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>City</label>
+              <input value={kidForm.city} placeholder="Delhi, Patna..." onChange={(e) => setKidForm({ ...kidForm, city: e.target.value })} style={{ ...inputStyle, width: '100%' }} />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>Language</label>
+              <select value={kidForm.language} onChange={(e) => setKidForm({ ...kidForm, language: e.target.value })} style={{ ...inputStyle, width: '100%' }}>
+                <option value="hinglish">Hinglish</option>
+                <option value="hindi">Hindi</option>
+                <option value="english">English</option>
+              </select>
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+            <div>
+              <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>Gender</label>
+              <select value={kidForm.gender} onChange={(e) => setKidForm({ ...kidForm, gender: e.target.value })} style={{ ...inputStyle, width: '100%' }}>
+                <option value="male">Boy (Male)</option>
+                <option value="female">Girl (Female)</option>
+                <option value="neutral">Neutral</option>
+              </select>
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>Account Status</label>
+              <select value={kidForm.status} onChange={(e) => setKidForm({ ...kidForm, status: e.target.value })} style={{ ...inputStyle, width: '100%' }}>
+                <option value="active">Active</option>
+                <option value="deactivated">Deactivated</option>
+              </select>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '6px' }}>
+            <button type="button" onClick={() => setEditingKid(null)} style={{ ...inputStyle, cursor: 'pointer', padding: '8px 14px' }}>Cancel</button>
+            <button type="submit" disabled={savingKid} style={{ padding: '8px 18px', borderRadius: '8px', border: 'none', background: '#2563eb', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>
+              {savingKid ? 'Saving...' : 'Save Kid Details'}
+            </button>
+          </div>
+        </form>
       </KidsModal>
     </div>
   );

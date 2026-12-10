@@ -14,11 +14,11 @@ public static class AuthEndpoints
         {
             if (string.IsNullOrWhiteSpace(dto.Phone) || dto.Phone.Length < 10) return Results.BadRequest("Invalid phone");
 
-            // 1. Check if the user is currently suspended
-            var existingUser = await db.QueryFirstOrDefaultAsync<dynamic>("SELECT status FROM app_user WHERE phone=@Phone", new { Phone = dto.Phone });
-            if (existingUser != null && (string)existingUser.status == "suspended")
+            // 1. Check if the user is currently suspended or deactivated
+            var existingUser = await db.QueryFirstOrDefaultAsync<dynamic>("SELECT status, is_blocked FROM app_user WHERE phone=@Phone", new { Phone = dto.Phone });
+            if (existingUser != null && (((string?)existingUser.status ?? "active") != "active" || (bool?)existingUser.is_blocked == true))
             {
-                return Results.BadRequest("This account has been suspended. Please contact support.");
+                return Results.BadRequest("This account has been deactivated/suspended. Please contact admin.");
             }
 
             // 2. Check 5 times limit window
@@ -131,6 +131,10 @@ public static class AuthEndpoints
             }
             else
             {
+                if (!string.Equals(user.Status, "active", StringComparison.OrdinalIgnoreCase))
+                {
+                    return Results.Problem("Your account is deactivated/suspended by Admin.", statusCode: 403);
+                }
                 await db.ExecuteAsync("UPDATE app_user SET last_login_at=now() WHERE id=@Id", new { user.Id });
                 if (string.IsNullOrEmpty(user.ReferralCode))
                 {

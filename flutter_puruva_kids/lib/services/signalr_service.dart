@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:signalr_netcore/signalr_client.dart';
 import '../screens/incoming_call_screen.dart';
 import '../screens/kids_admin_live_call_screen.dart';
+import '../screens/splash_screen.dart';
 import '../utils/navigation.dart';
 import 'api_client.dart';
 import 'kids_app_control_service.dart';
+import 'kids_profile_service.dart';
 
 class SignalRService {
   static final SignalRService _instance = SignalRService._internal();
@@ -103,6 +105,29 @@ class SignalRService {
         KidsAppControlService.instance.applyConfig(data);
       });
 
+      _connection!.on('AccountStatusChanged', (arguments) async {
+        if (arguments == null || arguments.isEmpty) return;
+        final data = Map<String, dynamic>.from(arguments.first as Map);
+        final isActive = data['isActive'] != false && (data['status']?.toString().toLowerCase() ?? 'active') == 'active';
+        if (!isActive) {
+          await _handleAccountDeactivated();
+        }
+      });
+
+      _connection!.on('ProfileUpdatedByAdmin', (arguments) async {
+        if (arguments == null || arguments.isEmpty) return;
+        final data = Map<String, dynamic>.from(arguments.first as Map);
+        final p = KidsProfileService.instance;
+        await p.load();
+        await p.save(
+          name: (data['name'] ?? p.name).toString(),
+          age: (data['age'] is num) ? (data['age'] as num).toInt() : (p.age ?? 6),
+          city: (data['city'] ?? p.city).toString(),
+          gender: (data['gender'] ?? p.gender).toString(),
+          language: (data['language'] ?? p.language).toString(),
+        );
+      });
+
       _connection!.on('AdminDirectCall', (arguments) {
         if (arguments == null || arguments.isEmpty) return;
         final data = Map<String, dynamic>.from(arguments.first as Map);
@@ -152,14 +177,42 @@ class SignalRService {
     }
   }
 
+  Future<void> _handleAccountDeactivated() async {
+    await disconnect();
+    await ApiClient.clearSession();
+    final nav = navigatorKey.currentState;
+    if (nav != null) {
+      nav.pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const SplashScreen()),
+        (route) => false,
+      );
+    }
+    final ctx = navigatorKey.currentContext;
+    if (ctx != null) {
+      ScaffoldMessenger.of(ctx).showSnackBar(
+        const SnackBar(
+          content: Text('Your account has been deactivated by Admin.'),
+          backgroundColor: Color(0xffef4444),
+          duration: Duration(seconds: 4),
+        ),
+      );
+    }
+  }
+
   Future<void> sendHttpHeartbeat() async {
     final userId = ApiClient.user?['id']?.toString();
     if (userId == null || userId.isEmpty) return;
     try {
-      await ApiClient.post('/api/kids/presence/heartbeat', {
+      final p = KidsProfileService.instance;
+      if (!p.isLoaded) await p.load();
+      final res = await ApiClient.post('/api/kids/presence/heartbeat', {
         'userId': userId,
         'status': 'online',
+        ...p.toPayload(),
       });
+      if (res['deactivated'] == true || res['status'] == 'deactivated') {
+        await _handleAccountDeactivated();
+      }
     } catch (_) {}
   }
 

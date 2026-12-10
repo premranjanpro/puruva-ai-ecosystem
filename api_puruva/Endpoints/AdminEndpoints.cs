@@ -38,20 +38,41 @@ public static class AdminEndpoints
 
         admin.MapGet("/api/admin/users", async (IDbConnection db) =>
         {
+            await db.ExecuteAsync("ALTER TABLE user_presence ADD COLUMN IF NOT EXISTS online_since TIMESTAMPTZ NULL;");
             var rows = await db.QueryAsync(@"
                 SELECT u.*, 
                        COALESCE(u.assigned_persona_id, 'persona_role_kids_learning') AS assigned_persona_id,
+                       COALESCE(NULLIF(u.display_gender,''), NULLIF(u.gender,''), 'neutral') AS display_gender,
+                       COALESCE(NULLIF(u.language,''), klp.preferred_language, 'hinglish') AS language,
+                       COALESCE(klp.age_group, CASE WHEN COALESCE(u.age,6) <= 5 THEN '3-5' WHEN COALESCE(u.age,6) <= 8 THEN '5-8' ELSE '8-12' END) AS age_group,
+                       COALESCE(klp.total_stars, 0) AS total_stars,
                        COALESCE((SELECT SUM(amount) FROM wallet_transaction WHERE user_id = u.id), 0) AS wallet_balance, 
-                       COALESCE(p.status, 'offline') AS presence,
+                       CASE
+                           WHEN u.status <> 'active' OR u.is_blocked = true THEN 'offline'
+                           WHEN COALESCE(p.status, 'offline') = 'online' OR (p.updated_at IS NOT NULL AND p.updated_at >= now() - interval '2 minutes') THEN 'online'
+                           ELSE 'offline'
+                       END AS presence,
+                       p.online_since,
+                       COALESCE(p.last_seen_at, p.updated_at, u.last_login_at, u.created_at) AS last_seen_at,
+                       CASE
+                           WHEN (u.status = 'active' AND u.is_blocked = false)
+                             AND (COALESCE(p.status, 'offline') = 'online' OR (p.updated_at IS NOT NULL AND p.updated_at >= now() - interval '2 minutes'))
+                             AND COALESCE(p.online_since, p.updated_at) IS NOT NULL
+                           THEN GREATEST(0, EXTRACT(EPOCH FROM (now() - COALESCE(p.online_since, p.updated_at)))::int)
+                           ELSE 0
+                       END AS online_seconds,
                        ref_u.username AS referred_by_username,
                        ref_u.phone AS referred_by_phone,
                        COALESCE((SELECT COUNT(1) FROM app_user_referral WHERE referrer_user_id = u.id), 0) AS referrals_count
                 FROM app_user u 
                 LEFT JOIN wallet_account w ON w.user_id = u.id 
                 LEFT JOIN user_presence p ON p.user_id = u.id 
+                LEFT JOIN kids_learning_progress klp ON klp.user_id = u.id
                 LEFT JOIN app_user ref_u ON ref_u.id = u.referred_by_user_id
                 WHERE u.role <> 'admin' 
-                ORDER BY u.created_at DESC LIMIT 500");
+                ORDER BY (CASE WHEN u.status = 'active' AND (COALESCE(p.status, 'offline') = 'online' OR (p.updated_at IS NOT NULL AND p.updated_at >= now() - interval '2 minutes')) THEN 0 ELSE 1 END),
+                         COALESCE(p.last_seen_at, p.updated_at, u.created_at) DESC NULLS LAST
+                LIMIT 500");
             return Results.Ok(rows);
         });
 
@@ -67,22 +88,51 @@ public static class AdminEndpoints
             return Results.Ok(new { message = "User host status removed" });
         });
 
-        admin.MapPost("/api/admin/users/{userId:guid}/status", async (Guid userId, AdminStatusDto dto, IDbConnection db) =>
+        admin.MapPost("/api/admin/users/{userId:guid}/status", async (Guid userId, AdminStatusDto dto, IDbConnection db, Microsoft.AspNetCore.SignalR.IHubContext<PruvaVoice.Api.Hubs.CallHub> hub) =>
         {
-            await db.ExecuteAsync("UPDATE app_user SET status=@Status WHERE id=@userId", new { userId, dto.Status });
-            return Results.Ok(new { message = "User status updated" });
+            var st = string.IsNullOrWhiteSpace(dto.Status) ? "active" : dto.Status.Trim().ToLowerInvariant();
+            bool isBlocked = st != "active";
+            await db.ExecuteAsync("UPDATE app_user SET status=@St, is_blocked=@Blocked WHERE id=@userId", new { userId, St = st, Blocked = isBlocked });
+            if (isBlocked)
+            {
+                await db.ExecuteAsync("UPDATE user_presence SET status='offline', online_since=NULL, last_seen_at=now(), updated_at=now() WHERE user_id=@userId", new { userId });
+            }
+            await hub.Clients.Group($"user:{userId}").SendAsync("AccountStatusChanged", new { userId = userId.ToString(), status = st, isActive = !isBlocked });
+            return Results.Ok(new { message = "User status updated", status = st, isActive = !isBlocked });
         });
 
-        admin.MapPost("/api/admin/users/{userId:guid}/update", async (Guid userId, AdminUpdateUserDto dto, IDbConnection db) =>
+        admin.MapPost("/api/admin/users/{userId:guid}/update", async (Guid userId, AdminUpdateUserDto dto, IDbConnection db, Microsoft.AspNetCore.SignalR.IHubContext<PruvaVoice.Api.Hubs.CallHub> hub) =>
         {
+            var nextStatus = string.IsNullOrWhiteSpace(dto.Status) ? null : dto.Status.Trim().ToLowerInvariant();
             await db.ExecuteAsync(@"
                 UPDATE app_user 
                 SET username=@Username, 
-                    phone=@Phone, 
+                    phone=NULLIF(@Phone, ''), 
+                    gender=@Gender,
                     display_gender=@Gender, 
                     display_name=@Username,
+                    age=COALESCE(@Age, age),
+                    city=COALESCE(NULLIF(@City, ''), city),
+                    language=COALESCE(NULLIF(@Language, ''), language, 'hinglish'),
+                    status=COALESCE(@NextStatus, status, 'active'),
+                    is_blocked=CASE WHEN @NextStatus IS NULL THEN is_blocked ELSE (@NextStatus <> 'active') END,
                     assigned_persona_id=COALESCE(@AssignedPersonaId, assigned_persona_id, 'persona_role_kids_learning')
-                WHERE id=@userId", new { userId, dto.Username, dto.Phone, dto.Gender, dto.AssignedPersonaId });
+                WHERE id=@userId", new { userId, dto.Username, dto.Phone, dto.Gender, dto.Age, dto.City, dto.Language, NextStatus = nextStatus, dto.AssignedPersonaId });
+            var ageVal = dto.Age ?? 6;
+            var ageGroup = ageVal <= 5 ? "3-5" : (ageVal <= 8 ? "5-8" : "8-12");
+            await db.ExecuteAsync(@"
+                INSERT INTO kids_learning_progress (user_id, child_name, age_group, preferred_language)
+                VALUES (@userId, @Username, @AgeGroup, COALESCE(NULLIF(@Language, ''), 'hinglish'))
+                ON CONFLICT (user_id) DO UPDATE SET
+                    child_name = COALESCE(NULLIF(@Username, ''), kids_learning_progress.child_name),
+                    age_group = CASE WHEN @Age IS NOT NULL THEN @AgeGroup ELSE kids_learning_progress.age_group END,
+                    preferred_language = COALESCE(NULLIF(@Language, ''), kids_learning_progress.preferred_language);",
+                new { userId, dto.Username, dto.Age, AgeGroup = ageGroup, dto.Language });
+            if (nextStatus != null && nextStatus != "active")
+            {
+                await db.ExecuteAsync("UPDATE user_presence SET status='offline', online_since=NULL, last_seen_at=now(), updated_at=now() WHERE user_id=@userId", new { userId });
+                await hub.Clients.Group($"user:{userId}").SendAsync("AccountStatusChanged", new { userId = userId.ToString(), status = nextStatus, isActive = false });
+            }
             var currentBalance = await db.ExecuteScalarAsync<decimal>("SELECT COALESCE(SUM(amount), 0) FROM wallet_transaction WHERE user_id = @userId", new { userId });
             var diff = dto.WalletBalance - currentBalance;
             if (diff != 0)
@@ -660,6 +710,6 @@ public record AddNotificationCampaignDto(
     DateTime? ScheduleTime
 );
 
-public record AdminUpdateUserDto(string Username, string Phone, string Gender, decimal WalletBalance, string? AssignedPersonaId = null);
+public record AdminUpdateUserDto(string Username, string Phone, string Gender, decimal WalletBalance, string? AssignedPersonaId = null, int? Age = null, string? City = null, string? Language = null, string? Status = null);
 public record AdminSetPersonaDto(string PersonaId);
 public record AdminStartUserCallDto(Guid TargetUserId);
