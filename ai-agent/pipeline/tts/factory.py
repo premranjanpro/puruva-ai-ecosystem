@@ -3,6 +3,7 @@ pipeline/tts/factory.py - Multi-Engine Audio Synthesis Provider Factory.
 Supports Edge-TTS (default, neural), Kokoro-82M (local CPU), and Sarvam AI (Indian accents).
 """
 
+import hashlib
 import os
 import logging
 from typing import Optional
@@ -26,8 +27,12 @@ class TtsFactory:
         rate: Optional[str] = None,
         language: str = "hinglish",
         gender: str = "female",
+        billing_tier: str = "free",
     ) -> tts.TTS:
         chosen_provider = (provider or os.getenv("DEFAULT_TTS_PROVIDER", "edge")).strip().lower()
+        if billing_tier in ("free", "unlimited") and chosen_provider == "sarvam":
+            logger.info("[TtsFactory] Free/unlimited tier routed from Sarvam to EdgeTTS (₹0 cost).")
+            chosen_provider = "edge"
         active_pitch = pitch or "+0Hz"
         active_rate = rate or "+0%"
 

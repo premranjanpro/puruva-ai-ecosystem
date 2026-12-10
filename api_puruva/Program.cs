@@ -217,6 +217,7 @@ app.MapUserEndpoints();
 app.MapHostEndpoints();
 app.MapCallEndpoints();
 app.MapAiCallEndpoints();
+app.MapBillingEndpoints();
 app.MapKidsSocialEndpoints();
 app.MapWalletEndpoints();
 app.MapAdminEndpoints();

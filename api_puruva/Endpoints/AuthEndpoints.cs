@@ -106,6 +106,8 @@ public static class AuthEndpoints
                     RETURNING id, phone, username, dob, display_name AS DisplayName, display_gender AS DisplayGender, role, status, is_host AS IsHost, is_host_approved AS IsHostApproved, referral_code AS ReferralCode, referred_by_user_id AS ReferredByUserId", 
                     new { dto.Phone, newRefCode, referrerId });
 
+                await ApiPuruva.Services.BillingService.AssignDefaultPlanAsync(db, user.Id, "puruva_kids");
+
                 await db.ExecuteAsync("INSERT INTO wallet_account(user_id, balance, currency, updated_at) VALUES(@UserId, @Balance, 'INR', now())", new { UserId = user.Id, Balance = bonus });
                 if (bonus > 0)
                 {

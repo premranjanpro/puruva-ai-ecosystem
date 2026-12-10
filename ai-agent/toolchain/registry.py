@@ -30,6 +30,9 @@ from toolchain.interactive import (
 )
 from toolchain.interactive.places_tools import InteractivePlacesToolsMixin
 from toolchain.interactive.kids_games_tools import KidsGamesToolsMixin
+from toolchain.interactive.quiz_tools import QuizToolsMixin
+from toolchain.interactive.puzzle_tools import PuzzleToolsMixin
+from toolchain.interactive.drawing_tools import DrawingToolsMixin
 
 logger = logging.getLogger("toolchain.registry")
 
@@ -98,6 +101,9 @@ class ToolRegistry:
                 KidsGameToolsMixin,
                 InteractiveQuizGameToolsMixin,
                 KidsGamesToolsMixin,
+                QuizToolsMixin,
+                PuzzleToolsMixin,
+                DrawingToolsMixin,
             ]
             class_name = f"CompositeContext_{clean_id}"
         elif any(k in clean_id for k in ["match", "bridge", "connect_host", "user_to_user"]):

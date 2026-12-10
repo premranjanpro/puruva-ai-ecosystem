@@ -1239,12 +1239,20 @@ async def entrypoint(ctx: JobContext):
     latency_tracker.log_report()
     asyncio.create_task(CaptionBroadcaster.broadcast(ctx.room, "assistant", greeting_text))
 
+    from services.billing_reporter import CallUsageTracker
+    usage_tracker = CallUsageTracker(
+        user_id=str(getattr(session, "caller_user_id", "") or ctx.room.name),
+        call_id=getattr(session, "call_id", None),
+        persona_id=getattr(session, "persona_id", None),
+    )
+
     # Await Call End
     try:
         await lifecycle_handler.wait_for_disconnect()
     finally:
         recorder.stop_and_save()
         call_trace.log_session_end(session.duration_seconds)
+        await usage_tracker.flush()
         logger.info(f"Call finished. Duration: {session.duration_seconds}s.")
 
         # Final Conversation Turns

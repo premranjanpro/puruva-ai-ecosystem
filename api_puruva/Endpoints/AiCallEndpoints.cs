@@ -375,16 +375,33 @@ public static class AiCallEndpoints
                 cleanPersonaId = "persona_role_kids_learning";
             }
 
-            // Kids app (puruva_kids / persona_role_kids_learning) is free — never block on wallet balance
-            var isKidsCall = string.Equals(httpContext.Request.Headers["X-App-Type"].FirstOrDefault(), "puruva_kids", StringComparison.OrdinalIgnoreCase)
-                             || string.Equals(cleanPersonaId, "persona_role_kids_learning", StringComparison.OrdinalIgnoreCase);
+            // Dynamic Admin-configured billing resolution (no hardcoded free bypass)
+            var personaFallbackRate = await db.ExecuteScalarAsync<decimal?>("SELECT rate_per_minute FROM ai_persona_config WHERE id=@cleanPersonaId", new { cleanPersonaId }) ?? 3.00m;
+            var billingRule = await ApiPuruva.Services.BillingService.ResolveEffectiveBillingAsync(
+                db, callerId, string.IsNullOrEmpty(reqAppType) ? "puruva_kids" : reqAppType, personaFallbackRate);
 
-            // Fetch per-persona rate
-            var personaRate = isKidsCall
+            if (billingRule.BillingMode == "quota_hard_stop" && billingRule.RemainingFreeMinutes <= 0)
+            {
+                return Results.BadRequest(new
+                {
+                    error = "Free minutes quota exhausted",
+                    code = "QUOTA_EXHAUSTED",
+                    message = $"Your {billingRule.QuotaPeriod} quota of {billingRule.FreeMinutesLimit} minutes has been used.",
+                    planName = billingRule.PlanName,
+                    quotaPeriod = billingRule.QuotaPeriod,
+                    freeMinutesLimit = billingRule.FreeMinutesLimit,
+                    minutesUsed = billingRule.MinutesUsedInPeriod
+                });
+            }
+
+            bool requiresWalletCheck = billingRule.BillingMode == "per_minute"
+                || (billingRule.BillingMode == "quota_then_per_minute" && billingRule.RemainingFreeMinutes <= 0);
+
+            var personaRate = !requiresWalletCheck
                 ? 0m
-                : (await db.ExecuteScalarAsync<decimal?>("SELECT rate_per_minute FROM ai_persona_config WHERE id=@cleanPersonaId", new { cleanPersonaId }) ?? 3.00m);
+                : (billingRule.OverageRatePerMinute > 0m ? billingRule.OverageRatePerMinute : personaFallbackRate);
 
-            if (!isKidsCall)
+            if (requiresWalletCheck)
             {
                 // Check caller wallet balance (must have at least 2 minutes of balance)
                 var accBalance = await db.ExecuteScalarAsync<decimal?>("SELECT balance FROM wallet_account WHERE user_id=@callerId", new { callerId }) ?? 0m;
