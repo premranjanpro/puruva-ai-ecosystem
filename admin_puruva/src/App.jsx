@@ -2459,9 +2459,9 @@ function App() {
                             <PhoneCall size={12} /> Call
                           </button>
                           {u.status === 'active' ? (
-                            <button className="btn-danger" style={{ padding: '4px 8px', fontSize: '11px', display: 'inline-flex', alignItems: 'center', gap: '4px' }} onClick={() => handleToggleUserStatus(u.id, u.status)}><Ban size={12} /> Deactivate</button>
+                            <button className="btn-primary" style={{ backgroundColor: '#10b981', borderColor: '#10b981', padding: '4px 8px', fontSize: '11px', display: 'inline-flex', alignItems: 'center', gap: '4px' }} onClick={() => handleToggleUserStatus(u.id, u.status)} title="Click to Deactivate"><CheckCircle2 size={12} /> Active</button>
                           ) : (
-                            <button className="btn-primary" style={{ backgroundColor: '#10b981', borderColor: '#10b981', padding: '4px 8px', fontSize: '11px', display: 'inline-flex', alignItems: 'center', gap: '4px' }} onClick={() => handleToggleUserStatus(u.id, u.status)}><CheckCircle2 size={12} /> Activate</button>
+                            <button className="btn-danger" style={{ padding: '4px 8px', fontSize: '11px', display: 'inline-flex', alignItems: 'center', gap: '4px' }} onClick={() => handleToggleUserStatus(u.id, u.status)} title="Click to Activate"><Ban size={12} /> Deactive</button>
                           )}
                           {u.role === 'host' ? (
                             <button className="btn-danger" style={{ backgroundColor: '#f97316', borderColor: '#f97316', color: '#ffffff', padding: '4px 8px', fontSize: '11px', display: 'inline-flex', alignItems: 'center', gap: '4px' }} onClick={() => handleDemoteToUser(u.id)}><UserX size={12} /> Make User</button>

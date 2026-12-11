@@ -40,6 +40,10 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
   @override
   void initState() {
     super.initState();
+    // Stop any active background AI voice session so AI doesn't talk over the incoming call
+    if (!widget.isAiCall) {
+      AiCallService().disconnect();
+    }
     // Play ringtone on device
     RingtoneService().playRingtone();
 

@@ -87,6 +87,9 @@ class SkillResponse:
 
 
 class BaseSkill(ABC):
+    async def get_catalog_items(self, subject=None, tag=None, age=None, class_level=None):
+        from learning.catalog_client import fetch_learning_items
+        return await fetch_learning_items(subject=subject, tag=tag, age=age, class_level=class_level)
     """
     Abstract base class for all Puruva skills.
 

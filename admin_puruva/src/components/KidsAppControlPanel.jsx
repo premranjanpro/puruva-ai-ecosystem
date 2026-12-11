@@ -536,9 +536,9 @@ export default function KidsAppControlPanel({ ageGroups = [] }) {
                         style={{
                           padding: '4px 9px',
                           borderRadius: '999px',
-                          border: isActiveAcct ? '1px solid #fecaca' : '1px solid #bbf7d0',
-                          background: isActiveAcct ? '#fee2e2' : '#dcfce7',
-                          color: isActiveAcct ? '#b91c1c' : '#15803d',
+                          border: isActiveAcct ? '1px solid #bbf7d0' : '1px solid #fecaca',
+                          background: isActiveAcct ? '#dcfce7' : '#fee2e2',
+                          color: isActiveAcct ? '#15803d' : '#b91c1c',
                           fontSize: '11px',
                           fontWeight: 700,
                           cursor: 'pointer',
@@ -547,8 +547,8 @@ export default function KidsAppControlPanel({ ageGroups = [] }) {
                           gap: '4px',
                         }}
                       >
-                        {isActiveAcct ? <ShieldOff size={12} /> : <ShieldCheck size={12} />}
-                        {isActiveAcct ? 'Active • Deactivate' : 'Deactivated • Activate'}
+                        {isActiveAcct ? <ShieldCheck size={12} /> : <ShieldOff size={12} />}
+                        {isActiveAcct ? 'Active' : 'Deactive'}
                       </button>
                     </td>
                     <td style={{ padding: '10px 8px', whiteSpace: 'nowrap' }}>
@@ -734,6 +734,20 @@ export default function KidsAppControlPanel({ ageGroups = [] }) {
                 <option value="male">Boy (Male)</option>
                 <option value="female">Girl (Female)</option>
                 <option value="neutral">Neutral</option>
+              </select>
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>Class</label>
+              <select value={kidForm.class_level || 'Nursery'} onChange={(e) => setKidForm({ ...kidForm, class_level: e.target.value })} style={{ ...inputStyle, width: '100%' }}>
+                <option value="Playgroup">Playgroup</option>
+                <option value="Nursery">Nursery</option>
+                <option value="LKG">LKG</option>
+                <option value="UKG">UKG</option>
+                <option value="Class 1">Class 1</option>
+                <option value="Class 2">Class 2</option>
+                <option value="Class 3">Class 3</option>
+                <option value="Class 4">Class 4</option>
+                <option value="Class 5">Class 5</option>
               </select>
             </div>
             <div>
