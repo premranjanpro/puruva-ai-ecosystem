@@ -816,7 +816,7 @@ export default function PersonaTasksManager({ onNavigateToResponses }) {
             {selectedCategory === 'all' ? 'Showing all business domains' : selectedCategory}
           </span>
         </div>
-        <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', paddingBottom: '4px' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', paddingBottom: '4px' }}>
           {CATEGORIES.map(cat => {
             const isSelected = selectedCategory === cat.id;
             const count = cat.id === 'all' 
@@ -868,7 +868,7 @@ export default function PersonaTasksManager({ onNavigateToResponses }) {
       </div>
 
       {/* Master Persona Sub-Filter Tabs */}
-      <div style={{ display: 'flex', gap: '6px', marginBottom: '16px', overflowX: 'auto', paddingBottom: '4px' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '16px', paddingBottom: '4px' }}>
         <button
           onClick={() => setSelectedPersona('all')}
           style={{
