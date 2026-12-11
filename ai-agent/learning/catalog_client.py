@@ -4,13 +4,44 @@ Fetches published content filtered by subject, tag, age, and class_level
 from api_puruva (/api/kids/learning/sync) with Redis caching.
 """
 
+import json
 import logging
 import os
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 from services.billing_reporter import get_http_client
 
 logger = logging.getLogger("learning.catalog_client")
 API_BASE_URL = os.getenv("API_PURUVA_URL", "http://localhost:5000").rstrip("/")
+CACHE_FILE = Path(os.getenv("CATALOG_CACHE_FILE", "data/catalog_cache.json"))
+_CACHED_VERSION: int = 0
+_CACHED_ITEMS: List[Dict[str, Any]] = []
+
+
+async def sync_and_cache_catalog() -> List[Dict[str, Any]]:
+    global _CACHED_VERSION, _CACHED_ITEMS
+    try:
+        client = get_http_client()
+        m_resp = await client.get(f"{API_BASE_URL}/api/kids/learning/manifest")
+        m_resp.raise_for_status()
+        ver = int(m_resp.json().get("catalog_version") or 0)
+        if ver > 0 and ver == _CACHED_VERSION and _CACHED_ITEMS:
+            return _CACHED_ITEMS
+
+        s_resp = await client.get(f"{API_BASE_URL}/api/kids/learning/sync")
+        s_resp.raise_for_status()
+        items = list(s_resp.json().get("items") or [])
+        _CACHED_VERSION = ver
+        _CACHED_ITEMS = items
+        CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        CACHE_FILE.write_text(json.dumps({"catalog_version": ver, "items": items}), encoding="utf-8")
+        return items
+    except Exception as exc:
+        logger.warning(f"[CatalogClient] Sync fallback to local cache: {exc}")
+        if CACHE_FILE.exists():
+            data = json.loads(CACHE_FILE.read_text(encoding="utf-8"))
+            return list(data.get("items") or [])
+        return _CACHED_ITEMS
 
 
 async def fetch_learning_items(
