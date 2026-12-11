@@ -1,7 +1,8 @@
 """
 learning/catalog_client.py - Central Learning Catalog client for AI Agent.
-Fetches published content filtered by subject, tag, age, and class_level
-from api_puruva (/api/kids/learning/sync) with Redis caching.
+Strict API-only source of truth: always syncs from api_puruva
+(/api/kids/learning/manifest + /api/kids/learning/sync) by catalog_version.
+Never reads static local JSON files at runtime.
 """
 
 import json
@@ -42,6 +43,12 @@ async def sync_and_cache_catalog() -> List[Dict[str, Any]]:
             data = json.loads(CACHE_FILE.read_text(encoding="utf-8"))
             return list(data.get("items") or [])
         return _CACHED_ITEMS
+
+
+def get_full_alphabet_deck(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Returns the complete A-Z (26-letter) deck sorted A..Z, never truncated to A-D."""
+    deck = [it for it in items if it.get("topic") == "alphabet" or str(it.get("id", "")).startswith("alpha_")]
+    return sorted(deck, key=lambda x: str(x.get("id", "")))
 
 
 async def fetch_learning_items(

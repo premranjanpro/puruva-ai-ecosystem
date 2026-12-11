@@ -153,6 +153,35 @@ def collect_catalog_items() -> List[Dict[str, Any]]:
                 "tagIds": ["places_landmarks"],
             })
 
+    for fname, subj, topic, act_type in [
+        ("curiosity_bank.json", "science", "curiosity", "curiosity"),
+        ("english_reading_words.json", "english", "reading_words", "reading_word"),
+        ("hindi_reading_words.json", "hindi", "hindi_reading_words", "reading_word"),
+        ("good_habits.json", "social_science", "good_habits", "good_habit"),
+        ("visual_quiz_bank.json", "science", "visual_quiz", "image_identification"),
+        ("kids_videos.json", "english", "kids_videos", "video"),
+        ("learning_cards.json", "english", "learning_cards", "flashcard"),
+        ("places_explorer.json", "social_science", "places_explorer", "place_landmark"),
+        ("learning_cards.json", "english", "learning_cards", "flashcard"),
+        ("places_explorer.json", "social_science", "places_explorer", "place_landmark"),
+    ]:
+        rows = _load_json(fname)
+        if isinstance(rows, list):
+            for idx, row in enumerate(rows):
+                items.append({
+                    "id": f"{topic}_{idx:03d}",
+                    "title": str((row.get("title") or row.get("question") or row.get("word") or row.get("habit") or f"{topic} {idx + 1}") if isinstance(row, dict) else str(row))[:120],
+                    "subjectId": subj,
+                    "topic": topic,
+                    "activityType": act_type,
+                    "ageMin": 3,
+                    "ageMax": 12,
+                    "difficulty": "easy",
+                    "status": "published",
+                    "payloadJson": json.dumps(row if isinstance(row, dict) else {"text": str(row)}),
+                    "tagIds": [topic],
+                })
+
     return items
 
 
@@ -171,12 +200,19 @@ def main():
     headers = {"Authorization": f"Bearer {token}"} if token else {}
 
     uploaded = 0
+    unique_tags = sorted({tid for item in items for tid in (item.get("tagIds") or [])})
     with httpx.Client(timeout=10.0) as client:
+        for tid in unique_tags:
+            client.post(
+                f"{base_url}/api/admin/learning/tags",
+                json={"id": tid, "slug": tid, "name": tid.replace("_", " ").title(), "color": "#4F46E5"},
+                headers=headers,
+            ).raise_for_status()
         for item in items:
             resp = client.post(f"{base_url}/api/admin/learning/content", json=item, headers=headers)
             resp.raise_for_status()
             uploaded += 1
-    print(f"Uploaded {uploaded} items to {base_url}")
+    print(f"Synced {len(unique_tags)} tags and uploaded {uploaded} items to {base_url}")
 
 
 if __name__ == "__main__":

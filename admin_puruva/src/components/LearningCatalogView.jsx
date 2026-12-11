@@ -24,6 +24,14 @@ export default function LearningCatalogView({ apiFetch }) {
     classLevel: '',
     difficulty: 'easy',
     status: 'published',
+    persona: 'puruva',
+    aiInstruction: '',
+    imageUrl: '',
+    speechText: '',
+    bodyText: '',
+    moralText: '',
+    moralImageUrl: '',
+    scenes: [{ image_url: '', narration: '', speech: '' }],
     payloadJson: '{}',
     tagIds: [],
   });
@@ -70,9 +78,29 @@ export default function LearningCatalogView({ apiFetch }) {
 
   const saveContent = async (e) => {
     e.preventDefault();
+    const builtPayload = {
+      image_url: form.imageUrl,
+      speech: form.speechText,
+      text: form.bodyText,
+      question: form.bodyText,
+      persona: form.persona,
+      ai_instruction: form.aiInstruction,
+      ...(form.activityType === 'story'
+        ? {
+            scenes: form.scenes,
+            moral: form.moralText,
+            moral_image_url: form.moralImageUrl,
+          }
+        : {}),
+    };
     await apiFetch('/api/admin/learning/content', {
       method: 'POST',
-      body: JSON.stringify({ ...form, ageMin: Number(form.ageMin), ageMax: Number(form.ageMax) }),
+      body: JSON.stringify({
+        ...form,
+        payloadJson: JSON.stringify(builtPayload),
+        ageMin: Number(form.ageMin),
+        ageMax: Number(form.ageMax),
+      }),
     });
     setMsg('Learning content saved.');
     await loadAll();
@@ -132,7 +160,71 @@ export default function LearningCatalogView({ apiFetch }) {
           <input placeholder="Topic" value={form.topic} onChange={(e) => setForm({ ...form, topic: e.target.value })} />
           <input type="number" placeholder="Age Min" value={form.ageMin} onChange={(e) => setForm({ ...form, ageMin: e.target.value })} />
           <input type="number" placeholder="Age Max" value={form.ageMax} onChange={(e) => setForm({ ...form, ageMax: e.target.value })} />
+          <select value={form.persona} onChange={(e) => setForm({ ...form, persona: e.target.value })}>
+            <option value="puruva">Persona: Puruva</option>
+            <option value="kairi">Persona: Kairi</option>
+            <option value="tray">Persona: Tray</option>
+          </select>
+          <input placeholder="Image URL (/media/kids/...)" value={form.imageUrl} onChange={(e) => setForm({ ...form, imageUrl: e.target.value })} />
+          <input placeholder="Voice / Speech Prompt" value={form.speechText} onChange={(e) => setForm({ ...form, speechText: e.target.value })} />
+          <input placeholder="Display Text / Question" value={form.bodyText} onChange={(e) => setForm({ ...form, bodyText: e.target.value })} />
+          <input placeholder="AI Serving Instruction" value={form.aiInstruction} onChange={(e) => setForm({ ...form, aiInstruction: e.target.value })} />
         </div>
+
+        {form.activityType === 'story' && (
+          <div style={{ marginTop: 12, padding: 12, background: '#f8fafc', borderRadius: 8 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <strong>Story Scenes ({form.scenes.length})</strong>
+              <button
+                type="button"
+                onClick={() => setForm({ ...form, scenes: [...form.scenes, { image_url: '', narration: '', speech: '' }] })}
+              >
+                + Add Scene
+              </button>
+            </div>
+            {form.scenes.map((sc, sIdx) => (
+              <div key={sIdx} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr auto', gap: 8, marginBottom: 8 }}>
+                <input
+                  placeholder={`Scene ${sIdx + 1} Image URL`}
+                  value={sc.image_url}
+                  onChange={(e) => {
+                    const next = [...form.scenes];
+                    next[sIdx] = { ...next[sIdx], image_url: e.target.value };
+                    setForm({ ...form, scenes: next });
+                  }}
+                />
+                <input
+                  placeholder={`Scene ${sIdx + 1} Narration`}
+                  value={sc.narration}
+                  onChange={(e) => {
+                    const next = [...form.scenes];
+                    next[sIdx] = { ...next[sIdx], narration: e.target.value };
+                    setForm({ ...form, scenes: next });
+                  }}
+                />
+                <input
+                  placeholder={`Scene ${sIdx + 1} AI Speech`}
+                  value={sc.speech}
+                  onChange={(e) => {
+                    const next = [...form.scenes];
+                    next[sIdx] = { ...next[sIdx], speech: e.target.value };
+                    setForm({ ...form, scenes: next });
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setForm({ ...form, scenes: form.scenes.filter((_, i) => i !== sIdx) })}
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 8 }}>
+              <input placeholder="Story Moral Text" value={form.moralText} onChange={(e) => setForm({ ...form, moralText: e.target.value })} />
+              <input placeholder="Moral Image URL" value={form.moralImageUrl} onChange={(e) => setForm({ ...form, moralImageUrl: e.target.value })} />
+            </div>
+          </div>
+        )}
 
         <div style={{ marginTop: 10, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
           {tags.map((t) => (
