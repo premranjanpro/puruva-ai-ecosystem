@@ -599,9 +599,12 @@ public static class KidsSocialEndpoints
         });
 
         // 16. Record Every Kids Answer (Voice or Tap) for Adaptive Tracking & Admin Analytics
-        app.MapPost("/api/kids/answers/record", async (RecordKidsAnswerDto dto, IDbConnection db) =>
+        app.MapPost("/api/kids/answers/record", async (RecordKidsAnswerDto dto, System.Security.Claims.ClaimsPrincipal cp, IDbConnection db) =>
         {
             await EnsureKidsContentSeededAsync(db);
+            var authUserId = cp.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                ?? cp.FindFirst("sub")?.Value;
+            var effectiveUserId = !string.IsNullOrWhiteSpace(authUserId) ? authUserId : (dto.UserId ?? "");
             await db.ExecuteAsync(@"
                 INSERT INTO kids_answer_history
                     (user_id, call_id, question_id, pattern, difficulty, child_answer, correct_answer, is_correct, input_mode, stars_earned)
@@ -609,7 +612,7 @@ public static class KidsSocialEndpoints
                     (@UserId, @CallId, @QuestionId, @Pattern, @Difficulty, @ChildAnswer, @CorrectAnswer, @IsCorrect, @InputMode, @StarsEarned)",
                 new
                 {
-                    UserId = dto.UserId ?? "",
+                    UserId = effectiveUserId,
                     CallId = dto.CallId ?? "",
                     QuestionId = dto.QuestionId ?? "",
                     Pattern = dto.Pattern ?? "quiz",

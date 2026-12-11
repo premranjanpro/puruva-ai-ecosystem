@@ -6,6 +6,7 @@ import PersonaTasksManager from './components/PersonaTasksManager';
 import PersonaTaskResponsesViewer from './components/PersonaTaskResponsesViewer';
 import MasterPersonasTableView from './components/MasterPersonasTableView';
 import BillingPlansView from './components/BillingPlansView';
+import LearningCatalogView from './components/LearningCatalogView';
 import TelephonyCredentialsManager from './components/TelephonyCredentialsManager';
 import TaskCampaignWizard from './components/TaskCampaignWizard';
 import LiveCampaignDashboard from './components/LiveCampaignDashboard';
@@ -4112,6 +4113,9 @@ function App() {
 
             {settingsSubTab === 'billing' && (
               <BillingPlansView apiFetch={apiFetch} />
+            )}
+            {settingsSubTab === 'learning_catalog' && (
+              <LearningCatalogView apiFetch={apiFetch} />
             )}
             {settingsSubTab === 'personas' && (
               <MasterPersonasTableView

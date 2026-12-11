@@ -115,12 +115,10 @@ class KidsContentClient:
         excl = exclude_ids or set()
         pool = [it for it in items if str(it.get("id", "")) not in excl] or list(items)
         if age is not None:
-            age_matched = [
+            pool = [
                 it for it in pool
                 if int(it.get("age_min") or 3) <= age <= int(it.get("age_max") or 12)
             ]
-            if age_matched:
-                pool = age_matched
         if difficulty:
             d_low = difficulty.lower().strip()
             diff_matched = [it for it in pool if str(it.get("difficulty", "")).lower() == d_low]

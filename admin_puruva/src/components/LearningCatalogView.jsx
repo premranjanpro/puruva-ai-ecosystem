@@ -1,0 +1,219 @@
+import React, { useEffect, useState } from 'react';
+import { BookOpen, Tag, Plus, Save } from 'lucide-react';
+
+export default function LearningCatalogView({ apiFetch }) {
+  const [subjects, setSubjects] = useState([]);
+  const [tags, setTags] = useState([]);
+  const [items, setItems] = useState([]);
+  const [filterSubject, setFilterSubject] = useState('');
+  const [filterTag, setFilterTag] = useState('');
+  const [msg, setMsg] = useState('');
+
+  const [newSubject, setNewSubject] = useState({ id: '', name: '', icon: '📘' });
+  const [newTag, setNewTag] = useState({ id: '', slug: '', name: '' });
+  const [form, setForm] = useState({
+    id: '',
+    title: '',
+    subjectId: 'hindi',
+    topic: '',
+    activityType: 'flashcard',
+    ageMin: 3,
+    ageMax: 8,
+    classLevel: '',
+    difficulty: 'easy',
+    status: 'published',
+    payloadJson: '{}',
+    tagIds: [],
+  });
+
+  const loadAll = async () => {
+    try {
+      const [s, t, c] = await Promise.all([
+        apiFetch('/api/admin/learning/subjects'),
+        apiFetch('/api/admin/learning/tags'),
+        apiFetch(`/api/admin/learning/content?subject_id=${encodeURIComponent(filterSubject)}&tag_id=${encodeURIComponent(filterTag)}`),
+      ]);
+      setSubjects(Array.isArray(s) ? s : []);
+      setTags(Array.isArray(t) ? t : []);
+      setItems(Array.isArray(c) ? c : []);
+    } catch (e) {
+      setMsg(`Load error: ${e.message}`);
+    }
+  };
+
+  useEffect(() => {
+    loadAll();
+  }, [filterSubject, filterTag]);
+
+  const toggleTag = (tid) => {
+    setForm((prev) => ({
+      ...prev,
+      tagIds: prev.tagIds.includes(tid) ? prev.tagIds.filter((x) => x !== tid) : [...prev.tagIds, tid],
+    }));
+  };
+
+  const saveSubject = async (e) => {
+    e.preventDefault();
+    await apiFetch('/api/admin/learning/subjects', { method: 'POST', body: JSON.stringify(newSubject) });
+    setNewSubject({ id: '', name: '', icon: '📘' });
+    await loadAll();
+  };
+
+  const saveTag = async (e) => {
+    e.preventDefault();
+    await apiFetch('/api/admin/learning/tags', { method: 'POST', body: JSON.stringify(newTag) });
+    setNewTag({ id: '', slug: '', name: '' });
+    await loadAll();
+  };
+
+  const saveContent = async (e) => {
+    e.preventDefault();
+    await apiFetch('/api/admin/learning/content', {
+      method: 'POST',
+      body: JSON.stringify({ ...form, ageMin: Number(form.ageMin), ageMax: Number(form.ageMax) }),
+    });
+    setMsg('Learning content saved.');
+    await loadAll();
+  };
+
+  const deleteContent = async (id) => {
+    await apiFetch(`/api/admin/learning/content/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    setMsg(`Deleted "${id}".`);
+    await loadAll();
+  };
+
+  return (
+    <div style={{ padding: 20, maxWidth: 1100 }}>
+      <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <BookOpen size={20} /> Central Learning Catalog (Subjects & Multi-Tags)
+      </h2>
+      {msg && <div style={{ padding: 10, background: '#eef6ff', borderRadius: 8, marginBottom: 12 }}>{msg}</div>}
+
+      {/* Quick Subject & Tag Creators */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 20 }}>
+        <form onSubmit={saveSubject} style={{ padding: 12, border: '1px solid #e5e7eb', borderRadius: 8 }}>
+          <h4 style={{ marginTop: 0 }}>Add Subject</h4>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <input placeholder="id (e.g. gk)" value={newSubject.id} onChange={(e) => setNewSubject({ ...newSubject, id: e.target.value })} required />
+            <input placeholder="Name" value={newSubject.name} onChange={(e) => setNewSubject({ ...newSubject, name: e.target.value })} required />
+            <button type="submit"><Plus size={14} /></button>
+          </div>
+        </form>
+
+        <form onSubmit={saveTag} style={{ padding: 12, border: '1px solid #e5e7eb', borderRadius: 8 }}>
+          <h4 style={{ marginTop: 0 }}>Add Tag</h4>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <input placeholder="id/slug (e.g. flowers)" value={newTag.id} onChange={(e) => setNewTag({ ...newTag, id: e.target.value, slug: e.target.value })} required />
+            <input placeholder="Tag Name" value={newTag.name} onChange={(e) => setNewTag({ ...newTag, name: e.target.value })} required />
+            <button type="submit"><Tag size={14} /></button>
+          </div>
+        </form>
+      </div>
+
+      {/* Create / Edit Content */}
+      <form onSubmit={saveContent} style={{ padding: 16, border: '1px solid #e5e7eb', borderRadius: 10, marginBottom: 20 }}>
+        <h3 style={{ marginTop: 0 }}>Create / Edit Tutorial or Question</h3>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>
+          <input placeholder="Title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required />
+          <select value={form.subjectId} onChange={(e) => setForm({ ...form, subjectId: e.target.value })}>
+            {subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+          <select value={form.activityType} onChange={(e) => setForm({ ...form, activityType: e.target.value })}>
+            <option value="flashcard">flashcard</option>
+            <option value="image_identification">image_identification</option>
+            <option value="multiple_choice">multiple_choice</option>
+            <option value="matching">matching</option>
+            <option value="story">story</option>
+            <option value="puzzle">puzzle</option>
+            <option value="tracing">tracing</option>
+          </select>
+          <input placeholder="Topic" value={form.topic} onChange={(e) => setForm({ ...form, topic: e.target.value })} />
+          <input type="number" placeholder="Age Min" value={form.ageMin} onChange={(e) => setForm({ ...form, ageMin: e.target.value })} />
+          <input type="number" placeholder="Age Max" value={form.ageMax} onChange={(e) => setForm({ ...form, ageMax: e.target.value })} />
+        </div>
+
+        <div style={{ marginTop: 10, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          {tags.map((t) => (
+            <button
+              type="button"
+              key={t.id}
+              onClick={() => toggleTag(t.id)}
+              style={{
+                padding: '4px 10px',
+                borderRadius: 16,
+                border: '1px solid #cbd5e1',
+                background: form.tagIds.includes(t.id) ? '#4f46e5' : '#fff',
+                color: form.tagIds.includes(t.id) ? '#fff' : '#1e293b',
+              }}
+            >
+              #{t.name}
+            </button>
+          ))}
+        </div>
+        <button type="submit" style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <Save size={14} /> Save Content
+        </button>
+      </form>
+
+      {/* Filter & List */}
+      <div style={{ display: 'flex', gap: 10, marginBottom: 12 }}>
+        <select value={filterSubject} onChange={(e) => setFilterSubject(e.target.value)}>
+          <option value="">All Subjects</option>
+          {subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+        </select>
+        <select value={filterTag} onChange={(e) => setFilterTag(e.target.value)}>
+          <option value="">All Tags</option>
+          {tags.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+        </select>
+      </div>
+
+      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+        <thead>
+          <tr style={{ background: '#f5f7fa', textAlign: 'left' }}>
+            <th style={{ padding: 8 }}>Title</th>
+            <th style={{ padding: 8 }}>Subject</th>
+            <th style={{ padding: 8 }}>Type</th>
+            <th style={{ padding: 8 }}>Tags</th>
+            <th style={{ padding: 8 }}>Age</th>
+            <th style={{ padding: 8 }}>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((it) => (
+            <tr key={it.id} style={{ borderBottom: '1px solid #eee' }}>
+              <td style={{ padding: 8 }}>{it.title}</td>
+              <td style={{ padding: 8 }}>{it.subject_id}</td>
+              <td style={{ padding: 8 }}>{it.activity_type}</td>
+              <td style={{ padding: 8 }}>{(it.tag_ids || []).join(', ')}</td>
+              <td style={{ padding: 8 }}>{it.age_min}–{it.age_max}</td>
+              <td style={{ padding: 8, display: 'flex', gap: 6 }}>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setForm({
+                      id: it.id,
+                      title: it.title,
+                      subjectId: it.subject_id,
+                      topic: it.topic || '',
+                      activityType: it.activity_type,
+                      ageMin: it.age_min,
+                      ageMax: it.age_max,
+                      classLevel: it.class_level || '',
+                      difficulty: it.difficulty || 'easy',
+                      status: it.status || 'published',
+                      payloadJson: typeof it.payload === 'string' ? it.payload : JSON.stringify(it.payload || {}),
+                      tagIds: it.tag_ids || [],
+                    })
+                  }
+                >
+                  Edit
+                </button>
+                <button type="button" onClick={() => deleteContent(it.id)}>Delete</button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
