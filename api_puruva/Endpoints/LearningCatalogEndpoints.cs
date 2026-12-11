@@ -151,5 +151,51 @@ public static class LearningCatalogEndpoints
                 new { subject, tag, age, class_level });
             return Results.Ok(new { catalog_version = version, items });
         });
+
+        app.MapGet("/api/kids/parent/analytics", async (System.Security.Claims.ClaimsPrincipal cp, IDbConnection db) =>
+        {
+            var userId = cp.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                ?? cp.FindFirst("sub")?.Value;
+            if (string.IsNullOrWhiteSpace(userId)) return Results.Unauthorized();
+
+            var summary = await db.QueryFirstOrDefaultAsync(@"
+                SELECT
+                    COUNT(*) AS total_attempts,
+                    SUM(CASE WHEN is_correct THEN 1 ELSE 0 END) AS correct_count,
+                    SUM(CASE WHEN NOT is_correct THEN 1 ELSE 0 END) AS incorrect_count,
+                    COALESCE(SUM(stars_earned), 0) AS stars_earned
+                FROM kids_answer_history
+                WHERE user_id = @userId", new { userId });
+
+            return Results.Ok(new { userId, summary });
+        }).RequireAuthorization();
+
+        app.MapPost("/api/admin/learning/migrate-legacy", async (IDbConnection db) =>
+        {
+            var migrated = await LearningCatalogService.MigrateLegacyResourcesAsync(db);
+            return Results.Ok(new { ok = true, migrated });
+        }).RequireAuthorization("AdminOnly");
+
+        app.MapGet("/api/kids/parent/weekly-digest", async (System.Security.Claims.ClaimsPrincipal cp, IDbConnection db) =>
+        {
+            var userId = cp.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                ?? cp.FindFirst("sub")?.Value;
+            if (string.IsNullOrWhiteSpace(userId)) return Results.Unauthorized();
+
+            var row = await db.QueryFirstOrDefaultAsync<dynamic>(@"
+                SELECT
+                    COUNT(*) AS total_attempts,
+                    COALESCE(SUM(CASE WHEN is_correct THEN 1 ELSE 0 END), 0) AS correct_count,
+                    COALESCE(SUM(stars_earned), 0) AS stars_earned
+                FROM kids_answer_history
+                WHERE user_id = @userId AND created_at >= now() - interval '7 days'", new { userId });
+
+            long total = row?.total_attempts ?? 0;
+            long correct = row?.correct_count ?? 0;
+            long stars = row?.stars_earned ?? 0;
+            int accuracy = total > 0 ? (int)Math.Round((correct * 100.0) / total) : 0;
+            var digestText = $"This week: {total} questions practiced, {accuracy}% accuracy, {stars} stars earned!";
+            return Results.Ok(new { userId, total, correct, accuracy, stars, digestText });
+        }).RequireAuthorization();
     }
 }

@@ -8,6 +8,8 @@ export default function LearningCatalogView({ apiFetch }) {
   const [filterSubject, setFilterSubject] = useState('');
   const [filterTag, setFilterTag] = useState('');
   const [msg, setMsg] = useState('');
+  const [previewItem, setPreviewItem] = useState(null);
+  const [previewSceneIdx, setPreviewSceneIdx] = useState(0);
 
   const [newSubject, setNewSubject] = useState({ id: '', name: '', icon: '📘' });
   const [newTag, setNewTag] = useState({ id: '', slug: '', name: '' });
@@ -208,12 +210,59 @@ export default function LearningCatalogView({ apiFetch }) {
                 >
                   Edit
                 </button>
+                <button type="button" onClick={() => { setPreviewItem(it); setPreviewSceneIdx(0); }}>Preview</button>
                 <button type="button" onClick={() => deleteContent(it.id)}>Delete</button>
               </td>
             </tr>
           ))}
         </tbody>
       </table>
+
+      {/* Flutter Bottom-Sheet Live Preview Modal */}
+      {previewItem && (() => {
+        const p = typeof previewItem.payload === 'string'
+          ? (() => { try { return JSON.parse(previewItem.payload); } catch { return {}; } })()
+          : (previewItem.payload || {});
+        const scenes = Array.isArray(p.scenes) ? p.scenes : [];
+        const isStory = previewItem.activity_type === 'story' && scenes.length > 0;
+        const activeScene = isStory ? (scenes[previewSceneIdx] || {}) : p;
+        const imgUrl = activeScene.image_url || p.image_url || '';
+
+        return (
+          <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999 }}>
+            <div style={{ width: 340, background: '#111827', borderRadius: 28, padding: 12, boxShadow: '0 20px 50px rgba(0,0,0,0.4)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                <button type="button" onClick={() => setPreviewItem(null)} style={{ borderRadius: 999, padding: '4px 10px' }}>← Back</button>
+                <span style={{ color: '#9ca3af', fontSize: 11 }}>Flutter Sheet Preview</span>
+              </div>
+              <div style={{ background: '#fff', borderRadius: 20, padding: 14 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                  <strong style={{ fontSize: 15 }}>{previewItem.title}</strong>
+                  <span style={{ fontSize: 11, background: '#eef2ff', color: '#4338ca', padding: '2px 8px', borderRadius: 10 }}>
+                    {isStory ? `Scene ${previewSceneIdx + 1}/${scenes.length}` : previewItem.activity_type}
+                  </span>
+                </div>
+                {imgUrl && (
+                  <img src={imgUrl} alt="" style={{ width: '100%', height: 150, objectFit: 'contain', borderRadius: 12, background: '#f8fafc', marginBottom: 10 }} />
+                )}
+                <p style={{ fontSize: 14, color: '#1f2937', minHeight: 48 }}>
+                  {activeScene.narration || p.question || p.word || previewItem.title}
+                </p>
+                {isStory && (
+                  <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                    <button type="button" style={{ flex: 1 }} disabled={previewSceneIdx === 0} onClick={() => setPreviewSceneIdx((i) => Math.max(0, i - 1))}>
+                      Previous
+                    </button>
+                    <button type="button" style={{ flex: 1 }} disabled={previewSceneIdx + 1 >= scenes.length} onClick={() => setPreviewSceneIdx((i) => Math.min(scenes.length - 1, i + 1))}>
+                      Next Scene
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

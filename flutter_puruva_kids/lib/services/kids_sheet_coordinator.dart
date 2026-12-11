@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../learning/activity_factory.dart';
 
 /// Ensures at most one modal bottom sheet is visible at a time across the Kids app,
 /// preventing stacked/overlapping sheets when AI voice, quiz, or user taps collide.
@@ -62,5 +63,25 @@ class KidsSheetCoordinator {
         _activeContext = null;
       }
     }
+  }
+
+  /// Route any activity directly to the modular zero-scroll ActivityFactory sheets
+  /// instead of the legacy DynamicInteractiveBottomSheet monolith.
+  Future<T?> showActivity<T>({
+    required BuildContext context,
+    required String activityType,
+    required String title,
+    required Map<String, dynamic> payload,
+  }) {
+    return show<T>(
+      context: context,
+      sheetId: 'activity_$activityType',
+      builder: (ctx) => ActivityFactory.build(
+        activityType: activityType,
+        title: title,
+        payload: payload,
+        onClose: () => Navigator.of(ctx).pop(),
+      ),
+    );
   }
 }

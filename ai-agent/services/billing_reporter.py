@@ -80,3 +80,22 @@ class CallUsageTracker:
         except Exception as exc:
             logger.warning(f"[BillingReporter] Failed to flush usage: {exc}")
             return False
+
+    async def start_periodic_tick(self, on_exhausted, interval_seconds: int = 30):
+        import asyncio
+        while True:
+            await asyncio.sleep(interval_seconds)
+            try:
+                client = get_http_client()
+                resp = await client.post(
+                    f"{API_BASE_URL}/api/billing/tick",
+                    json={"userId": self.user_id, "elapsedSeconds": interval_seconds},
+                )
+                if resp.status_code == 200:
+                    data = resp.json()
+                    if data.get("shouldDisconnect"):
+                        logger.warning(f"[BillingReporter] Mid-call cutoff triggered: {data.get('reason')}")
+                        await on_exhausted(data.get("reason", "QUOTA_EXHAUSTED"))
+                        return
+            except Exception as exc:
+                logger.debug(f"[BillingReporter] Tick error: {exc}")

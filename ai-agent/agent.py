@@ -1246,10 +1246,17 @@ async def entrypoint(ctx: JobContext):
         persona_id=getattr(session, "persona_id", None),
     )
 
+    async def _on_billing_exhausted(reason: str):
+        logger.warning(f"[Billing] Disconnecting call due to {reason}")
+        await ctx.room.disconnect()
+
+    tick_task = asyncio.create_task(usage_tracker.start_periodic_tick(_on_billing_exhausted, interval_seconds=30))
+
     # Await Call End
     try:
         await lifecycle_handler.wait_for_disconnect()
     finally:
+        tick_task.cancel()
         recorder.stop_and_save()
         call_trace.log_session_end(session.duration_seconds)
         await usage_tracker.flush()

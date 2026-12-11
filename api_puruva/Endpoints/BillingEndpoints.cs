@@ -172,5 +172,41 @@ public static class BillingEndpoints
 
             return Results.Ok(new { ok = true, minutesRecorded = minutes });
         });
+
+        app.MapPost("/api/billing/tick", async (RecordCallTickDto dto, IDbConnection db) =>
+        {
+            await BillingService.EnsureBillingTablesAsync(db);
+            var tickMinutes = Math.Round(dto.ElapsedSeconds / 60.0m, 4);
+
+            await db.ExecuteAsync(@"
+                UPDATE user_billing_subscriptions
+                SET minutes_used_in_period = minutes_used_in_period + @tickMinutes, updated_at = now()
+                WHERE user_id = @UserId", new { dto.UserId, tickMinutes });
+
+            var rule = await BillingService.ResolveEffectiveBillingAsync(db, dto.UserId, "puruva_kids", 3.00m);
+            if (rule.BillingMode == "unlimited")
+                return Results.Ok(new { shouldDisconnect = false, reason = "OK", remainingFreeMinutes = 999999m });
+
+            if (rule.BillingMode == "quota_hard_stop" && rule.RemainingFreeMinutes <= 0)
+                return Results.Ok(new { shouldDisconnect = true, reason = "QUOTA_EXHAUSTED", remainingFreeMinutes = 0m });
+
+            if (rule.BillingMode == "per_minute" || (rule.BillingMode == "quota_then_per_minute" && rule.RemainingFreeMinutes <= 0))
+            {
+                var charge = Math.Round(tickMinutes * rule.OverageRatePerMinute, 2);
+                if (charge > 0)
+                {
+                    await db.ExecuteAsync(@"
+                        UPDATE wallet_account SET balance = GREATEST(0, balance - @charge), updated_at = now()
+                        WHERE user_id = @UserId", new { dto.UserId, charge });
+                }
+                var bal = await db.ExecuteScalarAsync<decimal?>("SELECT balance FROM wallet_account WHERE user_id = @UserId", new { dto.UserId }) ?? 0m;
+                if (bal <= 0)
+                    return Results.Ok(new { shouldDisconnect = true, reason = "LOW_BALANCE", remainingFreeMinutes = 0m, balance = bal });
+            }
+
+            return Results.Ok(new { shouldDisconnect = false, reason = "OK", remainingFreeMinutes = rule.RemainingFreeMinutes });
+        });
     }
 }
+
+public sealed record RecordCallTickDto(Guid UserId, int ElapsedSeconds);

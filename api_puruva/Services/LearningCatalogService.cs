@@ -82,4 +82,49 @@ public static class LearningCatalogService
             WHERE id = 1
             RETURNING catalog_version");
     }
+
+    public static async Task<int> MigrateLegacyResourcesAsync(IDbConnection db)
+    {
+        await EnsureCatalogTablesAsync(db);
+        var migrated = await db.ExecuteAsync(@"
+            INSERT INTO learning_content (
+                id, title, subject_id, topic, activity_type, age_min, age_max,
+                class_level, difficulty, status, ownership, payload, updated_at
+            )
+            SELECT
+                r.id,
+                COALESCE(NULLIF(r.title, ''), r.id),
+                CASE
+                    WHEN LOWER(COALESCE(r.category, '')) LIKE '%hindi%' OR LOWER(COALESCE(r.language, '')) = 'hindi' THEN 'hindi'
+                    WHEN LOWER(COALESCE(r.category, '')) LIKE '%math%' OR LOWER(COALESCE(r.category, '')) LIKE '%number%' THEN 'math'
+                    WHEN LOWER(COALESCE(r.category, '')) LIKE '%science%' OR LOWER(COALESCE(r.category, '')) LIKE '%flower%' OR LOWER(COALESCE(r.category, '')) LIKE '%animal%' THEN 'science'
+                    WHEN LOWER(COALESCE(r.category, '')) LIKE '%social%' OR LOWER(COALESCE(r.category, '')) LIKE '%india%' THEN 'social_science'
+                    ELSE 'english'
+                END,
+                r.category,
+                COALESCE(NULLIF(r.type, ''), 'flashcard'),
+                COALESCE(r.age_min, 3),
+                COALESCE(r.age_max, 12),
+                r.class_level,
+                COALESCE(NULLIF(r.difficulty, ''), 'easy'),
+                CASE WHEN COALESCE(r.is_active, TRUE) THEN 'published' ELSE 'draft' END,
+                'admin',
+                jsonb_build_object(
+                    'question', r.question_text,
+                    'image_url', r.image_url,
+                    'options', r.options_json,
+                    'correct_answer', r.correct_answer,
+                    'hint', r.hint,
+                    'explanation', r.explanation
+                ),
+                now()
+            FROM kids_resource r
+            ON CONFLICT (id) DO NOTHING;");
+
+        if (migrated > 0)
+        {
+            await BumpCatalogVersionAsync(db);
+        }
+        return migrated;
+    }
 }

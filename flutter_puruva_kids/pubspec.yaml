@@ -45,7 +45,3 @@ flutter:
     - assets/sounds/call_disconnect.mp3
     - assets/sounds/call_reconnect.mp3
     - assets/characters/
-    - assets/images/alphabets/
-    - assets/images/varnamala/
-    - assets/images/numbers/
-    - assets/images/words/
