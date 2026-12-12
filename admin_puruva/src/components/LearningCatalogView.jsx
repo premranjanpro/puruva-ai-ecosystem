@@ -145,16 +145,16 @@ export default function LearningCatalogView({ apiFetch }) {
       </div>
 
       {/* Filter Row & Add Button (Single Horizontal Row) */}
-      <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 14, flexWrap: 'wrap' }}>
-        <select value={filterSubject} onChange={(e) => setFilterSubject(e.target.value)} style={{ minWidth: 160 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 12, alignItems: 'center', marginBottom: 16, padding: 12, background: '#f8fafc', borderRadius: 10, border: '1px solid #e2e8f0' }}>
+        <select value={filterSubject} onChange={(e) => setFilterSubject(e.target.value)} style={{ width: '100%' }}>
           <option value="">All Subjects</option>
           {subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
-        <select value={filterTag} onChange={(e) => setFilterTag(e.target.value)} style={{ minWidth: 160 }}>
+        <select value={filterTag} onChange={(e) => setFilterTag(e.target.value)} style={{ width: '100%' }}>
           <option value="">All Tags</option>
           {tags.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
         </select>
-        <button type="button" onClick={() => setShowContentModal(true)} style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
+        <button type="button" onClick={() => setShowContentModal(true)} style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: '#4f46e5', color: '#fff', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', whiteSpace: 'nowrap' }}>
           <Plus size={14} /> Add Content
         </button>
       </div>
