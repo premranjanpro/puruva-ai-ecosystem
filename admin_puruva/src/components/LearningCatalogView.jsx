@@ -10,6 +10,7 @@ export default function LearningCatalogView({ apiFetch }) {
   const [msg, setMsg] = useState('');
   const [previewItem, setPreviewItem] = useState(null);
   const [previewSceneIdx, setPreviewSceneIdx] = useState(0);
+  const [showContentModal, setShowContentModal] = useState(false);
 
   const [newSubject, setNewSubject] = useState({ id: '', name: '', icon: '📘' });
   const [newTag, setNewTag] = useState({ id: '', slug: '', name: '' });
@@ -103,6 +104,7 @@ export default function LearningCatalogView({ apiFetch }) {
       }),
     });
     setMsg('Learning content saved.');
+    setShowContentModal(false);
     await loadAll();
   };
 
@@ -140,9 +142,29 @@ export default function LearningCatalogView({ apiFetch }) {
         </form>
       </div>
 
-      {/* Create / Edit Content */}
-      <form onSubmit={saveContent} style={{ padding: 16, border: '1px solid #e5e7eb', borderRadius: 10, marginBottom: 20 }}>
-        <h3 style={{ marginTop: 0 }}>Create / Edit Tutorial or Question</h3>
+      {/* Filter Row & Add Button (Single Horizontal Row) */}
+      <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 14, flexWrap: 'wrap' }}>
+        <select value={filterSubject} onChange={(e) => setFilterSubject(e.target.value)} style={{ minWidth: 160 }}>
+          <option value="">All Subjects</option>
+          {subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+        </select>
+        <select value={filterTag} onChange={(e) => setFilterTag(e.target.value)} style={{ minWidth: 160 }}>
+          <option value="">All Tags</option>
+          {tags.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+        </select>
+        <button type="button" onClick={() => setShowContentModal(true)} style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
+          <Plus size={14} /> Add Content
+        </button>
+      </div>
+
+      {/* Create / Edit Content Modal */}
+      {showContentModal && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9998 }}>
+          <form onSubmit={saveContent} style={{ width: '92%', maxWidth: 780, maxHeight: '88vh', overflowY: 'auto', background: '#fff', padding: 20, borderRadius: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <h3 style={{ margin: 0 }}>Create / Edit Tutorial or Question</h3>
+              <button type="button" onClick={() => setShowContentModal(false)}>✕</button>
+            </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>
           <input placeholder="Title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required />
           <select value={form.subjectId} onChange={(e) => setForm({ ...form, subjectId: e.target.value })}>
@@ -247,19 +269,9 @@ export default function LearningCatalogView({ apiFetch }) {
         <button type="submit" style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
           <Save size={14} /> Save Content
         </button>
-      </form>
-
-      {/* Filter & List */}
-      <div style={{ display: 'flex', gap: 10, marginBottom: 12 }}>
-        <select value={filterSubject} onChange={(e) => setFilterSubject(e.target.value)}>
-          <option value="">All Subjects</option>
-          {subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </select>
-        <select value={filterTag} onChange={(e) => setFilterTag(e.target.value)}>
-          <option value="">All Tags</option>
-          {tags.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-        </select>
-      </div>
+          </form>
+        </div>
+      )}
 
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
         <thead>
@@ -283,7 +295,7 @@ export default function LearningCatalogView({ apiFetch }) {
               <td style={{ padding: 8, display: 'flex', gap: 6 }}>
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
                     setForm({
                       id: it.id,
                       title: it.title,
@@ -297,8 +309,9 @@ export default function LearningCatalogView({ apiFetch }) {
                       status: it.status || 'published',
                       payloadJson: typeof it.payload === 'string' ? it.payload : JSON.stringify(it.payload || {}),
                       tagIds: it.tag_ids || [],
-                    })
-                  }
+                    });
+                    setShowContentModal(true);
+                  }}
                 >
                   Edit
                 </button>

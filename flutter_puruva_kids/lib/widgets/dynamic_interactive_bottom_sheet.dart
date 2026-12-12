@@ -563,8 +563,11 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
         (widget.sheetData['visual_image_url']?.toString().isNotEmpty ?? false) ||
         (widget.sheetData['has_image'] == true);
 
-    return Container(
-      constraints: widget.isEmbedded ? null : BoxConstraints(
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Container(
+          constraints: widget.isEmbedded ? null : BoxConstraints(
         maxHeight: MediaQuery.of(context).size.height * 0.82,
       ),
       padding: EdgeInsets.symmetric(
@@ -841,6 +844,22 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
           ),
         ),
       ),
+    ),
+        if (!widget.isEmbedded)
+          Positioned(
+            top: -48,
+            left: 12,
+            child: Material(
+              color: Colors.black54,
+              shape: const CircleBorder(),
+              child: IconButton(
+                icon: const Icon(Icons.arrow_back_ios_new, size: 18, color: Colors.white),
+                onPressed: () => Navigator.of(context).maybePop(),
+                tooltip: 'Back',
+              ),
+            ),
+          ),
+      ],
     );
   }
 
