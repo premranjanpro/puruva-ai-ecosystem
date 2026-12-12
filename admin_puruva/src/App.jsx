@@ -97,6 +97,7 @@ function App() {
     if (raw === 'settings/tasks/create' || raw === 'tasks/create') return { tab: 'settings', sub: 'tasks_create' };
     if (raw === 'settings/campaigns/live' || raw === 'campaigns/live') return { tab: 'settings', sub: 'campaigns_live' };
     if (raw === 'settings/webhooks' || raw === 'webhooks') return { tab: 'settings', sub: 'webhooks' };
+    if (raw === 'puruva_kids/taxonomy' || raw === 'puruva_kids/materials') return { tab: 'settings', sub: 'learning_catalog' };
     if (raw === 'ai_calling') return { tab: 'ai_calling', sub: '' };
     if (raw === 'dashboard') return { tab: 'dashboard', sub: '' };
     const parts = raw.split('/');
