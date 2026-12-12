@@ -1877,19 +1877,39 @@ function App() {
             )}
           </div>
 
-          {/* Puruva Kids Workspace (Isolated Kids Admin) */}
-          <button
-            className={`nav-button ${tab === 'puruva_kids' ? 'active' : ''}`}
-            onClick={() => {
-              setTab('puruva_kids');
-              window.location.hash = '#/puruva_kids';
-              setActiveDropdown(null);
-            }}
-            style={{ background: tab === 'puruva_kids' ? 'rgba(245, 158, 11, 0.18)' : undefined, color: tab === 'puruva_kids' ? '#fbbf24' : undefined }}
-          >
-            <Sparkles size={14} />
-            Puruva Kids
-          </button>
+          {/* Puruva Kids Workspace (with Sub-Menu) */}
+          <div className="nav-dropdown-wrapper" style={{ position: 'relative' }}>
+            <button
+              className={`nav-button ${tab === 'puruva_kids' || (tab === 'settings' && settingsSubTab === 'learning_catalog') ? 'active' : ''}`}
+              onClick={() => setActiveDropdown(activeDropdown === 'puruva_kids' ? null : 'puruva_kids')}
+              style={{ background: tab === 'puruva_kids' ? 'rgba(245, 158, 11, 0.18)' : undefined, color: tab === 'puruva_kids' ? '#fbbf24' : undefined }}
+            >
+              <Sparkles size={14} />
+              Puruva Kids
+              <ChevronDown size={13} />
+            </button>
+            {activeDropdown === 'puruva_kids' && (
+              <div className="nav-dropdown-menu" style={{ position: 'absolute', top: '100%', left: 0, minWidth: 230, background: '#1e293b', borderRadius: 10, padding: 6, boxShadow: '0 10px 25px rgba(0,0,0,0.35)', zIndex: 999 }}>
+                {[
+                  { label: '👥 Users', hash: '#/puruva_kids/users', action: () => { setTab('puruva_kids'); window.location.hash = '#/puruva_kids/users'; } },
+                  { label: '📞 Live Call', hash: '#/puruva_kids/live_call', action: () => { setTab('puruva_kids'); window.location.hash = '#/puruva_kids/live_call'; } },
+                  { label: '📊 Session Progress', hash: '#/puruva_kids/progress', action: () => { setTab('puruva_kids'); window.location.hash = '#/puruva_kids/progress'; } },
+                  { label: '🏷️ Taxonomy (Lang / Subject / Tags / Class)', hash: '#/puruva_kids/taxonomy', action: () => { setTab('settings'); setSettingsSubTab('learning_catalog'); window.location.hash = '#/puruva_kids/taxonomy'; } },
+                  { label: '🔔 Notifications', hash: '#/puruva_kids/notifications', action: () => { setTab('puruva_kids'); window.location.hash = '#/puruva_kids/notifications'; } },
+                  { label: '📚 Study Materials', hash: '#/puruva_kids/materials', action: () => { setTab('settings'); setSettingsSubTab('learning_catalog'); window.location.hash = '#/puruva_kids/materials'; } },
+                ].map((item) => (
+                  <button
+                    key={item.hash}
+                    type="button"
+                    onClick={() => { item.action(); setActiveDropdown(null); }}
+                    style={{ display: 'block', width: '100%', textAlign: 'left', padding: '8px 12px', background: 'transparent', border: 'none', color: '#f8fafc', fontSize: 13, borderRadius: 6, cursor: 'pointer' }}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
 
           {/* AI Calling (with Dropdown - contains ALL AI Parts) */}
           <div 
