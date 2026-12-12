@@ -2447,7 +2447,29 @@ function App() {
                         </select>
                       </td>
                       <td>{formatJoinDate(u.created_at)}</td>
-                      <td><span className={`pill-badge ${u.status}`}>{u.status}</span></td>
+                      <td>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleUserStatus(u.id, u.status)}
+                          title={u.status === 'active' ? 'Click to Deactivate' : 'Click to Activate'}
+                          style={{
+                            padding: '4px 12px',
+                            borderRadius: '999px',
+                            border: u.status === 'active' ? '1px solid #bbf7d0' : '1px solid #fecaca',
+                            background: u.status === 'active' ? '#dcfce7' : '#fee2e2',
+                            color: u.status === 'active' ? '#15803d' : '#b91c1c',
+                            fontSize: '11px',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                          }}
+                        >
+                          {u.status === 'active' ? <CheckCircle2 size={12} /> : <Ban size={12} />}
+                          {u.status === 'active' ? 'Active' : 'Deactive'}
+                        </button>
+                      </td>
                       <td>
                         <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
                           <button 
@@ -2458,11 +2480,6 @@ function App() {
                           >
                             <PhoneCall size={12} /> Call
                           </button>
-                          {u.status === 'active' ? (
-                            <button className="btn-primary" style={{ backgroundColor: '#10b981', borderColor: '#10b981', padding: '4px 8px', fontSize: '11px', display: 'inline-flex', alignItems: 'center', gap: '4px' }} onClick={() => handleToggleUserStatus(u.id, u.status)} title="Click to Deactivate"><CheckCircle2 size={12} /> Active</button>
-                          ) : (
-                            <button className="btn-danger" style={{ padding: '4px 8px', fontSize: '11px', display: 'inline-flex', alignItems: 'center', gap: '4px' }} onClick={() => handleToggleUserStatus(u.id, u.status)} title="Click to Activate"><Ban size={12} /> Deactive</button>
-                          )}
                           {u.role === 'host' ? (
                             <button className="btn-danger" style={{ backgroundColor: '#f97316', borderColor: '#f97316', color: '#ffffff', padding: '4px 8px', fontSize: '11px', display: 'inline-flex', alignItems: 'center', gap: '4px' }} onClick={() => handleDemoteToUser(u.id)}><UserX size={12} /> Make User</button>
                           ) : (
