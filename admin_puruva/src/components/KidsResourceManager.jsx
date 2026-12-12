@@ -355,8 +355,8 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
         </div>
       </div>
 
-      {/* Clean Ordered Filters: Age Group -> Language -> Category -> Difficulty -> Search */}
-      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '16px', padding: '10px', background: '#f8fafc', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
+      {/* Clean Ordered Filters: Age Group -> Language -> Category -> Difficulty -> Search (Single Row) */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: '10px', alignItems: 'center', marginBottom: '16px', padding: '10px', background: '#f8fafc', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
         <select value={filterAgeGroup} onChange={(e) => setFilterAgeGroup(e.target.value)} style={inputStyle}>
           <option value="">1. All Age Groups</option>
           {ageGroups.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
