@@ -197,5 +197,86 @@ public static class LearningCatalogEndpoints
             var digestText = $"This week: {total} questions practiced, {accuracy}% accuracy, {stars} stars earned!";
             return Results.Ok(new { userId, total, correct, accuracy, stars, digestText });
         }).RequireAuthorization();
+
+        // Scheduled App Offline Window + Audit Log
+        app.MapGet("/api/admin/kids/offline-schedule", async (IDbConnection db) =>
+        {
+            await db.ExecuteAsync(@"
+                CREATE TABLE IF NOT EXISTS kids_offline_schedule_log (
+                    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    from_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    to_at TIMESTAMPTZ NULL,
+                    target_age_group VARCHAR(64) NULL,
+                    target_class VARCHAR(64) NULL,
+                    target_gender VARCHAR(32) NULL,
+                    target_city VARCHAR(120) NULL,
+                    reason TEXT NULL,
+                    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );");
+            var rows = await db.QueryAsync("SELECT * FROM kids_offline_schedule_log ORDER BY created_at DESC LIMIT 100");
+            return Results.Ok(rows);
+        }).RequireAuthorization("AdminOnly");
+
+        app.MapPost("/api/admin/kids/offline-schedule", async (UpsertOfflineScheduleDto dto, IDbConnection db) =>
+        {
+            await db.ExecuteAsync(@"
+                INSERT INTO kids_offline_schedule_log (from_at, to_at, target_age_group, target_class, target_gender, target_city, reason, is_active)
+                VALUES (COALESCE(@FromAt, now()), @ToAt, @TargetAgeGroup, @TargetClass, @TargetGender, @TargetCity, @Reason, TRUE)", dto);
+            return Results.Ok(new { ok = true });
+        }).RequireAuthorization("AdminOnly");
+
+        // Targeted & Scheduled Notifications
+        app.MapGet("/api/admin/kids/targeted-notifications", async (IDbConnection db) =>
+        {
+            await db.ExecuteAsync(@"
+                CREATE TABLE IF NOT EXISTS kids_targeted_notifications (
+                    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    title VARCHAR(200) NOT NULL,
+                    body TEXT NOT NULL,
+                    send_mode VARCHAR(32) NOT NULL DEFAULT 'instant',
+                    scheduled_at TIMESTAMPTZ NULL,
+                    visible_from TIMESTAMPTZ NULL,
+                    visible_to TIMESTAMPTZ NULL,
+                    target_age_group VARCHAR(64) NULL,
+                    target_class VARCHAR(64) NULL,
+                    target_gender VARCHAR(32) NULL,
+                    target_city VARCHAR(120) NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );");
+            var rows = await db.QueryAsync("SELECT * FROM kids_targeted_notifications ORDER BY created_at DESC LIMIT 100");
+            return Results.Ok(rows);
+        }).RequireAuthorization("AdminOnly");
+
+        app.MapPost("/api/admin/kids/targeted-notifications", async (UpsertTargetedNotificationDto dto, IDbConnection db) =>
+        {
+            await db.ExecuteAsync(@"
+                INSERT INTO kids_targeted_notifications (title, body, send_mode, scheduled_at, visible_from, visible_to, target_age_group, target_class, target_gender, target_city)
+                VALUES (@Title, @Body, COALESCE(@SendMode, 'instant'), @ScheduledAt, @VisibleFrom, @VisibleTo, @TargetAgeGroup, @TargetClass, @TargetGender, @TargetCity)", dto);
+            return Results.Ok(new { ok = true });
+        }).RequireAuthorization("AdminOnly");
     }
 }
+
+public sealed record UpsertOfflineScheduleDto(
+    DateTimeOffset? FromAt,
+    DateTimeOffset? ToAt,
+    string? TargetAgeGroup,
+    string? TargetClass,
+    string? TargetGender,
+    string? TargetCity,
+    string? Reason
+);
+
+public sealed record UpsertTargetedNotificationDto(
+    string Title,
+    string Body,
+    string? SendMode,
+    DateTimeOffset? ScheduledAt,
+    DateTimeOffset? VisibleFrom,
+    DateTimeOffset? VisibleTo,
+    string? TargetAgeGroup,
+    string? TargetClass,
+    string? TargetGender,
+    string? TargetCity
+);
