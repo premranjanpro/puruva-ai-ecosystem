@@ -27,6 +27,7 @@ export default function LearningCatalogView({ apiFetch }) {
     status: 'published',
     persona: 'puruva',
     aiInstruction: '',
+    aiCommands: '',
     imageUrl: '',
     speechText: '',
     bodyText: '',
@@ -86,6 +87,7 @@ export default function LearningCatalogView({ apiFetch }) {
       question: form.bodyText,
       persona: form.persona,
       ai_instruction: form.aiInstruction,
+      ai_commands: (form.aiCommands || '').split(',').map((s) => s.trim()).filter(Boolean),
       ...(form.activityType === 'story'
         ? {
             scenes: form.scenes,
@@ -191,6 +193,7 @@ export default function LearningCatalogView({ apiFetch }) {
           <input placeholder="Voice / Speech Prompt" value={form.speechText} onChange={(e) => setForm({ ...form, speechText: e.target.value })} />
           <input placeholder="Display Text / Question" value={form.bodyText} onChange={(e) => setForm({ ...form, bodyText: e.target.value })} />
           <input placeholder="AI Serving Instruction" value={form.aiInstruction} onChange={(e) => setForm({ ...form, aiInstruction: e.target.value })} />
+          <input placeholder="AI Voice Commands (comma-separated, e.g. open taj mahal pic, taj mahal kholo)" value={form.aiCommands} onChange={(e) => setForm({ ...form, aiCommands: e.target.value })} />
         </div>
 
         {form.activityType === 'story' && (

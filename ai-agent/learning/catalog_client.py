@@ -51,6 +51,26 @@ def get_full_alphabet_deck(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return sorted(deck, key=lambda x: str(x.get("id", "")))
 
 
+def find_by_voice_command(items: List[Dict[str, Any]], utterance: str) -> Optional[Dict[str, Any]]:
+    """Matches a spoken command (e.g. 'open taj mahal pic', 'taj mahal kholo') directly to a catalog item."""
+    text = (utterance or "").strip().lower()
+    if not text:
+        return None
+    for it in items:
+        payload = it.get("payload") or {}
+        if isinstance(payload, str):
+            try:
+                payload = json.loads(payload)
+            except Exception:
+                payload = {}
+        commands = payload.get("ai_commands") or []
+        for cmd in commands:
+            c = str(cmd).strip().lower()
+            if c and c in text:
+                return it
+    return None
+
+
 async def fetch_learning_items(
     subject: Optional[str] = None,
     tag: Optional[str] = None,
