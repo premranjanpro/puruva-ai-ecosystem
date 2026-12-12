@@ -222,7 +222,21 @@ public static class LearningCatalogEndpoints
         {
             await db.ExecuteAsync(@"
                 INSERT INTO kids_offline_schedule_log (from_at, to_at, target_age_group, target_class, target_gender, target_city, reason, is_active)
-                VALUES (COALESCE(@FromAt, now()), @ToAt, @TargetAgeGroup, @TargetClass, @TargetGender, @TargetCity, @Reason, TRUE)", dto);
+                VALUES (
+                    COALESCE(@FromAt, now()), @ToAt,
+                    @AgeGroupsCsv, @ClassesCsv, @GendersCsv, @CitiesCsv,
+                    @Reason, TRUE
+                )",
+                new
+                {
+                    dto.FromAt,
+                    dto.ToAt,
+                    AgeGroupsCsv = string.Join(",", dto.TargetAgeGroups is { Length: > 0 } ? dto.TargetAgeGroups : ["all"]),
+                    ClassesCsv = string.Join(",", dto.TargetClasses is { Length: > 0 } ? dto.TargetClasses : ["all"]),
+                    GendersCsv = string.Join(",", dto.TargetGenders is { Length: > 0 } ? dto.TargetGenders : ["all"]),
+                    CitiesCsv = string.Join(",", dto.TargetCities is { Length: > 0 } ? dto.TargetCities : ["all"]),
+                    dto.Reason
+                });
             return Results.Ok(new { ok = true });
         }).RequireAuthorization("AdminOnly");
 
@@ -252,7 +266,23 @@ public static class LearningCatalogEndpoints
         {
             await db.ExecuteAsync(@"
                 INSERT INTO kids_targeted_notifications (title, body, send_mode, scheduled_at, visible_from, visible_to, target_age_group, target_class, target_gender, target_city)
-                VALUES (@Title, @Body, COALESCE(@SendMode, 'instant'), @ScheduledAt, @VisibleFrom, @VisibleTo, @TargetAgeGroup, @TargetClass, @TargetGender, @TargetCity)", dto);
+                VALUES (
+                    @Title, @Body, COALESCE(@SendMode, 'instant'), @ScheduledAt, @VisibleFrom, @VisibleTo,
+                    @AgeGroupsCsv, @ClassesCsv, @GendersCsv, @CitiesCsv
+                )",
+                new
+                {
+                    dto.Title,
+                    dto.Body,
+                    dto.SendMode,
+                    dto.ScheduledAt,
+                    dto.VisibleFrom,
+                    dto.VisibleTo,
+                    AgeGroupsCsv = string.Join(",", dto.TargetAgeGroups is { Length: > 0 } ? dto.TargetAgeGroups : ["all"]),
+                    ClassesCsv = string.Join(",", dto.TargetClasses is { Length: > 0 } ? dto.TargetClasses : ["all"]),
+                    GendersCsv = string.Join(",", dto.TargetGenders is { Length: > 0 } ? dto.TargetGenders : ["all"]),
+                    CitiesCsv = string.Join(",", dto.TargetCities is { Length: > 0 } ? dto.TargetCities : ["all"])
+                });
             return Results.Ok(new { ok = true });
         }).RequireAuthorization("AdminOnly");
     }
@@ -261,10 +291,10 @@ public static class LearningCatalogEndpoints
 public sealed record UpsertOfflineScheduleDto(
     DateTimeOffset? FromAt,
     DateTimeOffset? ToAt,
-    string? TargetAgeGroup,
-    string? TargetClass,
-    string? TargetGender,
-    string? TargetCity,
+    string[]? TargetAgeGroups,
+    string[]? TargetClasses,
+    string[]? TargetGenders,
+    string[]? TargetCities,
     string? Reason
 );
 
@@ -275,8 +305,8 @@ public sealed record UpsertTargetedNotificationDto(
     DateTimeOffset? ScheduledAt,
     DateTimeOffset? VisibleFrom,
     DateTimeOffset? VisibleTo,
-    string? TargetAgeGroup,
-    string? TargetClass,
-    string? TargetGender,
-    string? TargetCity
+    string[]? TargetAgeGroups,
+    string[]? TargetClasses,
+    string[]? TargetGenders,
+    string[]? TargetCities
 );
