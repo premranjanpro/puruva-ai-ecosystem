@@ -4149,10 +4149,20 @@ function App() {
             )}
 
             {settingsSubTab === 'billing' && (
-              <BillingPlansView apiFetch={apiFetch} />
+              <BillingPlansView apiFetch={async (url, opts = {}) => {
+                const token = localStorage.getItem('admin_token') || localStorage.getItem('token') || '';
+                const res = await fetch(url, { ...opts, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(opts.headers || {}) } });
+                if (!res.ok) throw new Error(await res.text() || `HTTP ${res.status}`);
+                return res.json();
+              }} />
             )}
             {settingsSubTab === 'learning_catalog' && (
-              <LearningCatalogView apiFetch={apiFetch} />
+              <LearningCatalogView apiFetch={async (url, opts = {}) => {
+                const token = localStorage.getItem('admin_token') || localStorage.getItem('token') || '';
+                const res = await fetch(url, { ...opts, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(opts.headers || {}) } });
+                if (!res.ok) throw new Error(await res.text() || `HTTP ${res.status}`);
+                return res.json();
+              }} />
             )}
             {settingsSubTab === 'personas' && (
               <MasterPersonasTableView
