@@ -226,5 +226,84 @@ async def register_kids_concern(user_id: str, concern_text: str, contact_prefere
     return json.dumps(res, ensure_ascii=False)
 
 
+@mcp.tool()
+async def guided_teaching_step(
+    user_id: str,
+    stage: str = "teach",
+    topic: str = "random",
+    age: int = 6,
+    question_id: str = "",
+    answer: str = "",
+    is_correct: bool = False,
+) -> str:
+    """Orchestrate the Guided Teaching Loop: teach -> ask -> hint -> evaluate (with next recommendation)."""
+    from mcp_server.kids_content_client import KidsContentClient
+    client = KidsContentClient.get_instance()
+    s = (stage or "teach").lower()
+
+    if s == "teach":
+        card = await client.pick_learning_card(kind="alphabet", age=age)
+        return json.dumps({"stage": "teach", "lesson": card or {}}, ensure_ascii=False)
+    if s == "ask":
+        quiz = await client.pick_quiz(topic=topic, age=age)
+        return json.dumps({"stage": "ask", "quiz": quiz or {}}, ensure_ascii=False)
+    if s == "evaluate":
+        res = await client.submit_answer(user_id=user_id, question_id=question_id, answer=answer, is_correct=is_correct)
+        nxt = await client.recommend_next_activity(user_id=user_id, age=age)
+        return json.dumps({"stage": "evaluate", "result": res, "next_activity": nxt or {}}, ensure_ascii=False)
+    return json.dumps({"stage": s, "message": "Give a gentle hint without revealing the final answer."}, ensure_ascii=False)
+
+
+@mcp.tool()
+async def build_livekit_screen_sync(
+    content_type: str = "quiz",
+    topic: str = "random",
+    age: int = 6,
+) -> str:
+    """Build a LiveKit data-channel payload (kids_activity_sync) so Flutter renders visuals in sync with Voice AI."""
+    from mcp_server.kids_content_client import KidsContentClient
+    client = KidsContentClient.get_instance()
+    ctype = (content_type or "quiz").lower()
+    if ctype in ("quiz", "question"):
+        item = await client.pick_quiz(topic=topic, age=age)
+    elif ctype == "puzzle":
+        item = await client.pick_puzzle(topic=topic, age=age)
+    elif ctype == "story":
+        item = await client.pick_story(theme=topic, age=age)
+    else:
+        item = await client.pick_learning_card(kind=ctype, age=age)
+
+    payload = {
+        "type": "kids_activity_sync",
+        "content_type": ctype,
+        "item": item or {},
+    }
+    return json.dumps(payload, ensure_ascii=False)
+
+
+@mcp.tool()
+async def get_adaptive_difficulty(
+    recent_correct: int = 0,
+    recent_total: int = 0,
+    current_difficulty: str = "easy",
+) -> str:
+    """Compute adaptive difficulty (easy -> medium -> hard) based on recent accuracy."""
+    levels = ["easy", "medium", "hard"]
+    cur = (current_difficulty or "easy").lower()
+    idx = levels.index(cur) if cur in levels else 0
+    acc = (recent_correct / recent_total) if recent_total > 0 else 0.5
+
+    if recent_total >= 3 and acc >= 0.8 and idx < 2:
+        idx += 1
+    elif recent_total >= 3 and acc < 0.4 and idx > 0:
+        idx -= 1
+
+    return json.dumps({
+        "difficulty": levels[idx],
+        "accuracy": round(acc, 2),
+        "previous_difficulty": cur,
+    }, ensure_ascii=False)
+
+
 if __name__ == "__main__":
     mcp.run()

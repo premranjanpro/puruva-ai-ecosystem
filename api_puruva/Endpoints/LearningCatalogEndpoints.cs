@@ -198,6 +198,45 @@ public static class LearningCatalogEndpoints
             return Results.Ok(new { userId, total, correct, accuracy, stars, digestText });
         }).RequireAuthorization();
 
+        // Unified Admin Taxonomy CRUD (class, language, course, difficulty)
+        app.MapGet("/api/admin/learning/taxonomy", async (string? kind, IDbConnection db) =>
+        {
+            await EnsureLearningTaxonomyTableAsync(db);
+            var rows = await db.QueryAsync<dynamic>(@"
+                SELECT id, kind, name, sort_order, is_active
+                FROM learning_taxonomy_item
+                WHERE (@kind IS NULL OR @kind = '' OR kind = @kind)
+                ORDER BY sort_order ASC, name ASC",
+                new { kind });
+            return Results.Ok(rows);
+        });
+
+        app.MapPost("/api/admin/learning/taxonomy", async (LearningTaxonomyUpsertDto dto, IDbConnection db) =>
+        {
+            await EnsureLearningTaxonomyTableAsync(db);
+            if (string.IsNullOrWhiteSpace(dto.Kind) || string.IsNullOrWhiteSpace(dto.Name))
+                return Results.BadRequest(new { error = "kind and name are required" });
+
+            var id = string.IsNullOrWhiteSpace(dto.Id)
+                ? $"{dto.Kind.Trim().ToLowerInvariant()}_{dto.Name.Trim().ToLowerInvariant().Replace(" ", "_")}"
+                : dto.Id.Trim();
+
+            await db.ExecuteAsync(@"
+                INSERT INTO learning_taxonomy_item (id, kind, name, sort_order, is_active)
+                VALUES (@Id, @Kind, @Name, @SortOrder, TRUE)
+                ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, sort_order = EXCLUDED.sort_order, is_active = TRUE",
+                new { Id = id, Kind = dto.Kind.Trim().ToLowerInvariant(), Name = dto.Name.Trim(), SortOrder = dto.SortOrder ?? 0 });
+
+            return Results.Ok(new { success = true, id });
+        });
+
+        app.MapDelete("/api/admin/learning/taxonomy/{id}", async (string id, IDbConnection db) =>
+        {
+            await EnsureLearningTaxonomyTableAsync(db);
+            await db.ExecuteAsync("DELETE FROM learning_taxonomy_item WHERE id = @id", new { id });
+            return Results.Ok(new { success = true });
+        });
+
         // Authoritative Answer Evaluation + Duplicate Reward Prevention
         app.MapPost("/api/kids/learning/submit-answer", async (SubmitKidsAnswerDto dto, System.Security.Claims.ClaimsPrincipal cp, IDbConnection db) =>
         {
@@ -356,6 +395,16 @@ public static class LearningCatalogEndpoints
             return Results.Ok(new { ok = true });
         }).RequireAuthorization("AdminOnly");
     }
+
+    private static Task EnsureLearningTaxonomyTableAsync(IDbConnection db) =>
+        db.ExecuteAsync(@"
+            CREATE TABLE IF NOT EXISTS learning_taxonomy_item (
+                id VARCHAR(128) PRIMARY KEY,
+                kind VARCHAR(32) NOT NULL,
+                name VARCHAR(128) NOT NULL,
+                sort_order INT NOT NULL DEFAULT 0,
+                is_active BOOLEAN NOT NULL DEFAULT TRUE
+            );");
 }
 
 public sealed record UpsertOfflineScheduleDto(
@@ -390,4 +439,11 @@ public sealed record SubmitKidsAnswerDto(
     string? Difficulty,
     string? InputMode,
     int? RewardStars
+);
+
+public sealed record LearningTaxonomyUpsertDto(
+    string? Id,
+    string Kind,
+    string Name,
+    int? SortOrder
 );

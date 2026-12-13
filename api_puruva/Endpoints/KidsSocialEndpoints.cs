@@ -573,6 +573,73 @@ public static class KidsSocialEndpoints
             return Results.Ok(new { success = true, id, status = "open" });
         });
 
+        // 12c. Daily 3-Minute Streak & Mystery Chest
+        app.MapGet("/api/kids/daily-goal", async (string user_id, IDbConnection db) =>
+        {
+            await db.ExecuteAsync(@"
+                CREATE TABLE IF NOT EXISTS kids_daily_goal_claim (
+                    user_id VARCHAR(128) NOT NULL,
+                    claim_date DATE NOT NULL DEFAULT CURRENT_DATE,
+                    bonus_stars INT NOT NULL DEFAULT 20,
+                    claimed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    PRIMARY KEY (user_id, claim_date)
+                );");
+
+            var completedToday = await db.ExecuteScalarAsync<int>(@"
+                SELECT COUNT(*)::int FROM kids_answer_history
+                WHERE user_id = @user_id AND created_at::date = CURRENT_DATE",
+                new { user_id });
+
+            var claimed = await db.ExecuteScalarAsync<int>(@"
+                SELECT COUNT(*)::int FROM kids_daily_goal_claim
+                WHERE user_id = @user_id AND claim_date = CURRENT_DATE",
+                new { user_id }) > 0;
+
+            var streakDays = await db.ExecuteScalarAsync<int>(@"
+                SELECT COUNT(DISTINCT claim_date)::int FROM kids_daily_goal_claim
+                WHERE user_id = @user_id AND claim_date >= CURRENT_DATE - INTERVAL '30 days'",
+                new { user_id });
+
+            return Results.Ok(new
+            {
+                success = true,
+                user_id,
+                target = 3,
+                completed_today = completedToday,
+                chest_unlocked = completedToday >= 3,
+                chest_claimed = claimed,
+                streak_days = streakDays
+            });
+        });
+
+        app.MapPost("/api/kids/daily-goal/claim", async (KidsDailyClaimDto dto, IDbConnection db) =>
+        {
+            if (string.IsNullOrWhiteSpace(dto.UserId))
+                return Results.BadRequest(new { error = "user_id is required" });
+
+            await db.ExecuteAsync(@"
+                CREATE TABLE IF NOT EXISTS kids_daily_goal_claim (
+                    user_id VARCHAR(128) NOT NULL,
+                    claim_date DATE NOT NULL DEFAULT CURRENT_DATE,
+                    bonus_stars INT NOT NULL DEFAULT 20,
+                    claimed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    PRIMARY KEY (user_id, claim_date)
+                );");
+
+            var inserted = await db.ExecuteAsync(@"
+                INSERT INTO kids_daily_goal_claim (user_id, claim_date, bonus_stars)
+                VALUES (@UserId, CURRENT_DATE, 20)
+                ON CONFLICT (user_id, claim_date) DO NOTHING",
+                new { dto.UserId });
+
+            return Results.Ok(new
+            {
+                success = true,
+                already_claimed = inserted == 0,
+                bonus_stars = inserted > 0 ? 20 : 0
+            });
+        });
+
         // 13. Admin: List Kids Resources (filterable by type, category, class_level)
         app.MapGet("/api/admin/kids/resources", async (string? type, string? category, string? class_level, IDbConnection db) =>
         {
@@ -1983,3 +2050,5 @@ public record KidsConcernCreateDto(
     string ConcernText,
     string? ContactPreference = "call"
 );
+
+public record KidsDailyClaimDto(string UserId);

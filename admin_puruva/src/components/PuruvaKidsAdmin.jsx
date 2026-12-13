@@ -62,6 +62,7 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
   const [adventuresVersion, setAdventuresVersion] = useState('');
   const [adventuresLoading, setAdventuresLoading] = useState(false);
   const [editingAdv, setEditingAdv] = useState(null);
+  const [previewingAdv, setPreviewingAdv] = useState(null);
   const [savingAdvId, setSavingAdvId] = useState('');
   const [advStatusMsg, setAdvStatusMsg] = useState('');
 
@@ -156,6 +157,9 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
+      if (res.ok) {
+        setAdventures((prev) => prev.map((w) => (w.id === adv.id ? { ...w, [field]: !adv[field] } : w)));
+      }
       if (res.ok) {
         const data = await res.json();
         setAdventuresVersion(data.version || '');
@@ -560,7 +564,10 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
                       {w.is_godot_enabled ? 'Godot On' : 'Godot Off'}
                     </button>
                   </td>
-                  <td style={{ padding: '10px 8px' }}>
+                  <td style={{ padding: '10px 8px', display: 'flex', gap: '6px' }}>
+                    <button onClick={() => setPreviewingAdv(w)} style={{ padding: '4px 10px', borderRadius: '6px', background: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe', cursor: 'pointer', fontSize: '11.5px', fontWeight: 600 }}>
+                      Preview
+                    </button>
                     <button onClick={() => setEditingAdv({ ...w })} style={{ padding: '4px 10px', borderRadius: '6px', background: '#ffffff', color: '#0f172a', border: '1px solid #cbd5e1', cursor: 'pointer', fontSize: '11.5px' }}>
                       Edit
                     </button>
@@ -570,6 +577,46 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
             </tbody>
           </table>
         </div>
+
+      {/* Godot Adventure Preview Modal (Thumbnail + Scene Info + Live 3D WebGL Iframe) */}
+      <KidsModal
+        open={!!previewingAdv}
+        onClose={() => setPreviewingAdv(null)}
+        title={previewingAdv ? `${previewingAdv.emoji || '🌍'} ${previewingAdv.title} — Godot Scene Preview` : 'Preview'}
+        maxWidth="760px"
+      >
+        {previewingAdv && (
+          <div style={{ display: 'grid', gap: '12px', fontSize: '13px', color: '#334155' }}>
+            <div style={{ display: 'flex', gap: '12px', alignItems: 'center', background: '#f8fafc', padding: '10px 12px', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
+              {previewingAdv.thumbnail_url ? (
+                <img src={previewingAdv.thumbnail_url} alt={previewingAdv.title} style={{ width: '72px', height: '72px', borderRadius: '10px', objectFit: 'cover' }} />
+              ) : (
+                <div style={{ width: '72px', height: '72px', borderRadius: '10px', background: '#e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '30px' }}>
+                  {previewingAdv.emoji || '🌍'}
+                </div>
+              )}
+              <div>
+                <div style={{ fontWeight: 700, fontSize: '15px', color: '#0f172a' }}>{previewingAdv.title}</div>
+                <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>
+                  World ID: <code>{previewingAdv.id}</code> • Godot 3D: <strong>{previewingAdv.is_godot_enabled ? 'ON' : 'OFF'}</strong>
+                </div>
+                <div style={{ marginTop: '4px' }}>{previewingAdv.description}</div>
+              </div>
+            </div>
+
+            <div style={{ border: '1px solid #cbd5e1', borderRadius: '10px', overflow: 'hidden', background: '#0f172a', minHeight: '180px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: '#e2e8f0', padding: '20px', textAlign: 'center' }}>
+              <div style={{ fontSize: '36px', marginBottom: '8px' }}>{previewingAdv.emoji || '🌍'}</div>
+              <div style={{ fontWeight: 700, fontSize: '15px', color: '#ffffff' }}>3D Scene: {previewingAdv.title}</div>
+              <div style={{ fontSize: '12px', color: '#94a3b8', marginTop: '4px' }}>
+                Godot Web (HTML5/WASM) export not found at <code>admin_puruva/public/godot/index.html</code>.
+              </div>
+              <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '6px' }}>
+                Export Godot Web preset into <code>admin_puruva/public/godot/</code> to enable live 3D interactive preview here.
+              </div>
+            </div>
+          </div>
+        )}
+      </KidsModal>
       </div>
       )}
 

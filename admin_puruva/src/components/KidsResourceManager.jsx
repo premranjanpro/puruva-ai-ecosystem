@@ -59,6 +59,7 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
   const [searchText, setSearchText] = useState('');
 
   const [editing, setEditing] = useState(null);
+  const [draggedId, setDraggedId] = useState(null);
   const [viewing, setViewing] = useState(null);
   const [showAgeModal, setShowAgeModal] = useState(false);
   const [newAge, setNewAge] = useState({ label: '', classLabel: '', ageMin: 3, ageMax: 6 });
@@ -385,16 +386,43 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px', color: '#1e293b' }}>
           <thead>
             <tr style={{ textAlign: 'left', color: '#475569', borderBottom: '1px solid #e2e8f0', background: '#f8fafc' }}>
+              <th style={{ padding: '10px 8px', width: '90px' }}>Order</th>
               <th style={{ padding: '10px 8px' }}>Resource</th>
               <th style={{ padding: '10px 8px' }}>1. Age • 2. Lang/Cat • 3. Level</th>
-              <th style={{ padding: '10px 8px' }}>4. Tags</th>
+              <th style={{ padding: '10px 8px' }}>4. Tags / Keywords</th>
               <th style={{ padding: '10px 8px' }}>Status</th>
               <th style={{ padding: '10px 8px' }}>Actions</th>
             </tr>
           </thead>
           <tbody>
-            {filtered.map((item) => (
-              <tr key={item.id} style={{ borderBottom: '1px solid #f1f5f9', opacity: item.is_active ? 1 : 0.55 }}>
+            {filtered.map((item, idx) => (
+              <tr
+                key={item.id}
+                draggable
+                onDragStart={() => setDraggedId(item.id)}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={async () => {
+                  if (!draggedId || draggedId === item.id) return;
+                  const next = [...items];
+                  const fromIdx = next.findIndex((x) => x.id === draggedId);
+                  const toIdx = next.findIndex((x) => x.id === item.id);
+                  if (fromIdx < 0 || toIdx < 0) return;
+                  const [moved] = next.splice(fromIdx, 1);
+                  next.splice(toIdx, 0, moved);
+                  setItems(next.map((x, i) => ({ ...x, sort_order: i + 1 })));
+                  setDraggedId(null);
+                  await fetch(`/api/admin/kids/resources/${moved.id}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ...moved, sort_order: toIdx + 1 }),
+                  }).catch(() => {});
+                }}
+                style={{ borderBottom: '1px solid #f1f5f9', opacity: item.is_active ? 1 : 0.55, cursor: 'grab' }}
+              >
+                <td style={{ padding: '10px 8px', whiteSpace: 'nowrap', color: '#64748b', fontWeight: 600 }}>
+                  <span title="Drag to reorder" style={{ marginRight: '6px', cursor: 'grab' }}>⋮⋮</span>
+                  #{idx + 1}
+                </td>
                 <td style={{ padding: '10px 8px', maxWidth: '300px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     {item.image_url ? (

@@ -5,6 +5,9 @@ export default function LearningCatalogView({ apiFetch }) {
   const [activeCatalogTab, setActiveCatalogTab] = useState('content');
   const [subjects, setSubjects] = useState([]);
   const [tags, setTags] = useState([]);
+  const [ageGroups, setAgeGroups] = useState([]);
+  const [taxonomyItems, setTaxonomyItems] = useState([]);
+  const [newTaxName, setNewTaxName] = useState('');
   const [items, setItems] = useState([]);
   const [filterSubject, setFilterSubject] = useState('');
   const [filterTag, setFilterTag] = useState('');
@@ -41,14 +44,18 @@ export default function LearningCatalogView({ apiFetch }) {
 
   const loadAll = async () => {
     try {
-      const [s, t, c] = await Promise.all([
+      const [s, t, c, ag, tx] = await Promise.all([
         apiFetch('/api/admin/learning/subjects'),
         apiFetch('/api/admin/learning/tags'),
         apiFetch(`/api/admin/learning/content?subject_id=${encodeURIComponent(filterSubject)}&tag_id=${encodeURIComponent(filterTag)}`),
+        apiFetch('/api/admin/kids/age-groups').catch(() => []),
+        apiFetch('/api/admin/learning/taxonomy').catch(() => []),
       ]);
       setSubjects(Array.isArray(s) ? s : []);
       setTags(Array.isArray(t) ? t : []);
       setItems(Array.isArray(c) ? c : []);
+      setAgeGroups(Array.isArray(ag) ? ag : (ag?.age_groups || []));
+      setTaxonomyItems(Array.isArray(tx) ? tx : []);
     } catch (e) {
       setMsg(`Load error: ${e.message}`);
     }
@@ -163,47 +170,72 @@ export default function LearningCatalogView({ apiFetch }) {
 
       {activeCatalogTab === 'age_groups' && (
         <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 16, marginBottom: 16 }}>
-          <h4 style={{ marginTop: 0 }}>👶 Age Groups</h4>
+          <h4 style={{ marginTop: 0 }}>👶 Age Groups (from API)</h4>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {['3-5 yrs (Nursery / KG)', '5-8 yrs (Class 1-3)', '8-12 yrs (Class 4-6)', '12-15 yrs (Class 7-9)'].map((g) => (
-              <span key={g} style={{ padding: '6px 12px', borderRadius: 999, background: '#f1f5f9', border: '1px solid #cbd5e1', fontSize: 13, fontWeight: 600 }}>{g}</span>
+            {ageGroups.length === 0 ? (
+              <span style={{ fontSize: 13, color: '#64748b' }}>No age groups found.</span>
+            ) : ageGroups.map((g) => (
+              <span key={g.id || g.label} style={{ padding: '6px 12px', borderRadius: 999, background: '#f1f5f9', border: '1px solid #cbd5e1', fontSize: 13, fontWeight: 600 }}>
+                {g.label} {g.class_label ? `(${g.class_label})` : ''}
+              </span>
             ))}
           </div>
         </div>
       )}
 
-      {activeCatalogTab === 'classes' && (
-        <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 16, marginBottom: 16 }}>
-          <h4 style={{ marginTop: 0 }}>🏫 Classes / Courses</h4>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {['Nursery', 'LKG', 'UKG', 'Class 1', 'Class 2', 'Class 3', 'Class 4', 'Class 5', 'Class 6', 'Foundation'].map((c) => (
-              <span key={c} style={{ padding: '6px 12px', borderRadius: 999, background: '#f1f5f9', border: '1px solid #cbd5e1', fontSize: 13, fontWeight: 600 }}>{c}</span>
-            ))}
+      {['classes', 'languages', 'difficulty'].includes(activeCatalogTab) && (() => {
+        const kindMap = { classes: 'class', languages: 'language', difficulty: 'difficulty' };
+        const kind = kindMap[activeCatalogTab];
+        const filtered = taxonomyItems.filter((x) => x.kind === kind);
+        return (
+          <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 16, marginBottom: 16 }}>
+            <h4 style={{ marginTop: 0, textTransform: 'capitalize' }}>{activeCatalogTab} (Admin Managed)</h4>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!newTaxName.trim()) return;
+                await apiFetch('/api/admin/learning/taxonomy', {
+                  method: 'POST',
+                  body: JSON.stringify({ kind, name: newTaxName.trim() }),
+                });
+                setNewTaxName('');
+                await loadAll();
+              }}
+              style={{ display: 'flex', gap: 8, marginBottom: 12 }}
+            >
+              <input
+                placeholder={`Add ${kind}...`}
+                value={newTaxName}
+                onChange={(e) => setNewTaxName(e.target.value)}
+                style={{ padding: '7px 10px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13 }}
+                required
+              />
+              <button type="submit" style={{ padding: '7px 14px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 600, cursor: 'pointer' }}>
+                + Add
+              </button>
+            </form>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {filtered.length === 0 ? (
+                <span style={{ fontSize: 13, color: '#64748b' }}>No {kind} items added yet.</span>
+              ) : filtered.map((item) => (
+                <span key={item.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: 999, background: '#f1f5f9', border: '1px solid #cbd5e1', fontSize: 13, fontWeight: 600 }}>
+                  {item.name}
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await apiFetch(`/api/admin/learning/taxonomy/${encodeURIComponent(item.id)}`, { method: 'DELETE' });
+                      await loadAll();
+                    }}
+                    style={{ border: 'none', background: 'transparent', color: '#ef4444', cursor: 'pointer', fontWeight: 700 }}
+                  >
+                    ✕
+                  </button>
+                </span>
+              ))}
+            </div>
           </div>
-        </div>
-      )}
-
-      {activeCatalogTab === 'languages' && (
-        <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 16, marginBottom: 16 }}>
-          <h4 style={{ marginTop: 0 }}>🌐 Supported Languages</h4>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {['English', 'Hindi', 'Hinglish'].map((l) => (
-              <span key={l} style={{ padding: '6px 12px', borderRadius: 999, background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1d4ed8', fontSize: 13, fontWeight: 600 }}>{l}</span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {activeCatalogTab === 'difficulty' && (
-        <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 16, marginBottom: 16 }}>
-          <h4 style={{ marginTop: 0 }}>⚡ Difficulty Levels</h4>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {['easy', 'medium', 'hard'].map((d) => (
-              <span key={d} style={{ padding: '6px 12px', borderRadius: 999, background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#047857', fontSize: 13, fontWeight: 600, textTransform: 'capitalize' }}>{d}</span>
-            ))}
-          </div>
-        </div>
-      )}
+        );
+      })()}
 
       {(activeCatalogTab === 'subjects' || activeCatalogTab === 'tags' || activeCatalogTab === 'content') && (
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 20 }}>

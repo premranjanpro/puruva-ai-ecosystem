@@ -13,6 +13,20 @@ class SignalRService {
   factory SignalRService() => _instance;
   SignalRService._internal();
 
+  Future<void> acceptCall(String callId) async {
+    try {
+      await _connection?.invoke('AcceptCall', args: [callId]);
+    } catch (_) {}
+  }
+
+  Future<void> rejectCall(String callId) async {
+    try {
+      await _connection?.invoke('RejectCall', args: [callId]);
+    } catch (_) {}
+  }
+
+  void Function(Map<String, dynamic> data)? onIncomingAdminCall;
+
   HubConnection? _connection;
   bool _isConnecting = false;
 
@@ -53,6 +67,11 @@ class SignalRService {
         final callerUsername = data['callerUsername']?.toString() ?? 'Caller';
 
         print('[SignalR] Incoming call received: $callId from $callerUsername');
+
+        if (onIncomingAdminCall != null) {
+          onIncomingAdminCall!(data);
+          return;
+        }
 
         // Navigate to Incoming Call Screen Overlay
         final context = navigatorKey.currentContext;

@@ -171,6 +171,35 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
     _initProfileAndAgeSync();
     KidsAppControlService.instance.fetchAndApply();
     SignalRService().init();
+    SignalRService().onIncomingAdminCall = (data) {
+      if (!mounted) return;
+      final callId = data['callId']?.toString() ?? '';
+      final caller = data['callerUsername']?.toString() ?? 'Puruva Admin';
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          title: Text('📞 Incoming Call from $caller'),
+          content: const Text('Admin is calling you. Accept to connect right here on your dashboard!'),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                SignalRService().rejectCall(callId);
+              },
+              child: const Text('Reject', style: TextStyle(color: Colors.red)),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                SignalRService().acceptCall(callId);
+              },
+              child: const Text('Accept'),
+            ),
+          ],
+        ),
+      );
+    };
     SignalRService().sendHttpHeartbeat();
     _presenceTimer = Timer.periodic(const Duration(seconds: 25), (_) {
       SignalRService().sendHttpHeartbeat();
@@ -1168,6 +1197,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
 
   @override
   void dispose() {
+    SignalRService().onIncomingAdminCall = null;
     WidgetsBinding.instance.removeObserver(this);
     KidsContentSyncService.instance.removeListener(_onKidsContentSynced);
     _callTimer?.cancel();
