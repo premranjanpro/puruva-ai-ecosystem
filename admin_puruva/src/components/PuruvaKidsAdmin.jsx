@@ -13,15 +13,27 @@ const ADMIN_TABS = [
   { id: 'question', label: 'Questions', icon: '❓' },
   { id: 'puzzle', label: 'Puzzles & Quests', icon: '🧩' },
   { id: 'story', label: 'Stories', icon: '📖' },
-  { id: 'learning', label: 'ABC / वर्णमाला / 123', icon: '🔤' },
+  { id: 'alphabet', label: 'ABC (Alphabets)', icon: '🔤' },
+  { id: 'varnamala', label: 'वर्णमाला (Varnamala)', icon: '🕉️' },
+  { id: 'counting', label: '123 (Counting)', icon: '🔢' },
   { id: 'mystery_box', label: 'Mystery Box', icon: '🎁' },
   { id: 'notifications', label: 'Notifications', icon: '🔔' },
   { id: 'ai_models', label: 'AI Models & TTS/STT', icon: '⚙️' },
   { id: 'creator', label: 'AI Creator', icon: '✨' },
 ];
 
-export default function PuruvaKidsAdmin() {
-  const [activeTab, setActiveTab] = useState('control');
+export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
+  const mapSubTabToAdminTab = (sub) => {
+    if (sub === 'progress') return 'sessions';
+    if (sub === 'notifications') return 'notifications';
+    if (sub === 'study_materials') return 'worlds';
+    return 'control';
+  };
+  const [activeTab, setActiveTab] = useState(() => mapSubTabToAdminTab(routeSubTab));
+
+  useEffect(() => {
+    setActiveTab(mapSubTabToAdminTab(routeSubTab));
+  }, [routeSubTab]);
   const [contentSyncVersion, setContentSyncVersion] = useState('');
   const [ageGroups, setAgeGroups] = useState([]);
   const [userIdInput, setUserIdInput] = useState('');
@@ -31,6 +43,7 @@ export default function PuruvaKidsAdmin() {
 
   // Session-wise Kids Conversations (Kid Said <-> AI Replied)
   const [sessions, setSessions] = useState([]);
+  const [sessionDateFilter, setSessionDateFilter] = useState('7d');
   const [sessionsLoading, setSessionsLoading] = useState(false);
   const [selectedSession, setSelectedSession] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -276,9 +289,10 @@ export default function PuruvaKidsAdmin() {
         </div>
       </div>
 
-      {/* Easy-to-Use Tab Navigation */}
+      {/* Study Materials Tab Navigation (only shown on #/puruva_kids/study_materials) */}
+      {routeSubTab === 'study_materials' && (
       <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '20px', padding: '6px', background: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)' }}>
-        {ADMIN_TABS.map((tab) => {
+        {ADMIN_TABS.filter((t) => !['control', 'sessions', 'notifications'].includes(t.id)).map((tab) => {
           const isActive = activeTab === tab.id;
           return (
             <button
@@ -304,9 +318,10 @@ export default function PuruvaKidsAdmin() {
           );
         })}
       </div>
+      )}
 
       {activeTab === 'control' && (
-        <KidsAppControlPanel ageGroups={ageGroups} />
+        <KidsAppControlPanel ageGroups={ageGroups} mode={['users', 'live_call', 'app_control'].includes(routeSubTab) ? routeSubTab : 'all'} />
       )}
 
       {activeTab === 'sessions' && (
@@ -316,15 +331,50 @@ export default function PuruvaKidsAdmin() {
             <MessageSquare size={18} color="#7c3aed" />
             Session-Wise Kids Conversations (Kid Said ↔ AI Replied)
           </h3>
-          <button onClick={loadSessions} className="btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 12px', borderRadius: '8px', fontSize: '12px' }}>
-            <RefreshCw size={13} />
-            {sessionsLoading ? 'Refreshing...' : 'Refresh Sessions'}
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <select
+              value={sessionDateFilter}
+              onChange={(e) => setSessionDateFilter(e.target.value)}
+              style={{ padding: '6px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12px', background: '#fff', color: '#0f172a' }}
+            >
+              <option value="today">Today</option>
+              <option value="7d">Last 7 Days</option>
+              <option value="month">This Month</option>
+              <option value="all">All Time</option>
+            </select>
+            <button onClick={loadSessions} className="btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 12px', borderRadius: '8px', fontSize: '12px' }}>
+              <RefreshCw size={13} />
+              {sessionsLoading ? 'Refreshing...' : 'Refresh Sessions'}
+            </button>
+          </div>
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: '320px 1fr', gap: '16px', minHeight: '320px' }}>
           {/* Left: Sessions List */}
           <div style={{ background: '#f8fafc', borderRadius: '10px', border: '1px solid #e2e8f0', overflowY: 'auto', maxHeight: '400px', padding: '8px' }}>
+            {(() => {
+              const now = new Date();
+              const filteredSessions = sessions.filter((s) => {
+                if (sessionDateFilter === 'all') return true;
+                const ts = s.started_at || s.updated_at || s.created_at;
+                if (!ts) return true;
+                const d = new Date(ts);
+                if (sessionDateFilter === 'today') {
+                  return d.toDateString() === now.toDateString();
+                }
+                if (sessionDateFilter === '7d') {
+                  return (now - d) <= 7 * 24 * 60 * 60 * 1000;
+                }
+                if (sessionDateFilter === 'month') {
+                  return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+                }
+                return true;
+              });
+              if (filteredSessions.length === 0) {
+                return <div style={{ color: '#64748b', fontSize: '13px', padding: '12px' }}>No sessions for selected period.</div>;
+              }
+              return null;
+            })()}
             {sessions.length === 0 && (
               <div style={{ padding: '20px', color: '#64748b', fontSize: '13px', textAlign: 'center' }}>
                 No kids AI sessions recorded yet.
@@ -588,11 +638,33 @@ export default function PuruvaKidsAdmin() {
         />
       )}
 
-      {activeTab === 'learning' && (
+      {activeTab === 'alphabet' && (
         <KidsResourceManager
-          activeTypes={['alphabet', 'varnamala', 'counting']}
-          heading="Screen-Wise ABC, Hindi Varnamala & Counting (Series → Random by Age)"
+          activeTypes={['alphabet']}
+          heading="Screen-Wise ABC (Alphabets A-Z)"
           icon={<Sparkles size={18} color="#6366f1" />}
+          onVersionChange={setContentSyncVersion}
+          ageGroups={ageGroups}
+          onAgeGroupsChanged={loadAgeGroups}
+        />
+      )}
+
+      {activeTab === 'varnamala' && (
+        <KidsResourceManager
+          activeTypes={['varnamala']}
+          heading="Screen-Wise हिंदी वर्णमाला (Varnamala)"
+          icon={<Sparkles size={18} color="#f59e0b" />}
+          onVersionChange={setContentSyncVersion}
+          ageGroups={ageGroups}
+          onAgeGroupsChanged={loadAgeGroups}
+        />
+      )}
+
+      {activeTab === 'counting' && (
+        <KidsResourceManager
+          activeTypes={['counting']}
+          heading="Screen-Wise 123 (Counting 1-100)"
+          icon={<Sparkles size={18} color="#10b981" />}
           onVersionChange={setContentSyncVersion}
           ageGroups={ageGroups}
           onAgeGroupsChanged={loadAgeGroups}

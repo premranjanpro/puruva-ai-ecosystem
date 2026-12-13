@@ -358,6 +358,62 @@ export default function PersonaTasksManager({ onNavigateToResponses }) {
   const [isDialing, setIsDialing] = useState(false);
   const [dialResult, setDialResult] = useState(null);
 
+  // Per-Persona RAG Knowledge Base state
+  const [ragDocs, setRagDocs] = useState([]);
+  const [ragTitle, setRagTitle] = useState('');
+  const [ragContent, setRagContent] = useState('');
+  const [ragFileName, setRagFileName] = useState('');
+  const [ragLanguage, setRagLanguage] = useState('All');
+  const [ragSaving, setRagSaving] = useState(false);
+
+  const loadRagDocs = async (personaId) => {
+    try {
+      const q = personaId && personaId !== 'all' ? `?personaId=${encodeURIComponent(personaId)}` : '';
+      const res = await fetch(`/api/admin/persona/rag${q}`);
+      if (res.ok) {
+        const data = await res.json();
+        setRagDocs(data.items || []);
+      }
+    } catch { /* ignore */ }
+  };
+
+  useEffect(() => {
+    loadRagDocs(selectedPersona);
+  }, [selectedPersona]);
+
+  const handleAddRagDoc = async (e) => {
+    e.preventDefault();
+    const targetPersona = selectedPersona !== 'all' ? selectedPersona : 'kids';
+    if (!ragTitle.trim() || !ragContent.trim()) return;
+    setRagSaving(true);
+    try {
+      const res = await fetch('/api/admin/persona/rag', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          personaId: targetPersona,
+          title: ragTitle.trim(),
+          fileName: ragFileName || `${ragTitle.trim().toLowerCase().replace(/\s+/g, '_')}.txt`,
+          contentText: ragContent.trim(),
+          language: ragLanguage,
+        }),
+      });
+      if (res.ok) {
+        setRagTitle('');
+        setRagContent('');
+        setRagFileName('');
+        await loadRagDocs(selectedPersona);
+      }
+    } finally {
+      setRagSaving(false);
+    }
+  };
+
+  const handleDeleteRagDoc = async (id) => {
+    await fetch(`/api/admin/persona/rag/${id}`, { method: 'DELETE' });
+    await loadRagDocs(selectedPersona);
+  };
+
   // Form states for Create/Edit
   const [formData, setFormData] = useState({
     personaId: 'sales_officer',
@@ -738,6 +794,77 @@ export default function PersonaTasksManager({ onNavigateToResponses }) {
 
   return (
     <div style={{ padding: '16px 20px', maxWidth: '1440px', margin: '0 auto', color: '#1e293b' }}>
+      {/* Per-Persona RAG Knowledge Base & Public Chat URL */}
+      <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '16px', marginBottom: '20px', boxShadow: '0 1px 3px rgba(15,23,42,0.05)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '12px' }}>
+          <div>
+            <h3 style={{ margin: 0, fontSize: '16px', color: '#0f172a' }}>📚 Persona RAG Knowledge Base ({selectedPersona === 'all' ? 'kids (default)' : selectedPersona})</h3>
+            <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>
+              Upload multiple RAG files/knowledge docs per persona. Public Chat URL:{' '}
+              <a href={`#/chat/${selectedPersona === 'all' ? 'kids' : selectedPersona}`} style={{ color: '#2563eb', fontWeight: 600 }}>
+                {window.location.origin}/#/chat/{selectedPersona === 'all' ? 'kids' : selectedPersona}
+              </a>
+            </div>
+          </div>
+          <span style={{ fontSize: '12px', fontWeight: 600, color: '#059669', background: '#ecfdf5', padding: '4px 10px', borderRadius: '999px' }}>
+            {ragDocs.length} RAG Docs
+          </span>
+        </div>
+
+        <form onSubmit={handleAddRagDoc} style={{ display: 'grid', gridTemplateColumns: '1fr 140px 180px auto', gap: '8px', alignItems: 'center', marginBottom: '10px' }}>
+          <input
+            type="text"
+            placeholder="RAG Document Title (e.g. Kids Science Facts)"
+            value={ragTitle}
+            onChange={(e) => setRagTitle(e.target.value)}
+            style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px' }}
+            required
+          />
+          <select value={ragLanguage} onChange={(e) => setRagLanguage(e.target.value)} style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px' }}>
+            <option value="All">All Languages</option>
+            <option value="English">English</option>
+            <option value="Hindi">Hindi</option>
+            <option value="Hinglish">Hinglish</option>
+          </select>
+          <input
+            type="file"
+            accept=".txt,.md,.json,.csv"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              setRagFileName(file.name);
+              if (!ragTitle) setRagTitle(file.name.replace(/\.[^/.]+$/, ''));
+              const reader = new FileReader();
+              reader.onload = (ev) => setRagContent(String(ev.target?.result || ''));
+              reader.readAsText(file);
+            }}
+            style={{ fontSize: '12px' }}
+          />
+          <button type="submit" disabled={ragSaving} style={{ padding: '8px 14px', borderRadius: '8px', border: 'none', background: '#2563eb', color: '#fff', fontWeight: 600, fontSize: '13px', cursor: 'pointer' }}>
+            {ragSaving ? 'Saving...' : '+ Add RAG'}
+          </button>
+        </form>
+
+        <textarea
+          rows={2}
+          placeholder="Or paste RAG knowledge text directly here..."
+          value={ragContent}
+          onChange={(e) => setRagContent(e.target.value)}
+          style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12.5px', marginBottom: '10px', boxSizing: 'border-box' }}
+        />
+
+        {ragDocs.length > 0 && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+            {ragDocs.map((doc) => (
+              <div key={doc.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '6px 10px', fontSize: '12px' }}>
+                <span style={{ fontWeight: 600, color: '#0f172a' }}>{doc.title}</span>
+                <span style={{ color: '#64748b' }}>({doc.persona_id} • {doc.language})</span>
+                <button type="button" onClick={() => handleDeleteRagDoc(doc.id)} style={{ border: 'none', background: 'transparent', color: '#ef4444', cursor: 'pointer', fontWeight: 700 }}>✕</button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
       {/* Header Banner (Clean White Card) */}
       <div style={{
         background: '#ffffff',

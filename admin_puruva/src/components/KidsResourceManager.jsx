@@ -840,6 +840,23 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
               <span style={{ background: '#f1f5f9', padding: '4px 10px', borderRadius: '8px' }}>Reward: ⭐ {viewing.reward_stars}</span>
               <span style={{ background: '#f1f5f9', padding: '4px 10px', borderRadius: '8px' }}>Options: {viewing.options_json}</span>
             </div>
+            {(() => {
+              let optImgs = [];
+              let opts = [];
+              try { optImgs = JSON.parse(viewing.option_images_json || '[]'); } catch {}
+              try { opts = JSON.parse(viewing.options_json || '[]'); } catch {}
+              if (!Array.isArray(optImgs) || optImgs.filter(Boolean).length === 0) return null;
+              return (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '10px', marginTop: '4px' }}>
+                  {optImgs.map((img, i) => img ? (
+                    <div key={i} style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '6px', textAlign: 'center' }}>
+                      <img src={img} alt={opts[i] || `Option ${i + 1}`} style={{ width: '100%', height: '90px', objectFit: 'cover', borderRadius: '6px' }} />
+                      <div style={{ fontSize: '11.5px', fontWeight: 600, color: '#334155', marginTop: '4px' }}>{opts[i] || `Option ${i + 1}`}</div>
+                    </div>
+                  ) : null)}
+                </div>
+              );
+            })()}
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '8px' }}>
               <button onClick={() => setViewing(null)} style={{ ...inputStyle, cursor: 'pointer', padding: '8px 14px' }}>Close</button>
               <button onClick={() => startEdit(viewing)} className="btn-primary" style={{ padding: '8px 16px', borderRadius: '8px', display: 'flex', alignItems: 'center', gap: '5px' }}>

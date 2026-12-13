@@ -356,7 +356,117 @@ public static class AiPersonaTaskEndpoints
 
             return Results.Ok(new { id = responseId, message = "Task response recorded successfully" });
         });
+
+        // 9. Per-Persona RAG Document Management (Multiple RAG files per persona)
+        admin.MapGet("/api/admin/persona/rag", async (string? personaId, IDbConnection db) =>
+        {
+            await EnsurePersonaRagTableAsync(db);
+            var rows = await db.QueryAsync<dynamic>(@"
+                SELECT id, persona_id, title, file_name, content_text, age_min, age_max, language, version, is_active, created_at, updated_at
+                FROM ai_persona_rag_doc
+                WHERE (@PersonaId IS NULL OR @PersonaId = '' OR persona_id = @PersonaId)
+                ORDER BY updated_at DESC",
+                new { PersonaId = personaId });
+            return Results.Ok(new { success = true, items = rows });
+        });
+
+        admin.MapPost("/api/admin/persona/rag", async (PersonaRagDocDto dto, IDbConnection db) =>
+        {
+            await EnsurePersonaRagTableAsync(db);
+            if (string.IsNullOrWhiteSpace(dto.PersonaId) || string.IsNullOrWhiteSpace(dto.Title) || string.IsNullOrWhiteSpace(dto.ContentText))
+                return Results.BadRequest(new { error = "persona_id, title, and content_text are required" });
+
+            var id = Guid.NewGuid();
+            await db.ExecuteAsync(@"
+                INSERT INTO ai_persona_rag_doc (id, persona_id, title, file_name, content_text, age_min, age_max, language, version, is_active)
+                VALUES (@Id, @PersonaId, @Title, @FileName, @ContentText, @AgeMin, @AgeMax, @Language, 1, TRUE)",
+                new
+                {
+                    Id = id,
+                    dto.PersonaId,
+                    dto.Title,
+                    FileName = dto.FileName ?? $"{dto.Title.Replace(" ", "_").ToLowerInvariant()}.txt",
+                    dto.ContentText,
+                    AgeMin = dto.AgeMin ?? 3,
+                    AgeMax = dto.AgeMax ?? 99,
+                    Language = dto.Language ?? "All"
+                });
+
+            return Results.Ok(new { success = true, id, reindex_triggered = true });
+        });
+
+        // 10. App Lock / Maintenance Config per app_type (puruva_kids / calling_app)
+        app.MapGet("/api/admin/app-config", async (string? app_type, IDbConnection db) =>
+        {
+            var appType = string.IsNullOrWhiteSpace(app_type) ? "calling_app" : app_type.Trim();
+            await EnsureAppConfigTableAsync(db);
+            var row = await db.QueryFirstOrDefaultAsync<dynamic>(@"
+                SELECT app_type, is_locked, lock_reason, updated_at
+                FROM app_control_config
+                WHERE app_type = @appType", new { appType });
+            return Results.Ok(row ?? new { app_type = appType, is_locked = false, lock_reason = "Scheduled maintenance in progress." });
+        });
+
+        app.MapPost("/api/admin/app-config", async (AppControlConfigDto dto, IDbConnection db) =>
+        {
+            var appType = string.IsNullOrWhiteSpace(dto.AppType) ? "calling_app" : dto.AppType.Trim();
+            await EnsureAppConfigTableAsync(db);
+            await db.ExecuteAsync(@"
+                INSERT INTO app_control_config (app_type, is_locked, lock_reason, updated_at)
+                VALUES (@AppType, @IsLocked, @LockReason, now())
+                ON CONFLICT (app_type) DO UPDATE SET
+                    is_locked = EXCLUDED.is_locked,
+                    lock_reason = EXCLUDED.lock_reason,
+                    updated_at = now()",
+                new { AppType = appType, dto.IsLocked, LockReason = dto.LockReason ?? "" });
+            return Results.Ok(new { success = true, app_type = appType, is_locked = dto.IsLocked, lock_reason = dto.LockReason });
+        });
+
+        admin.MapDelete("/api/admin/persona/rag/{id:guid}", async (Guid id, IDbConnection db) =>
+        {
+            await EnsurePersonaRagTableAsync(db);
+            await db.ExecuteAsync("DELETE FROM ai_persona_rag_doc WHERE id = @id", new { id });
+            return Results.Ok(new { success = true });
+        });
+
+        app.MapGet("/api/public/persona/{personaId}/rag", async (string personaId, IDbConnection db) =>
+        {
+            await EnsurePersonaRagTableAsync(db);
+            var rows = await db.QueryAsync<dynamic>(@"
+                SELECT id, persona_id, title, file_name, content_text, age_min, age_max, language, version, updated_at
+                FROM ai_persona_rag_doc
+                WHERE persona_id = @personaId AND is_active = TRUE
+                ORDER BY updated_at DESC",
+                new { personaId });
+            return Results.Ok(new { success = true, persona_id = personaId, items = rows });
+        });
     }
+
+    private static Task EnsureAppConfigTableAsync(IDbConnection db) =>
+        db.ExecuteAsync(@"
+            CREATE TABLE IF NOT EXISTS app_control_config (
+                app_type VARCHAR(64) PRIMARY KEY,
+                is_locked BOOLEAN NOT NULL DEFAULT FALSE,
+                lock_reason TEXT NOT NULL DEFAULT '',
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            );");
+
+    private static Task EnsurePersonaRagTableAsync(IDbConnection db) =>
+        db.ExecuteAsync(@"
+            CREATE TABLE IF NOT EXISTS ai_persona_rag_doc (
+                id UUID PRIMARY KEY,
+                persona_id VARCHAR(64) NOT NULL,
+                title VARCHAR(256) NOT NULL,
+                file_name VARCHAR(256) NULL,
+                content_text TEXT NOT NULL,
+                age_min INT NOT NULL DEFAULT 3,
+                age_max INT NOT NULL DEFAULT 99,
+                language VARCHAR(32) NOT NULL DEFAULT 'All',
+                version INT NOT NULL DEFAULT 1,
+                is_active BOOLEAN NOT NULL DEFAULT TRUE,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            );");
 }
 
 public class PersonaTaskUpsertDto
@@ -400,4 +510,22 @@ public class RecordTaskResponseDto
     public object? StructuredJson { get; set; }
     public int DurationSeconds { get; set; }
     public string? TelephonyProvider { get; set; } = "livekit";
+}
+
+public class PersonaRagDocDto
+{
+    public string PersonaId { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string? FileName { get; set; }
+    public string ContentText { get; set; } = "";
+    public int? AgeMin { get; set; }
+    public int? AgeMax { get; set; }
+    public string? Language { get; set; }
+}
+
+public class AppControlConfigDto
+{
+    public string? AppType { get; set; } = "calling_app";
+    public bool IsLocked { get; set; }
+    public string? LockReason { get; set; }
 }

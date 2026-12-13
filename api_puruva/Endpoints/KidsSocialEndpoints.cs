@@ -465,11 +465,31 @@ public static class KidsSocialEndpoints
                 WHERE is_active = TRUE
                 ORDER BY sort_order ASC, age_min ASC")).ToList();
 
+            long catalogVersion = 0;
+            List<dynamic> learningCatalogItems = new();
+            try
+            {
+                catalogVersion = await db.ExecuteScalarAsync<long>("SELECT COALESCE((SELECT catalog_version FROM learning_catalog_meta WHERE id = 1), 0)");
+                learningCatalogItems = (await db.QueryAsync<dynamic>(@"
+                    SELECT c.id, c.title, c.subject_id, c.topic, c.age_min, c.age_max, c.class_level,
+                           c.languages, c.difficulty, c.activity_type AS content_type, c.payload::text AS body_json,
+                           c.content_version, c.status, c.updated_at,
+                           COALESCE((SELECT array_agg(t.tag_id) FROM learning_content_tag t WHERE t.content_id = c.id), ARRAY[]::varchar[]) AS tag_ids
+                    FROM learning_content c
+                    WHERE c.status = 'published'
+                      AND (@Age IS NULL OR (c.age_min <= @Age AND c.age_max >= @Age))
+                      AND (@ClassLevel IS NULL OR @ClassLevel = '' OR c.class_level IS NULL OR c.class_level = @ClassLevel OR c.class_level = 'All')
+                    ORDER BY c.updated_at DESC",
+                    new { Age = age, ClassLevel = class_level })).ToList();
+            }
+            catch { /* learning_content table may not exist in minimal test DBs */ }
+
             var payload = new
             {
                 success = true,
                 up_to_date = false,
                 version = currentVersion,
+                catalog_version = catalogVersion,
                 age_groups = ageGroups,
                 questions = allResources.Where(r => (string)r.resource_type == "question").ToList(),
                 puzzles = allResources.Where(r => (string)r.resource_type == "puzzle").ToList(),
@@ -479,10 +499,78 @@ public static class KidsSocialEndpoints
                 alphabets = allResources.Where(r => (string)r.resource_type == "alphabet").ToList(),
                 varnamala = allResources.Where(r => (string)r.resource_type == "varnamala").ToList(),
                 counting = allResources.Where(r => (string)r.resource_type == "counting").ToList(),
+                learning_catalog_items = learningCatalogItems,
                 notifications
             };
             cache.Set(cacheKey, payload, TimeSpan.FromMinutes(10));
             return Results.Ok(payload);
+        });
+
+        // 12b. Kids Support Concerns (AI Agent checks previous concerns & registers new ones)
+        app.MapGet("/api/kids/concerns", async (string user_id, IDbConnection db) =>
+        {
+            await db.ExecuteAsync(@"
+                CREATE TABLE IF NOT EXISTS kids_support_concern (
+                    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    user_id VARCHAR(128) NOT NULL,
+                    concern_text TEXT NOT NULL,
+                    contact_preference VARCHAR(32) NOT NULL DEFAULT 'call',
+                    status VARCHAR(32) NOT NULL DEFAULT 'open',
+                    notified_user BOOLEAN NOT NULL DEFAULT FALSE,
+                    admin_notes TEXT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );");
+
+            var concerns = (await db.QueryAsync<dynamic>(@"
+                SELECT id, user_id, concern_text, contact_preference, status, notified_user, admin_notes, created_at, updated_at
+                FROM kids_support_concern
+                WHERE user_id = @user_id
+                  AND (status != 'solved' OR notified_user = FALSE)
+                ORDER BY created_at DESC",
+                new { user_id })).ToList();
+
+            // Mark newly-reported solved concerns as notified so they aren't repeated next time
+            await db.ExecuteAsync(@"
+                UPDATE kids_support_concern
+                SET notified_user = TRUE, updated_at = now()
+                WHERE user_id = @user_id AND status = 'solved' AND notified_user = FALSE",
+                new { user_id });
+
+            return Results.Ok(new { success = true, concerns });
+        });
+
+        app.MapPost("/api/kids/concerns", async (KidsConcernCreateDto dto, IDbConnection db) =>
+        {
+            if (string.IsNullOrWhiteSpace(dto.UserId) || string.IsNullOrWhiteSpace(dto.ConcernText))
+                return Results.BadRequest(new { error = "user_id and concern_text are required" });
+
+            await db.ExecuteAsync(@"
+                CREATE TABLE IF NOT EXISTS kids_support_concern (
+                    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    user_id VARCHAR(128) NOT NULL,
+                    concern_text TEXT NOT NULL,
+                    contact_preference VARCHAR(32) NOT NULL DEFAULT 'call',
+                    status VARCHAR(32) NOT NULL DEFAULT 'open',
+                    notified_user BOOLEAN NOT NULL DEFAULT FALSE,
+                    admin_notes TEXT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );");
+
+            var id = Guid.NewGuid();
+            await db.ExecuteAsync(@"
+                INSERT INTO kids_support_concern (id, user_id, concern_text, contact_preference, status)
+                VALUES (@Id, @UserId, @ConcernText, @ContactPreference, 'open')",
+                new
+                {
+                    Id = id,
+                    dto.UserId,
+                    dto.ConcernText,
+                    ContactPreference = dto.ContactPreference ?? "call"
+                });
+
+            return Results.Ok(new { success = true, id, status = "open" });
         });
 
         // 13. Admin: List Kids Resources (filterable by type, category, class_level)
@@ -1888,4 +1976,10 @@ public record AdminUpdateKidUserDto(
     string? Language = null,
     string? Gender = null,
     string? Status = null
+);
+
+public record KidsConcernCreateDto(
+    string UserId,
+    string ConcernText,
+    string? ContactPreference = "call"
 );

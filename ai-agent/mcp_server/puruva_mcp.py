@@ -141,5 +141,90 @@ async def get_kids_learning_card(kind: str = "alphabet", mode: str = "series", s
     return json.dumps(item or {}, ensure_ascii=False)
 
 
+@mcp.tool()
+async def get_learning_card(kind: str = "alphabet", mode: str = "series", series_index: int = 0, age: int = 5, exclude_ids: str = "") -> str:
+    """Alias for get_kids_learning_card."""
+    return await get_kids_learning_card(kind=kind, mode=mode, series_index=series_index, age=age, exclude_ids=exclude_ids)
+
+
+@mcp.tool()
+async def get_learning_content(content_type: str = "quiz", topic: str = "random", age: int = 6, difficulty: str = "", exclude_ids: str = "") -> str:
+    """Fetch canonical published learning content (quiz, puzzle, story, alphabet, varnamala, counting) from KidsContentClient."""
+    ctype = (content_type or "quiz").lower()
+    if ctype in ("quiz", "question"):
+        return await get_kids_quiz(topic=topic, age=age, difficulty=difficulty, exclude_ids=exclude_ids)
+    if ctype == "puzzle":
+        return await get_kids_puzzle(topic=topic, age=age, difficulty=difficulty, exclude_ids=exclude_ids)
+    if ctype == "story":
+        return await get_kids_story(theme=topic, age=age, exclude_ids=exclude_ids)
+    return await get_kids_learning_card(kind=ctype, age=age, exclude_ids=exclude_ids)
+
+
+@mcp.tool()
+async def submit_kids_answer(
+    user_id: str,
+    question_id: str,
+    answer: str,
+    is_correct: bool,
+    session_id: str = "",
+    difficulty: str = "easy",
+    input_mode: str = "voice",
+    reward_stars: int = 5,
+) -> str:
+    """Submit a kid's answer to the authoritative backend for evaluation, star rewards, and progress tracking."""
+    from mcp_server.kids_content_client import KidsContentClient
+    res = await KidsContentClient.get_instance().submit_answer(
+        user_id=user_id,
+        question_id=question_id,
+        answer=answer,
+        is_correct=is_correct,
+        session_id=session_id or None,
+        difficulty=difficulty,
+        input_mode=input_mode,
+        reward_stars=reward_stars,
+    )
+    return json.dumps(res, ensure_ascii=False)
+
+
+@mcp.tool()
+async def recommend_next_activity(
+    user_id: str = "",
+    age: int = 6,
+    class_level: str = "",
+    language: str = "",
+    subject: str = "",
+) -> str:
+    """Recommend the next uncompleted published learning activity for a child."""
+    from mcp_server.kids_content_client import KidsContentClient
+    item = await KidsContentClient.get_instance().recommend_next_activity(
+        user_id=user_id or None,
+        age=age,
+        class_level=class_level or None,
+        language=language or None,
+        subject=subject or None,
+    )
+    return json.dumps(item or {}, ensure_ascii=False)
+
+
+@mcp.tool()
+async def get_kids_concerns(user_id: str) -> str:
+    """Check open/pending or newly-solved support concerns for a child."""
+    from mcp_server.kids_content_client import KidsContentClient
+    concerns = await KidsContentClient.get_instance().get_kids_concerns(user_id=user_id)
+    return json.dumps({"concerns": concerns}, ensure_ascii=False)
+
+
+@mcp.tool()
+async def register_kids_concern(user_id: str, concern_text: str, contact_preference: str = "call") -> str:
+    """Register a new support concern for a child directly through the AI Agent."""
+    from mcp_server.kids_content_client import KidsContentClient
+    res = await KidsContentClient.get_instance().register_kids_concern(
+        user_id=user_id,
+        concern_text=concern_text,
+        contact_preference=contact_preference,
+    )
+    return json.dumps(res, ensure_ascii=False)
+
+
 if __name__ == "__main__":
     mcp.run()

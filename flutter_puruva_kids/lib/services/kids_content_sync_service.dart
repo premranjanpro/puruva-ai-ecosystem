@@ -27,6 +27,7 @@ class KidsContentSyncService extends ChangeNotifier {
   List<Map<String, dynamic>> _alphabets = [];
   List<Map<String, dynamic>> _varnamala = [];
   List<Map<String, dynamic>> _counting = [];
+  List<Map<String, dynamic>> _learningCatalogItems = [];
   List<Map<String, dynamic>> _notifications = [];
 
   String get version => _version;
@@ -39,6 +40,7 @@ class KidsContentSyncService extends ChangeNotifier {
   List<Map<String, dynamic>> get alphabets => _alphabets;
   List<Map<String, dynamic>> get varnamala => _varnamala;
   List<Map<String, dynamic>> get counting => _counting;
+  List<Map<String, dynamic>> get learningCatalogItems => _learningCatalogItems;
   List<Map<String, dynamic>> get notifications => _notifications;
 
   /// Loads cached payload immediately (zero network latency) and checks API version + age filter.
@@ -102,7 +104,23 @@ class KidsContentSyncService extends ChangeNotifier {
     _alphabets = _toList(data['alphabets']);
     _varnamala = _toList(data['varnamala']);
     _counting = _toList(data['counting']);
+    _learningCatalogItems = _toList(data['learning_catalog_items']);
     _notifications = _toList(data['notifications']);
+  }
+
+  /// Fetches active per-persona RAG documents from the canonical API.
+  Future<List<Map<String, dynamic>>> fetchPersonaRag(String personaId) async {
+    try {
+      final uri = Uri.parse('${ApiClient.baseUrl}/api/public/persona/$personaId/rag');
+      final res = await http.get(uri).timeout(const Duration(seconds: 6));
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        return _toList(data['items']);
+      }
+    } catch (e) {
+      debugPrint('[KidsContentSync] fetchPersonaRag error: $e');
+    }
+    return [];
   }
 
   List<Map<String, dynamic>> _toList(dynamic raw) {

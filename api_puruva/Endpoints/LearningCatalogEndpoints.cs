@@ -198,6 +198,76 @@ public static class LearningCatalogEndpoints
             return Results.Ok(new { userId, total, correct, accuracy, stars, digestText });
         }).RequireAuthorization();
 
+        // Authoritative Answer Evaluation + Duplicate Reward Prevention
+        app.MapPost("/api/kids/learning/submit-answer", async (SubmitKidsAnswerDto dto, System.Security.Claims.ClaimsPrincipal cp, IDbConnection db) =>
+        {
+            var authUserId = cp.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                ?? cp.FindFirst("sub")?.Value;
+            var userId = !string.IsNullOrWhiteSpace(authUserId) ? authUserId : dto.UserId;
+            if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(dto.QuestionId))
+                return Results.BadRequest(new { error = "user_id and question_id are required" });
+
+            // Check duplicate submission for same (user_id, question_id, session_id)
+            var existingStars = await db.ExecuteScalarAsync<int?>(@"
+                SELECT stars_earned FROM kids_answer_history
+                WHERE user_id = @userId AND question_id = @questionId
+                  AND (@sessionId IS NULL OR session_id = @sessionId)
+                  AND is_correct = TRUE
+                LIMIT 1",
+                new { userId, questionId = dto.QuestionId, sessionId = dto.SessionId });
+
+            int rewardStars = dto.IsCorrect && existingStars == null ? Math.Max(1, dto.RewardStars ?? 5) : 0;
+
+            await db.ExecuteAsync(@"
+                INSERT INTO kids_answer_history (user_id, question_id, session_id, answer_text, is_correct, difficulty, input_mode, stars_earned)
+                VALUES (@userId, @questionId, @sessionId, @answerText, @isCorrect, @difficulty, @inputMode, @starsEarned)",
+                new
+                {
+                    userId,
+                    questionId = dto.QuestionId,
+                    sessionId = dto.SessionId,
+                    answerText = dto.Answer ?? string.Empty,
+                    isCorrect = dto.IsCorrect,
+                    difficulty = dto.Difficulty ?? "easy",
+                    inputMode = dto.InputMode ?? "text",
+                    starsEarned = rewardStars
+                });
+
+            return Results.Ok(new
+            {
+                success = true,
+                user_id = userId,
+                question_id = dto.QuestionId,
+                is_correct = dto.IsCorrect,
+                stars_earned = rewardStars,
+                duplicate_prevented = dto.IsCorrect && existingStars != null
+            });
+        });
+
+        // Next Recommended Activity (excludes already completed questions)
+        app.MapGet("/api/kids/learning/recommend", async (string? user_id, int? age, string? class_level, string? language, string? subject, IDbConnection db) =>
+        {
+            var next = await db.QueryFirstOrDefaultAsync<dynamic>(@"
+                SELECT c.id, c.title, c.subject_id, c.topic, c.age_min, c.age_max, c.class_level,
+                       c.languages, c.difficulty, c.activity_type AS content_type, c.payload::text AS body_json,
+                       c.content_version
+                FROM learning_content c
+                WHERE c.status = 'published'
+                  AND (@age IS NULL OR (c.age_min <= @age AND c.age_max >= @age))
+                  AND (@class_level IS NULL OR @class_level = '' OR c.class_level IS NULL OR c.class_level = @class_level OR c.class_level = 'All')
+                  AND (@language IS NULL OR @language = '' OR @language = ANY(c.languages))
+                  AND (@subject IS NULL OR @subject = '' OR c.subject_id = @subject)
+                  AND (@user_id IS NULL OR NOT EXISTS (
+                      SELECT 1 FROM kids_answer_history h
+                      WHERE h.user_id = @user_id AND h.question_id = c.id::text AND h.is_correct = TRUE
+                  ))
+                ORDER BY c.updated_at DESC
+                LIMIT 1",
+                new { user_id, age, class_level, language, subject });
+
+            return Results.Ok(new { success = true, item = next });
+        });
+
         // Scheduled App Offline Window + Audit Log
         app.MapGet("/api/admin/kids/offline-schedule", async (IDbConnection db) =>
         {
@@ -309,4 +379,15 @@ public sealed record UpsertTargetedNotificationDto(
     string[]? TargetClasses,
     string[]? TargetGenders,
     string[]? TargetCities
+);
+
+public sealed record SubmitKidsAnswerDto(
+    string? UserId,
+    string QuestionId,
+    string? SessionId,
+    string? Answer,
+    bool IsCorrect,
+    string? Difficulty,
+    string? InputMode,
+    int? RewardStars
 );

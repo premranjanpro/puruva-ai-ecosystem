@@ -6,7 +6,16 @@ import PersonaTasksManager from './components/PersonaTasksManager';
 import PersonaTaskResponsesViewer from './components/PersonaTaskResponsesViewer';
 import MasterPersonasTableView from './components/MasterPersonasTableView';
 import BillingPlansView from './components/BillingPlansView';
-import LearningCatalogView from './components/LearningCatalogView';
+import PuruvaKidsHome from './pages/puruva-kids/PuruvaKidsHome';
+import UsersPage from './pages/puruva-kids/UsersPage';
+import LiveCallPage from './pages/puruva-kids/LiveCallPage';
+import ProgressPage from './pages/puruva-kids/ProgressPage';
+import StudyMaterialsPage from './pages/puruva-kids/StudyMaterialsPage';
+import AppControlPage from './pages/puruva-kids/AppControlPage';
+import CallingAppControlPage from './pages/calling-app/CallingAppControlPage';
+import NotificationsPage from './pages/notifications/NotificationsPage';
+import LearningCatalogPage from './pages/settings/LearningCatalogPage';
+import PublicPersonaChatPage from './pages/public/PublicPersonaChatPage';
 import TelephonyCredentialsManager from './components/TelephonyCredentialsManager';
 import TaskCampaignWizard from './components/TaskCampaignWizard';
 import LiveCampaignDashboard from './components/LiveCampaignDashboard';
@@ -109,6 +118,7 @@ function App() {
   const [paySubTab, setPaySubTab] = useState(initialRoute.tab === 'payments' ? (initialRoute.sub || 'recharges') : 'recharges');
   const [planSubTab, setPlanSubTab] = useState(initialRoute.tab === 'plans' ? (initialRoute.sub || 'categories') : 'categories');
   const [settingsSubTab, setSettingsSubTab] = useState(initialRoute.tab === 'settings' ? (initialRoute.sub || 'integrations') : 'integrations');
+  const [kidsSubTab, setKidsSubTab] = useState(initialRoute.tab === 'puruva_kids' ? (initialRoute.sub || '') : '');
   const [selectedTaskCodeForResponses, setSelectedTaskCodeForResponses] = useState(null);
   const [isTaskWizardOpen, setIsTaskWizardOpen] = useState(initialRoute.sub === 'tasks_create');
 
@@ -617,8 +627,11 @@ function App() {
     if (tab === 'payments') newHash += `/${paySubTab}`;
     if (tab === 'plans') newHash += `/${planSubTab}`;
     if (tab === 'settings') newHash += `/${settingsSubTab}`;
-    window.location.hash = newHash;
-  }, [tab, paySubTab, planSubTab, settingsSubTab, isLoggedIn]);
+    if (tab === 'puruva_kids' && kidsSubTab) newHash += `/${kidsSubTab}`;
+    if (window.location.hash !== newHash) {
+      window.location.hash = newHash;
+    }
+  }, [tab, paySubTab, planSubTab, settingsSubTab, kidsSubTab, isLoggedIn]);
 
   // Sync route state when URL hash changes
   useEffect(() => {
@@ -627,7 +640,16 @@ function App() {
       setTab(route.tab || 'dashboard');
       if (route.tab === 'payments' && route.sub) setPaySubTab(route.sub);
       if (route.tab === 'plans' && route.sub) setPlanSubTab(route.sub);
-      if (route.tab === 'settings' && route.sub) setSettingsSubTab(route.sub);
+      if (route.tab === 'settings' && route.sub) {
+        if (route.sub === 'tasks_create') {
+          setIsTaskWizardOpen(true);
+        } else {
+          setSettingsSubTab(route.sub);
+        }
+      }
+      if (route.tab === 'puruva_kids') {
+        setKidsSubTab(route.sub || '');
+      }
     };
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
@@ -756,22 +778,6 @@ function App() {
     const interval = setInterval(loadData, 5000); // 5 seconds polling
     return () => clearInterval(interval);
   }, [isLoggedIn, tab, paySubTab, planSubTab, settingsSubTab]);
-
-  useEffect(() => {
-    const handleHashChange = () => {
-      const r = parseHash();
-      if (r.tab) setTab(r.tab);
-      if (r.tab === 'settings' && r.sub) {
-        if (r.sub === 'tasks_create') {
-          setIsTaskWizardOpen(true);
-        } else {
-          setSettingsSubTab(r.sub);
-        }
-      }
-    };
-    window.addEventListener('hashchange', handleHashChange);
-    return () => window.removeEventListener('hashchange', handleHashChange);
-  }, []);
 
   // Category CRUD Handlers
   const handleOpenCategoryAdd = () => {
@@ -1733,6 +1739,11 @@ function App() {
     );
   };
 
+  if (tab === 'chat') {
+    const publicPersonaId = initialRoute.sub || 'kids';
+    return <PublicPersonaChatPage personaId={publicPersonaId} />;
+  }
+
   if (!isLoggedIn) {
     return (
       <div style={{
@@ -1892,18 +1903,20 @@ function App() {
             {activeDropdown === 'puruva_kids' && (
               <div className="nav-dropdown-menu" style={{ position: 'absolute', top: '100%', left: 0, minWidth: 230, background: '#1e293b', borderRadius: 10, padding: 6, boxShadow: '0 10px 25px rgba(0,0,0,0.35)', zIndex: 999 }}>
                 {[
-                  { label: '👥 Users', hash: '#/puruva_kids/users', action: () => { setTab('puruva_kids'); window.location.hash = '#/puruva_kids/users'; } },
-                  { label: '📞 Live Call', hash: '#/puruva_kids/live_call', action: () => { setTab('puruva_kids'); window.location.hash = '#/puruva_kids/live_call'; } },
-                  { label: '📊 Session Progress', hash: '#/puruva_kids/progress', action: () => { setTab('puruva_kids'); window.location.hash = '#/puruva_kids/progress'; } },
-                  { label: '🏷️ Taxonomy (Lang / Subject / Tags / Class)', hash: '#/puruva_kids/taxonomy', action: () => { setTab('settings'); setSettingsSubTab('learning_catalog'); window.location.hash = '#/puruva_kids/taxonomy'; } },
-                  { label: '🔔 Notifications', hash: '#/puruva_kids/notifications', action: () => { setTab('puruva_kids'); window.location.hash = '#/puruva_kids/notifications'; } },
-                  { label: '📚 Study Materials', hash: '#/puruva_kids/materials', action: () => { setTab('settings'); setSettingsSubTab('learning_catalog'); window.location.hash = '#/puruva_kids/materials'; } },
+                  { label: '🏠 Puruva Kids Home', hash: '#/puruva_kids', active: tab === 'puruva_kids' && !kidsSubTab, action: () => { setTab('puruva_kids'); setKidsSubTab(''); } },
+                  { label: '🔌 Online / Offline Control', hash: '#/puruva_kids/app_control', active: tab === 'puruva_kids' && kidsSubTab === 'app_control', action: () => { setTab('puruva_kids'); setKidsSubTab('app_control'); } },
+                  { label: '👥 Users', hash: '#/puruva_kids/users', active: tab === 'puruva_kids' && kidsSubTab === 'users', action: () => { setTab('puruva_kids'); setKidsSubTab('users'); } },
+                  { label: '📞 Live Call', hash: '#/puruva_kids/live_call', active: tab === 'puruva_kids' && kidsSubTab === 'live_call', action: () => { setTab('puruva_kids'); setKidsSubTab('live_call'); } },
+                  { label: '📊 Session Progress', hash: '#/puruva_kids/progress', active: tab === 'puruva_kids' && kidsSubTab === 'progress', action: () => { setTab('puruva_kids'); setKidsSubTab('progress'); } },
+                  { label: '📚 Study Materials', hash: '#/puruva_kids/study_materials', active: tab === 'puruva_kids' && kidsSubTab === 'study_materials', action: () => { setTab('puruva_kids'); setKidsSubTab('study_materials'); } },
+                  { label: '🏷️ Learning Catalog & Taxonomy', hash: '#/settings/learning_catalog', active: tab === 'settings' && settingsSubTab === 'learning_catalog', action: () => { setTab('settings'); setSettingsSubTab('learning_catalog'); } },
+                  { label: '🔔 Notifications', hash: '#/puruva_kids/notifications', active: tab === 'puruva_kids' && kidsSubTab === 'notifications', action: () => { setTab('puruva_kids'); setKidsSubTab('notifications'); } },
                 ].map((item) => (
                   <button
                     key={item.hash}
                     type="button"
                     onClick={() => { item.action(); setActiveDropdown(null); }}
-                    style={{ display: 'block', width: '100%', textAlign: 'left', padding: '8px 12px', background: 'transparent', border: 'none', color: '#f8fafc', fontSize: 13, borderRadius: 6, cursor: 'pointer' }}
+                    style={{ display: 'block', width: '100%', textAlign: 'left', padding: '8px 12px', background: item.active ? 'rgba(245, 158, 11, 0.2)' : 'transparent', border: 'none', color: item.active ? '#fbbf24' : '#f8fafc', fontWeight: item.active ? 700 : 400, fontSize: 13, borderRadius: 6, cursor: 'pointer' }}
                   >
                     {item.label}
                   </button>
@@ -4158,7 +4171,7 @@ function App() {
               }} />
             )}
             {settingsSubTab === 'learning_catalog' && (
-              <LearningCatalogView apiFetch={async (url, opts = {}) => {
+              <LearningCatalogPage apiFetch={async (url, opts = {}) => {
                 const token = localStorage.getItem('admin_token') || localStorage.getItem('token') || '';
                 const res = await fetch(url, { ...opts, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(opts.headers || {}) } });
                 if (!res.ok) throw new Error(await res.text() || `HTTP ${res.status}`);
@@ -5059,7 +5072,24 @@ function App() {
         )}
 
         {/* AI Calling Management Tab Pane */}
-        {tab === 'puruva_kids' && <PuruvaKidsAdmin />}
+        {tab === 'calling_app' && <CallingAppControlPage />}
+
+        {tab === 'puruva_kids' && (
+          kidsSubTab === 'users' ? <UsersPage /> :
+          kidsSubTab === 'live_call' ? <LiveCallPage /> :
+          kidsSubTab === 'progress' ? <ProgressPage /> :
+          kidsSubTab === 'study_materials' ? <StudyMaterialsPage /> :
+          kidsSubTab === 'app_control' ? <AppControlPage /> :
+          kidsSubTab === 'notifications' ? <NotificationsPage /> :
+          kidsSubTab === '' ? <PuruvaKidsHome /> :
+          <div style={{ padding: '40px', textAlign: 'center', color: '#475569' }}>
+            <h2>404 — Page Not Found</h2>
+            <p>The Puruva Kids route <code>#/puruva_kids/{kidsSubTab}</code> does not exist.</p>
+            <button onClick={() => { setKidsSubTab(''); }} style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', cursor: 'pointer' }}>
+              Go to Puruva Kids Home
+            </button>
+          </div>
+        )}
 
         {tab === 'ai_calling' && (() => {
           const totalCalls = aiCalls.length;

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { BookOpen, Tag, Plus, Save } from 'lucide-react';
 
 export default function LearningCatalogView({ apiFetch }) {
+  const [activeCatalogTab, setActiveCatalogTab] = useState('content');
   const [subjects, setSubjects] = useState([]);
   const [tags, setTags] = useState([]);
   const [items, setItems] = useState([]);
@@ -117,13 +118,94 @@ export default function LearningCatalogView({ apiFetch }) {
   };
 
   return (
-    <div style={{ padding: 20, maxWidth: 1100 }}>
-      <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <BookOpen size={20} /> Central Learning Catalog (Subjects & Multi-Tags)
-      </h2>
-      {msg && <div style={{ padding: 10, background: '#eef6ff', borderRadius: 8, marginBottom: 12 }}>{msg}</div>}
+    <div style={{ padding: '20px', maxWidth: '1320px', margin: '0 auto', color: '#0f172a' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
+        <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8, fontSize: 20 }}>
+          <BookOpen size={20} color="#2563eb" /> Central Learning Catalog &amp; Taxonomy
+        </h2>
+      </div>
 
-      {/* Quick Subject & Tag Creators */}
+      {/* Theme-Matched Catalog Tabs */}
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 18, padding: 6, background: '#ffffff', borderRadius: 12, border: '1px solid #e2e8f0', boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)' }}>
+        {[
+          { id: 'content', label: '📚 Content & Questions' },
+          { id: 'subjects', label: '📘 Subjects' },
+          { id: 'tags', label: '🏷️ Tags' },
+          { id: 'age_groups', label: '👶 Age Groups' },
+          { id: 'classes', label: '🏫 Classes / Courses' },
+          { id: 'languages', label: '🌐 Languages' },
+          { id: 'difficulty', label: '⚡ Difficulty' },
+        ].map((t) => {
+          const active = activeCatalogTab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setActiveCatalogTab(t.id)}
+              style={{
+                padding: '8px 14px',
+                borderRadius: 8,
+                border: 'none',
+                cursor: 'pointer',
+                fontSize: 13,
+                fontWeight: active ? 700 : 500,
+                background: active ? 'linear-gradient(135deg, #2563eb, #7c3aed)' : 'transparent',
+                color: active ? '#ffffff' : '#475569',
+              }}
+            >
+              {t.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {msg && <div style={{ padding: 10, background: '#eef6ff', border: '1px solid #bfdbfe', borderRadius: 8, marginBottom: 12, fontSize: 13 }}>{msg}</div>}
+
+      {activeCatalogTab === 'age_groups' && (
+        <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 16, marginBottom: 16 }}>
+          <h4 style={{ marginTop: 0 }}>👶 Age Groups</h4>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {['3-5 yrs (Nursery / KG)', '5-8 yrs (Class 1-3)', '8-12 yrs (Class 4-6)', '12-15 yrs (Class 7-9)'].map((g) => (
+              <span key={g} style={{ padding: '6px 12px', borderRadius: 999, background: '#f1f5f9', border: '1px solid #cbd5e1', fontSize: 13, fontWeight: 600 }}>{g}</span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {activeCatalogTab === 'classes' && (
+        <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 16, marginBottom: 16 }}>
+          <h4 style={{ marginTop: 0 }}>🏫 Classes / Courses</h4>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {['Nursery', 'LKG', 'UKG', 'Class 1', 'Class 2', 'Class 3', 'Class 4', 'Class 5', 'Class 6', 'Foundation'].map((c) => (
+              <span key={c} style={{ padding: '6px 12px', borderRadius: 999, background: '#f1f5f9', border: '1px solid #cbd5e1', fontSize: 13, fontWeight: 600 }}>{c}</span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {activeCatalogTab === 'languages' && (
+        <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 16, marginBottom: 16 }}>
+          <h4 style={{ marginTop: 0 }}>🌐 Supported Languages</h4>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {['English', 'Hindi', 'Hinglish'].map((l) => (
+              <span key={l} style={{ padding: '6px 12px', borderRadius: 999, background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1d4ed8', fontSize: 13, fontWeight: 600 }}>{l}</span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {activeCatalogTab === 'difficulty' && (
+        <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 16, marginBottom: 16 }}>
+          <h4 style={{ marginTop: 0 }}>⚡ Difficulty Levels</h4>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {['easy', 'medium', 'hard'].map((d) => (
+              <span key={d} style={{ padding: '6px 12px', borderRadius: 999, background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#047857', fontSize: 13, fontWeight: 600, textTransform: 'capitalize' }}>{d}</span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {(activeCatalogTab === 'subjects' || activeCatalogTab === 'tags' || activeCatalogTab === 'content') && (
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 20 }}>
         <form onSubmit={saveSubject} style={{ padding: 12, border: '1px solid #e5e7eb', borderRadius: 8 }}>
           <h4 style={{ marginTop: 0 }}>Add Subject</h4>
@@ -143,6 +225,7 @@ export default function LearningCatalogView({ apiFetch }) {
           </div>
         </form>
       </div>
+      )}
 
       {/* Filter Row & Add Button (Single Horizontal Row) */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 12, alignItems: 'center', marginBottom: 16, padding: 12, background: '#f8fafc', borderRadius: 10, border: '1px solid #e2e8f0' }}>

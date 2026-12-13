@@ -85,6 +85,23 @@ class KidsContentClient:
                     self._alphabets = sorted(list(data.get("alphabets") or []), key=lambda x: int(x.get("sort_order") or 0))
                     self._varnamala = sorted(list(data.get("varnamala") or []), key=lambda x: int(x.get("sort_order") or 0))
                     self._counting = sorted(list(data.get("counting") or []), key=lambda x: int(x.get("sort_order") or 0))
+
+                    # Merge canonical learning_catalog_items from learning_content
+                    for item in (data.get("learning_catalog_items") or []):
+                        ctype = str(item.get("content_type") or "").lower()
+                        norm = {**item, "source": "api"}
+                        if ctype in ("quiz", "question"):
+                            self._questions.append(norm)
+                        elif ctype == "puzzle":
+                            self._puzzles.append(norm)
+                        elif ctype == "story":
+                            self._stories.append(norm)
+                        elif ctype == "alphabet":
+                            self._alphabets.append(norm)
+                        elif ctype == "varnamala":
+                            self._varnamala.append(norm)
+                        elif ctype == "counting":
+                            self._counting.append(norm)
                     logger.info(
                         f"🔄 [KidsContentClient] Synced Admin catalog v={self._version}: "
                         f"{len(self._questions)} quizzes, {len(self._puzzles)} puzzles, {len(self._stories)} stories, "
@@ -101,7 +118,7 @@ class KidsContentClient:
                             pass
                     return True
         except Exception as e:
-            logger.debug(f"[KidsContentClient] Sync fallback (offline/unreachable): {e}")
+            logger.warning(f"[KidsContentClient] API unreachable; using fallback/cached content: {e}")
             return bool(self._questions or self._puzzles or self._stories)
 
     def _filter_items(
@@ -288,3 +305,93 @@ class KidsContentClient:
             "hint": str(chosen.get("hint_text", "")),
             "explanation": str(chosen.get("explanation", "")),
         }
+
+    async def submit_answer(
+        self,
+        user_id: str,
+        question_id: str,
+        answer: str,
+        is_correct: bool,
+        session_id: Optional[str] = None,
+        difficulty: str = "easy",
+        input_mode: str = "voice",
+        reward_stars: int = 5,
+    ) -> Dict[str, Any]:
+        url = f"{API_BASE_URL}/api/kids/learning/submit-answer"
+        payload = {
+            "userId": user_id,
+            "questionId": question_id,
+            "sessionId": session_id,
+            "answer": answer,
+            "isCorrect": is_correct,
+            "difficulty": difficulty,
+            "inputMode": input_mode,
+            "rewardStars": reward_stars,
+        }
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.post(url, json=payload, timeout=aiohttp.ClientTimeout(total=5)) as resp:
+                    if resp.status == 200:
+                        return await resp.json()
+        except Exception as e:
+            logger.warning(f"[KidsContentClient] submit_answer failed: {e}")
+        return {"success": False, "is_correct": is_correct, "stars_earned": 0}
+
+    async def recommend_next_activity(
+        self,
+        user_id: Optional[str] = None,
+        age: Optional[int] = None,
+        class_level: Optional[str] = None,
+        language: Optional[str] = None,
+        subject: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
+        url = f"{API_BASE_URL}/api/kids/learning/recommend"
+        params = {k: v for k, v in {
+            "user_id": user_id,
+            "age": age,
+            "class_level": class_level,
+            "language": language,
+            "subject": subject,
+        }.items() if v is not None and v != ""}
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.get(url, params=params, timeout=aiohttp.ClientTimeout(total=5)) as resp:
+                    if resp.status == 200:
+                        data = await resp.json()
+                        return data.get("item")
+        except Exception as e:
+            logger.warning(f"[KidsContentClient] recommend_next_activity failed: {e}")
+        return None
+
+    async def get_kids_concerns(self, user_id: str) -> List[Dict[str, Any]]:
+        url = f"{API_BASE_URL}/api/kids/concerns"
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.get(url, params={"user_id": user_id}, timeout=aiohttp.ClientTimeout(total=5)) as resp:
+                    if resp.status == 200:
+                        data = await resp.json()
+                        return list(data.get("concerns") or [])
+        except Exception as e:
+            logger.warning(f"[KidsContentClient] get_kids_concerns failed: {e}")
+        return []
+
+    async def register_kids_concern(
+        self,
+        user_id: str,
+        concern_text: str,
+        contact_preference: str = "call",
+    ) -> Dict[str, Any]:
+        url = f"{API_BASE_URL}/api/kids/concerns"
+        payload = {
+            "userId": user_id,
+            "concernText": concern_text,
+            "contactPreference": contact_preference,
+        }
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.post(url, json=payload, timeout=aiohttp.ClientTimeout(total=5)) as resp:
+                    if resp.status == 200:
+                        return await resp.json()
+        except Exception as e:
+            logger.warning(f"[KidsContentClient] register_kids_concern failed: {e}")
+        return {"success": False}

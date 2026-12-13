@@ -22,7 +22,7 @@ const cardStyle = {
   boxShadow: '0 1px 3px rgba(15, 23, 42, 0.05)',
 };
 
-export default function KidsAppControlPanel({ ageGroups = [] }) {
+export default function KidsAppControlPanel({ ageGroups = [], mode = 'all' }) {
   const [config, setConfig] = useState(null);
   const [savingCfg, setSavingCfg] = useState(false);
   const [cfgMsg, setCfgMsg] = useState('');
@@ -339,6 +339,7 @@ export default function KidsAppControlPanel({ ageGroups = [] }) {
   return (
     <div style={{ display: 'grid', gap: '20px' }}>
       {/* 1. Master App Control / Scheduled Offline Switch */}
+      {mode !== 'users' && (
       <div style={cardStyle}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '14px' }}>
           <div>
@@ -425,8 +426,10 @@ export default function KidsAppControlPanel({ ageGroups = [] }) {
           </div>
         )}
       </div>
+      )}
 
       {/* 2. Admin Live Audio / Video Calling */}
+      {mode !== 'app_control' && (
       <div style={cardStyle}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '14px' }}>
           <div>
@@ -437,20 +440,20 @@ export default function KidsAppControlPanel({ ageGroups = [] }) {
             {callStatusMsg && <div style={{ color: '#2563eb', fontSize: '12.5px', fontWeight: 600, marginTop: '4px' }}>{callStatusMsg}</div>}
           </div>
 
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            <select value={filterAge} onChange={(e) => setFilterAge(e.target.value)} style={inputStyle}>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'nowrap', alignItems: 'center' }}>
+            <select value={filterAge} onChange={(e) => setFilterAge(e.target.value)} style={{ ...inputStyle, width: 'auto', minWidth: '140px' }}>
               <option value="">All Age Groups</option>
               <option value="3-5">3-5 yrs</option>
               <option value="5-8">5-8 yrs</option>
               <option value="8-12">8-12 yrs</option>
               {ageGroups.map((g) => <option key={g.id} value={`${g.age_min}-${g.age_max}`}>{g.label}</option>)}
             </select>
-            <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} style={inputStyle}>
+            <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} style={{ ...inputStyle, width: 'auto', minWidth: '130px' }}>
               <option value="">All Status</option>
               <option value="online">Online Only 🟢</option>
               <option value="offline">Offline Only ⚫</option>
             </select>
-            <button onClick={loadUsers} style={{ ...inputStyle, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px' }}>
+            <button onClick={loadUsers} style={{ ...inputStyle, width: 'auto', whiteSpace: 'nowrap', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px' }}>
               <RefreshCw size={13} /> {loadingUsers ? '...' : 'Refresh'}
             </button>
           </div>
@@ -581,6 +584,7 @@ export default function KidsAppControlPanel({ ageGroups = [] }) {
           </table>
         </div>
       </div>
+      )}
 
       {/* Scheduled Offline Modal */}
       <KidsModal

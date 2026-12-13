@@ -357,3 +357,38 @@ class KnowledgeIndexer:
                 category="kids",
                 metadata={"type": "daily_quote", "day": q.get("day"), "date": q.get("date"), "author": q.get("author_or_character")}
             )
+
+    @classmethod
+    def index_persona_rag_from_api(cls, persona_id: str, store: VectorStore, api_base_url: str = "") -> int:
+        """Fetch active per-persona RAG documents from api_puruva and index with versioned metadata."""
+        import urllib.request
+        base = (api_base_url or os.getenv("PURUVA_API_URL") or "http://localhost:5100").rstrip("/")
+        url = f"{base}/api/public/persona/{persona_id}/rag"
+        indexed = 0
+        try:
+            with urllib.request.urlopen(url, timeout=5) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            for item in (data.get("items") or []):
+                content_id = str(item.get("id") or "")
+                version = int(item.get("version") or 1)
+                doc_id = f"persona_{persona_id}_{content_id}_v{version}"
+                text = f"[{item.get('title', '')}] {item.get('content_text', '')}"
+                store.add_document(
+                    doc_id=doc_id,
+                    text=text,
+                    category=persona_id,
+                    metadata={
+                        "type": "persona_rag",
+                        "persona_id": persona_id,
+                        "content_id": content_id,
+                        "version": version,
+                        "age_min": item.get("age_min", 3),
+                        "age_max": item.get("age_max", 99),
+                        "language": item.get("language", "All"),
+                        "source": "persona_rag_api",
+                    },
+                )
+                indexed += 1
+        except Exception as e:
+            logger.warning(f"Failed to index persona RAG for {persona_id} from {url}: {e}")
+        return indexed

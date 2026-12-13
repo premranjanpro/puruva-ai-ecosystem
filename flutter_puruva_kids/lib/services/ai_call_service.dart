@@ -66,6 +66,8 @@ class AiCallService {
     }
   }
 
+  Future<void> disconnect() async {}
+
   /// Notify hello_api when AI call is completed (client fallback)
   static Future<void> endAiCall(String callId, int durationSeconds) async {
     try {
