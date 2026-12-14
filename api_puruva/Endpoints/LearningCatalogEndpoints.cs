@@ -198,6 +198,19 @@ public static class LearningCatalogEndpoints
             return Results.Ok(new { userId, total, correct, accuracy, stars, digestText });
         }).RequireAuthorization();
 
+        app.MapGet("/api/kids/learning/taxonomy", async (string? kind, IDbConnection db) =>
+        {
+            await EnsureLearningTaxonomyTableAsync(db);
+            var rows = await db.QueryAsync<dynamic>(@"
+                SELECT id, kind, name, sort_order
+                FROM learning_taxonomy_item
+                WHERE is_active = TRUE
+                  AND (@kind IS NULL OR @kind = '' OR kind = @kind)
+                ORDER BY sort_order ASC, name ASC",
+                new { kind });
+            return Results.Ok(new { success = true, items = rows });
+        });
+
         // Unified Admin Taxonomy CRUD (class, language, course, difficulty)
         app.MapGet("/api/admin/learning/taxonomy", async (string? kind, IDbConnection db) =>
         {
@@ -396,8 +409,9 @@ public static class LearningCatalogEndpoints
         }).RequireAuthorization("AdminOnly");
     }
 
-    private static Task EnsureLearningTaxonomyTableAsync(IDbConnection db) =>
-        db.ExecuteAsync(@"
+    private static async Task EnsureLearningTaxonomyTableAsync(IDbConnection db)
+    {
+        await db.ExecuteAsync(@"
             CREATE TABLE IF NOT EXISTS learning_taxonomy_item (
                 id VARCHAR(128) PRIMARY KEY,
                 kind VARCHAR(32) NOT NULL,
@@ -405,6 +419,27 @@ public static class LearningCatalogEndpoints
                 sort_order INT NOT NULL DEFAULT 0,
                 is_active BOOLEAN NOT NULL DEFAULT TRUE
             );");
+
+        var count = await db.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM learning_taxonomy_item");
+        if (count == 0)
+        {
+            await db.ExecuteAsync(@"
+                INSERT INTO learning_taxonomy_item (id, kind, name, sort_order, is_active) VALUES
+                ('class_nursery', 'class', 'Nursery', 1, TRUE),
+                ('class_lkg', 'class', 'LKG', 2, TRUE),
+                ('class_ukg', 'class', 'UKG', 3, TRUE),
+                ('class_1', 'class', 'Class 1', 4, TRUE),
+                ('class_2', 'class', 'Class 2', 5, TRUE),
+                ('class_3', 'class', 'Class 3', 6, TRUE),
+                ('lang_english', 'language', 'English', 1, TRUE),
+                ('lang_hindi', 'language', 'Hindi', 2, TRUE),
+                ('lang_hinglish', 'language', 'Hinglish', 3, TRUE),
+                ('diff_easy', 'difficulty', 'easy', 1, TRUE),
+                ('diff_medium', 'difficulty', 'medium', 2, TRUE),
+                ('diff_hard', 'difficulty', 'hard', 3, TRUE)
+                ON CONFLICT (id) DO NOTHING;");
+        }
+    }
 }
 
 public sealed record UpsertOfflineScheduleDto(

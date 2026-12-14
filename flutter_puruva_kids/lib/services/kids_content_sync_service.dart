@@ -123,6 +123,22 @@ class KidsContentSyncService extends ChangeNotifier {
     return [];
   }
 
+  /// Fetches dynamic taxonomy (class, language, difficulty) from the canonical API.
+  Future<List<Map<String, dynamic>>> fetchLearningTaxonomy({String? kind}) async {
+    try {
+      final q = (kind != null && kind.isNotEmpty) ? '?kind=${Uri.encodeQueryComponent(kind)}' : '';
+      final uri = Uri.parse('${ApiClient.baseUrl}/api/kids/learning/taxonomy$q');
+      final res = await http.get(uri).timeout(const Duration(seconds: 6));
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        return _toList(data['items']);
+      }
+    } catch (e) {
+      debugPrint('[KidsContentSync] fetchLearningTaxonomy error: $e');
+    }
+    return [];
+  }
+
   List<Map<String, dynamic>> _toList(dynamic raw) {
     if (raw is List) {
       return raw.whereType<Map<String, dynamic>>().toList();

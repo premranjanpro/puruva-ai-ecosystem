@@ -640,6 +640,53 @@ public static class KidsSocialEndpoints
             });
         });
 
+        // 12d. Long-Term Child Memory (Personal Facts across sessions)
+        app.MapGet("/api/kids/memory", async (string user_id, IDbConnection db) =>
+        {
+            await db.ExecuteAsync(@"
+                CREATE TABLE IF NOT EXISTS kids_memory_fact (
+                    user_id VARCHAR(128) NOT NULL,
+                    fact_key VARCHAR(64) NOT NULL,
+                    fact_value TEXT NOT NULL,
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    PRIMARY KEY (user_id, fact_key)
+                );");
+
+            var facts = await db.QueryAsync<dynamic>(@"
+                SELECT fact_key, fact_value, updated_at
+                FROM kids_memory_fact
+                WHERE user_id = @user_id
+                ORDER BY updated_at DESC",
+                new { user_id });
+
+            return Results.Ok(new { success = true, user_id, facts });
+        });
+
+        app.MapPost("/api/kids/memory", async (KidsMemoryUpsertDto dto, IDbConnection db) =>
+        {
+            if (string.IsNullOrWhiteSpace(dto.UserId) || string.IsNullOrWhiteSpace(dto.FactKey) || string.IsNullOrWhiteSpace(dto.FactValue))
+                return Results.BadRequest(new { error = "user_id, fact_key, and fact_value are required" });
+
+            await db.ExecuteAsync(@"
+                CREATE TABLE IF NOT EXISTS kids_memory_fact (
+                    user_id VARCHAR(128) NOT NULL,
+                    fact_key VARCHAR(64) NOT NULL,
+                    fact_value TEXT NOT NULL,
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    PRIMARY KEY (user_id, fact_key)
+                );");
+
+            await db.ExecuteAsync(@"
+                INSERT INTO kids_memory_fact (user_id, fact_key, fact_value, updated_at)
+                VALUES (@UserId, @FactKey, @FactValue, now())
+                ON CONFLICT (user_id, fact_key) DO UPDATE SET
+                    fact_value = EXCLUDED.fact_value,
+                    updated_at = now()",
+                new { dto.UserId, FactKey = dto.FactKey.Trim().ToLowerInvariant(), FactValue = dto.FactValue.Trim() });
+
+            return Results.Ok(new { success = true });
+        });
+
         // 13. Admin: List Kids Resources (filterable by type, category, class_level)
         app.MapGet("/api/admin/kids/resources", async (string? type, string? category, string? class_level, IDbConnection db) =>
         {
@@ -1455,6 +1502,47 @@ public static class KidsSocialEndpoints
             return Results.Ok(new { success = true });
         });
 
+        // 12e. Per-Turn LLM Telemetry & Full AI Trace Persistence
+        app.MapPost("/api/kids/sessions/telemetry", async (KidsTurnTelemetryDto dto, IDbConnection db) =>
+        {
+            await db.ExecuteAsync(@"
+                ALTER TABLE IF EXISTS kids_conversation_message ADD COLUMN IF NOT EXISTS input_tokens INT DEFAULT 0;
+                ALTER TABLE IF EXISTS kids_conversation_message ADD COLUMN IF NOT EXISTS output_tokens INT DEFAULT 0;
+                ALTER TABLE IF EXISTS kids_conversation_message ADD COLUMN IF NOT EXISTS temperature DOUBLE PRECISION DEFAULT 0.4;
+                ALTER TABLE IF EXISTS kids_conversation_message ADD COLUMN IF NOT EXISTS accuracy INT DEFAULT 95;
+                ALTER TABLE IF EXISTS kids_conversation_message ADD COLUMN IF NOT EXISTS tool_name VARCHAR(128);
+                ALTER TABLE IF EXISTS kids_conversation_message ADD COLUMN IF NOT EXISTS request_payload TEXT;
+                ALTER TABLE IF EXISTS kids_conversation_message ADD COLUMN IF NOT EXISTS response_payload TEXT;
+                ALTER TABLE IF EXISTS kids_conversation_message ADD COLUMN IF NOT EXISTS agent_task VARCHAR(128);
+                ALTER TABLE IF EXISTS kids_conversation_message ADD COLUMN IF NOT EXISTS tool_args TEXT;
+                ALTER TABLE IF EXISTS kids_conversation_message ADD COLUMN IF NOT EXISTS tool_result TEXT;
+                ALTER TABLE IF EXISTS kids_conversation_message ADD COLUMN IF NOT EXISTS tool_reason TEXT;
+                ALTER TABLE IF EXISTS kids_conversation_message ADD COLUMN IF NOT EXISTS rag_used BOOLEAN DEFAULT FALSE;
+                ALTER TABLE IF EXISTS kids_conversation_message ADD COLUMN IF NOT EXISTS embedding_info TEXT;");
+
+            if (!string.IsNullOrWhiteSpace(dto.MessageId))
+            {
+                await db.ExecuteAsync(@"
+                    UPDATE kids_conversation_message
+                    SET input_tokens = @InputTokens,
+                        output_tokens = @OutputTokens,
+                        temperature = @Temperature,
+                        accuracy = @Accuracy,
+                        tool_name = @ToolName,
+                        request_payload = @RequestPayload,
+                        response_payload = @ResponsePayload,
+                        agent_task = @AgentTask,
+                        tool_args = @ToolArgs,
+                        tool_result = @ToolResult,
+                        tool_reason = @ToolReason,
+                        rag_used = @RagUsed,
+                        embedding_info = @EmbeddingInfo
+                    WHERE id::text = @MessageId",
+                    dto);
+            }
+            return Results.Ok(new { success = true });
+        });
+
         app.MapPost("/api/admin/kids/users/{userId:guid}/status", async (Guid userId, AdminUpdateKidUserDto dto, IDbConnection db, IHubContext<CallHub> hubContext) =>
         {
             await EnsureKidsContentSeededAsync(db);
@@ -2052,3 +2140,22 @@ public record KidsConcernCreateDto(
 );
 
 public record KidsDailyClaimDto(string UserId);
+
+public record KidsMemoryUpsertDto(string UserId, string FactKey, string FactValue);
+
+public record KidsTurnTelemetryDto(
+    string? MessageId,
+    int InputTokens = 0,
+    int OutputTokens = 0,
+    double Temperature = 0.4,
+    int Accuracy = 95,
+    string? ToolName = null,
+    string? RequestPayload = null,
+    string? ResponsePayload = null,
+    string? AgentTask = null,
+    string? ToolArgs = null,
+    string? ToolResult = null,
+    string? ToolReason = null,
+    bool RagUsed = false,
+    string? EmbeddingInfo = null
+);

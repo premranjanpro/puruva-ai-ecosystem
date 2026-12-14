@@ -305,5 +305,61 @@ async def get_adaptive_difficulty(
     }, ensure_ascii=False)
 
 
+@mcp.tool()
+async def get_child_memory(user_id: str) -> str:
+    """Recall long-term personal facts saved for a child (e.g. mother_name, favorite_color, school_name)."""
+    from mcp_server.kids_content_client import KidsContentClient
+    facts = await KidsContentClient.get_instance().get_child_memory(user_id=user_id)
+    return json.dumps({"facts": facts}, ensure_ascii=False)
+
+
+@mcp.tool()
+async def save_child_memory(user_id: str, fact_key: str, fact_value: str) -> str:
+    """Save a long-term personal fact shared by a child in chat or voice (e.g. mother_name='Usha Singh')."""
+    from mcp_server.kids_content_client import KidsContentClient
+    res = await KidsContentClient.get_instance().save_child_memory(
+        user_id=user_id, fact_key=fact_key, fact_value=fact_value
+    )
+    return json.dumps(res, ensure_ascii=False)
+
+
+@mcp.tool()
+async def log_turn_telemetry(
+    message_id: str,
+    input_tokens: int = 0,
+    output_tokens: int = 0,
+    temperature: float = 0.4,
+    accuracy: int = 95,
+    tool_name: str = "",
+    request_payload: str = "",
+    response_payload: str = "",
+    agent_task: str = "direct_chat",
+    tool_args: str = "",
+    tool_result: str = "",
+    tool_reason: str = "",
+    rag_used: bool = False,
+    embedding_info: str = "",
+) -> str:
+    """Persist full per-turn LLM, tool, and RAG/vector-search telemetry to the backend."""
+    from mcp_server.kids_content_client import KidsContentClient
+    res = await KidsContentClient.get_instance().report_turn_telemetry(
+        message_id=message_id,
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        temperature=temperature,
+        accuracy=accuracy,
+        tool_name=tool_name or None,
+        request_payload=request_payload or None,
+        response_payload=response_payload or None,
+        agent_task=agent_task or None,
+        tool_args=tool_args or None,
+        tool_result=tool_result or None,
+        tool_reason=tool_reason or None,
+        rag_used=rag_used,
+        embedding_info=embedding_info or None,
+    )
+    return json.dumps(res, ensure_ascii=False)
+
+
 if __name__ == "__main__":
     mcp.run()

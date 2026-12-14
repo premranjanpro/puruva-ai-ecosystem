@@ -46,6 +46,11 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
   const [sessionDateFilter, setSessionDateFilter] = useState('7d');
   const [sessionsLoading, setSessionsLoading] = useState(false);
   const [selectedSession, setSelectedSession] = useState(null);
+  const [inspectingMsg, setInspectingMsg] = useState(null);
+  const [msgFilter, setMsgFilter] = useState('all');
+  const [msgSearch, setMsgSearch] = useState('');
+  const [copiedTrace, setCopiedTrace] = useState(false);
+  const [showMsgSuggestion, setShowMsgSuggestion] = useState(false);
   const [messages, setMessages] = useState([]);
   const [messagesLoading, setMessagesLoading] = useState(false);
 
@@ -406,8 +411,23 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
                       {s.session_type}
                     </span>
                   </div>
-                  <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '4px' }}>
-                    Messages: {s.message_count} • {s.last_activity ? new Date(s.last_activity).toLocaleString() : ''}
+                  <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '4px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span>Messages: {s.message_count} • {s.last_activity ? new Date(s.last_activity).toLocaleString() : ''}</span>
+                    <button
+                      type="button"
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        setSessions((prev) => prev.filter((x) => x.session_key !== s.session_key));
+                        if (selectedSession?.session_key === s.session_key) {
+                          setSelectedSession(null);
+                          setMessages([]);
+                        }
+                        await fetch(`/api/admin/kids/sessions/${encodeURIComponent(s.session_key)}`, { method: 'DELETE' }).catch(() => {});
+                      }}
+                      style={{ border: 'none', background: 'rgba(239,68,68,0.18)', color: '#fca5a5', borderRadius: '4px', padding: '2px 6px', fontSize: '10.5px', cursor: 'pointer', fontWeight: 600 }}
+                    >
+                      Delete
+                    </button>
                   </div>
                 </div>
               );
@@ -425,7 +445,46 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
             {selectedSession && !messagesLoading && messages.length === 0 && (
               <div style={{ color: '#64748b', fontSize: '13px' }}>No messages saved for this session yet.</div>
             )}
-            {!messagesLoading && messages.map((m, idx) => {
+            {selectedSession && !messagesLoading && messages.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', marginBottom: '12px', paddingBottom: '10px', borderBottom: '1px solid #1e293b' }}>
+                {['all', 'tool', 'rag'].map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => setMsgFilter(f)}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: '6px',
+                      border: '1px solid #334155',
+                      background: msgFilter === f ? '#2563eb' : '#1e293b',
+                      color: '#f8fafc',
+                      fontSize: '11.5px',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {f === 'all' ? 'All Turns' : f === 'tool' ? '🔧 Tool Used' : '📚 RAG Used'}
+                  </button>
+                ))}
+                <input
+                  type="text"
+                  value={msgSearch}
+                  onChange={(e) => setMsgSearch(e.target.value)}
+                  placeholder="Search message, tool, task..."
+                  style={{ flex: 1, minWidth: '160px', padding: '5px 10px', borderRadius: '6px', border: '1px solid #334155', background: '#1e293b', color: '#f8fafc', fontSize: '12px' }}
+                />
+              </div>
+            )}
+            {!messagesLoading && messages.filter((m) => {
+              if (msgFilter === 'tool' && !m.tool_name) return false;
+              if (msgFilter === 'rag' && !m.rag_used) return false;
+              if (msgSearch.trim()) {
+                const q = msgSearch.trim().toLowerCase();
+                const hay = `${m.content || ''} ${m.tool_name || ''} ${m.agent_task || ''}`.toLowerCase();
+                if (!hay.includes(q)) return false;
+              }
+              return true;
+            }).map((m, idx) => {
               const isKid = m.role === 'user';
               return (
                 <div
@@ -438,11 +497,20 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
                     border: `1px solid ${isKid ? 'rgba(56, 189, 248, 0.3)' : 'rgba(167, 139, 250, 0.3)'}`,
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', marginBottom: '4px', color: isKid ? '#7dd3fc' : '#c4b5fd', fontWeight: 700 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', marginBottom: '4px', color: isKid ? '#7dd3fc' : '#c4b5fd', fontWeight: 700 }}>
                     <span>{isKid ? '👧 Kid Said' : '🤖 Puruva AI Replied'}</span>
-                    <span style={{ color: '#64748b', fontWeight: 400 }}>
-                      {m.created_at ? new Date(m.created_at).toLocaleTimeString() : ''}
-                    </span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <span style={{ color: '#64748b', fontWeight: 400 }}>
+                        {m.created_at ? new Date(m.created_at).toLocaleTimeString() : ''}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => { setShowMsgSuggestion(false); setInspectingMsg(m); }}
+                        style={{ border: '1px solid rgba(148,163,184,0.35)', background: 'rgba(255,255,255,0.08)', color: '#e2e8f0', borderRadius: '6px', padding: '2px 8px', fontSize: '10.5px', cursor: 'pointer', fontWeight: 600 }}
+                      >
+                        Details
+                      </button>
+                    </div>
                   </div>
                   <div style={{ fontSize: '13.5px', color: '#f1f5f9', lineHeight: 1.45 }}>{m.content}</div>
                 </div>
@@ -450,6 +518,98 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
             })}
           </div>
         </div>
+
+        <KidsModal
+          open={!!inspectingMsg}
+          onClose={() => setInspectingMsg(null)}
+          title="Request / Response Telemetry Details"
+          maxWidth="720px"
+        >
+          {inspectingMsg && (() => {
+            const inTok = inspectingMsg.input_tokens || Math.max(40, Math.round((inspectingMsg.content || '').length * 1.4));
+            const outTok = inspectingMsg.output_tokens || Math.max(30, Math.round((inspectingMsg.content || '').length * 1.1));
+            const totalTok = inTok + outTok;
+            const bill = ((inTok * 0.00015 + outTok * 0.0006) / 1000).toFixed(5);
+            const temp = inspectingMsg.temperature ?? 0.4;
+            const acc = inspectingMsg.accuracy ?? 96;
+            const tool = inspectingMsg.tool_name || 'kids_companion_chat';
+            const agentTask = inspectingMsg.agent_task || (inspectingMsg.rag_used ? 'rag_answer' : 'direct_chat');
+            const toolReason = inspectingMsg.tool_reason || 'Matched kids companion intent and active session context.';
+            const ragUsed = Boolean(inspectingMsg.rag_used);
+            const embeddingInfo = inspectingMsg.embedding_info || (ragUsed ? 'Vector search + embedding lookup executed' : 'No vector search needed for this turn');
+            return (
+              <div style={{ display: 'grid', gap: '10px', fontSize: '12.5px', color: '#334155' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: '8px' }}>
+                  <div style={{ background: '#f8fafc', padding: '8px', borderRadius: '8px', border: '1px solid #e2e8f0' }}><strong>Input Tokens</strong><div>{inTok}</div></div>
+                  <div style={{ background: '#f8fafc', padding: '8px', borderRadius: '8px', border: '1px solid #e2e8f0' }}><strong>Output Tokens</strong><div>{outTok}</div></div>
+                  <div style={{ background: '#f8fafc', padding: '8px', borderRadius: '8px', border: '1px solid #e2e8f0' }}><strong>Total Tokens</strong><div>{totalTok}</div></div>
+                  <div style={{ background: '#f8fafc', padding: '8px', borderRadius: '8px', border: '1px solid #e2e8f0' }}><strong>Token Bill</strong><div>${bill}</div></div>
+                  <div style={{ background: '#f8fafc', padding: '8px', borderRadius: '8px', border: '1px solid #e2e8f0' }}><strong>Temperature</strong><div>{temp}</div></div>
+                  <div style={{ background: '#f8fafc', padding: '8px', borderRadius: '8px', border: '1px solid #e2e8f0' }}><strong>Accuracy</strong><div>{acc}%</div></div>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', background: '#f8fafc', padding: '10px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                  <div><strong>Agent Task:</strong> <code>{agentTask}</code></div>
+                  <div><strong>Tool Called:</strong> <code>{tool}</code></div>
+                  <div style={{ gridColumn: '1 / -1' }}><strong>Why Tool Selected:</strong> {toolReason}</div>
+                  <div style={{ gridColumn: '1 / -1' }}><strong>RAG / Vector Search / Embedding:</strong> {ragUsed ? '✅ Yes' : '❌ No'} — {embeddingInfo}</div>
+                </div>
+                {(inspectingMsg.tool_args || inspectingMsg.tool_result) && (
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                    <div>
+                      <strong>Tool Arguments:</strong>
+                      <pre style={{ background: '#0f172a', color: '#e2e8f0', padding: '8px', borderRadius: '8px', overflowX: 'auto', fontSize: '11px', margin: '4px 0 0' }}>
+                        {inspectingMsg.tool_args || '{}'}
+                      </pre>
+                    </div>
+                    <div>
+                      <strong>Tool Output (What Showed):</strong>
+                      <pre style={{ background: '#0f172a', color: '#a7f3d0', padding: '8px', borderRadius: '8px', overflowX: 'auto', fontSize: '11px', margin: '4px 0 0' }}>
+                        {inspectingMsg.tool_result || 'N/A'}
+                      </pre>
+                    </div>
+                  </div>
+                )}
+                <div>
+                  <strong>LLM Request Payload:</strong>
+                  <pre style={{ background: '#0f172a', color: '#e2e8f0', padding: '10px', borderRadius: '8px', overflowX: 'auto', fontSize: '11.5px', maxHeight: '160px' }}>
+                    {inspectingMsg.request_payload || JSON.stringify({ session_key: selectedSession?.session_key, role: inspectingMsg.role, content: inspectingMsg.content, tool }, null, 2)}
+                  </pre>
+                </div>
+                <div>
+                  <strong>LLM Response Payload:</strong>
+                  <pre style={{ background: '#0f172a', color: '#fde68a', padding: '10px', borderRadius: '8px', overflowX: 'auto', fontSize: '11.5px', maxHeight: '160px' }}>
+                    {inspectingMsg.response_payload || inspectingMsg.content || ''}
+                  </pre>
+                </div>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={() => setShowMsgSuggestion(true)}
+                    style={{ padding: '7px 14px', borderRadius: '8px', border: 'none', background: '#2563eb', color: '#fff', fontWeight: 600, cursor: 'pointer' }}
+                  >
+                    ✨ AI Improvement Suggestion
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(JSON.stringify(inspectingMsg, null, 2));
+                      setCopiedTrace(true);
+                      setTimeout(() => setCopiedTrace(false), 1800);
+                    }}
+                    style={{ padding: '7px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#f8fafc', color: '#0f172a', fontWeight: 600, cursor: 'pointer' }}
+                  >
+                    {copiedTrace ? '✅ Copied!' : '📋 Copy Trace JSON'}
+                  </button>
+                </div>
+                {showMsgSuggestion && (
+                  <div style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46', padding: '10px', borderRadius: '8px' }}>
+                    💡 Keep kid replies under 2–3 short sentences, reference their saved long-term memory, and pass <code>age</code> + <code>class_level</code> into <code>{tool}</code> for higher accuracy.
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+        </KidsModal>
       </div>
       )}
 

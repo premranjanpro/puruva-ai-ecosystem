@@ -395,3 +395,69 @@ class KidsContentClient:
         except Exception as e:
             logger.warning(f"[KidsContentClient] register_kids_concern failed: {e}")
         return {"success": False}
+
+    async def get_child_memory(self, user_id: str) -> List[Dict[str, Any]]:
+        url = f"{API_BASE_URL}/api/kids/memory"
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.get(url, params={"user_id": user_id}, timeout=aiohttp.ClientTimeout(total=5)) as resp:
+                    if resp.status == 200:
+                        data = await resp.json()
+                        return list(data.get("facts") or [])
+        except Exception as e:
+            logger.warning(f"[KidsContentClient] get_child_memory failed: {e}")
+        return []
+
+    async def save_child_memory(self, user_id: str, fact_key: str, fact_value: str) -> Dict[str, Any]:
+        url = f"{API_BASE_URL}/api/kids/memory"
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.post(url, json={"userId": user_id, "factKey": fact_key, "factValue": fact_value}, timeout=aiohttp.ClientTimeout(total=5)) as resp:
+                    if resp.status == 200:
+                        return await resp.json()
+        except Exception as e:
+            logger.warning(f"[KidsContentClient] save_child_memory failed: {e}")
+        return {"success": False}
+
+    async def report_turn_telemetry(
+        self,
+        message_id: str,
+        input_tokens: int = 0,
+        output_tokens: int = 0,
+        temperature: float = 0.4,
+        accuracy: int = 95,
+        tool_name: Optional[str] = None,
+        request_payload: Optional[str] = None,
+        response_payload: Optional[str] = None,
+        agent_task: Optional[str] = None,
+        tool_args: Optional[str] = None,
+        tool_result: Optional[str] = None,
+        tool_reason: Optional[str] = None,
+        rag_used: bool = False,
+        embedding_info: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        url = f"{API_BASE_URL}/api/kids/sessions/telemetry"
+        payload = {
+            "messageId": message_id,
+            "inputTokens": input_tokens,
+            "outputTokens": output_tokens,
+            "temperature": temperature,
+            "accuracy": accuracy,
+            "toolName": tool_name,
+            "requestPayload": request_payload,
+            "responsePayload": response_payload,
+            "agentTask": agent_task,
+            "toolArgs": tool_args,
+            "toolResult": tool_result,
+            "toolReason": tool_reason,
+            "ragUsed": rag_used,
+            "embeddingInfo": embedding_info,
+        }
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.post(url, json=payload, timeout=aiohttp.ClientTimeout(total=5)) as resp:
+                    if resp.status == 200:
+                        return await resp.json()
+        except Exception as e:
+            logger.warning(f"[KidsContentClient] report_turn_telemetry failed: {e}")
+        return {"success": False}

@@ -661,19 +661,19 @@ function App() {
     const loadData = () => {
       // Fetch metrics dashboard
       fetch('/api/admin/dashboard')
-        .then(res => res.json())
-        .then(data => setStats(data))
-        .catch(err => console.error(err));
+        .then(res => res.ok ? res.json() : null)
+        .then(data => data && setStats(data))
+        .catch(() => {});
 
       // Fetch calls list
       fetch('/api/admin/calls')
-        .then(res => res.json())
+        .then(res => res.ok ? res.json() : [])
         .then(data => {
           setRecentCalls(data);
           const active = data.filter(c => c.status === 'connected' || c.status === 'ringing');
           setLiveCalls(active);
         })
-        .catch(err => console.error(err));
+        .catch(() => {});
 
       // Fetch recharges list
       fetch('/api/admin/recharges')
@@ -683,9 +683,9 @@ function App() {
 
       // Fetch payouts list
       fetch('/api/admin/withdrawals')
-        .then(res => res.json())
+        .then(res => res.ok ? res.json() : [])
         .then(data => setRecentPayouts(data))
-        .catch(err => console.error(err));
+        .catch(() => {});
 
       // Fetch users list
       fetch('/api/admin/users')
