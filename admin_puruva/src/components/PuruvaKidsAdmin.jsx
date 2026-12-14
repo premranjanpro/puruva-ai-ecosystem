@@ -50,6 +50,10 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
   const [msgFilter, setMsgFilter] = useState('all');
   const [msgSearch, setMsgSearch] = useState('');
   const [copiedTrace, setCopiedTrace] = useState(false);
+  const [ragStats, setRagStats] = useState({ total: 0 });
+  useEffect(() => {
+    fetch('/api/kids/rag/stats').then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) setRagStats(d); }).catch(() => {});
+  }, []);
   const [showMsgSuggestion, setShowMsgSuggestion] = useState(false);
   const [messages, setMessages] = useState([]);
   const [messagesLoading, setMessagesLoading] = useState(false);
@@ -291,6 +295,9 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
               Content Sync: <code>{contentSyncVersion}</code>
             </div>
           )}
+          <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', padding: '7px 12px', borderRadius: '10px', fontSize: '12px', color: '#1d4ed8', fontWeight: 700 }}>
+            🧠 RAG Vectors: {ragStats?.total ?? 0}
+          </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: '#ecfdf5', border: '1px solid #a7f3d0', padding: '8px 14px', borderRadius: '10px', fontSize: '12px', color: '#047857', fontWeight: 600 }}>
             <Shield size={15} />
             Adult Personas, Wallet &amp; Host Calling Blocked

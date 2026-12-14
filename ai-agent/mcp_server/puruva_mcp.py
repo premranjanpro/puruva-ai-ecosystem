@@ -361,5 +361,18 @@ async def log_turn_telemetry(
     return json.dumps(res, ensure_ascii=False)
 
 
+@mcp.tool()
+async def search_kids_knowledge_vector(query: str, top_k: int = 3) -> str:
+    """Semantic vector search (RAG) across all kids study materials, stories, quizzes, and adventure worlds."""
+    from rag.vector_service import semantic_search
+    matches = await semantic_search(query=query, top_k=top_k)
+    return json.dumps({
+        "rag_used": True,
+        "query": query,
+        "matches": matches,
+        "embedding_info": f"pgvector cosine search (top_k={top_k}, hits={len(matches)})",
+    }, ensure_ascii=False)
+
+
 if __name__ == "__main__":
     mcp.run()

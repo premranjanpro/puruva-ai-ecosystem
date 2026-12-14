@@ -220,6 +220,7 @@ app.MapAiCallEndpoints();
 app.MapBillingEndpoints();
 app.MapLearningCatalogEndpoints();
 app.MapKidsSocialEndpoints();
+app.MapKidsRagEndpoints();
 app.MapWalletEndpoints();
 app.MapAdminEndpoints();
 app.MapAdminSettingsEndpoints();
