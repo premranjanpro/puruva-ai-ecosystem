@@ -150,6 +150,10 @@
                 bill: ((inTok * 0.00015 + outTok * 0.0006) / 1000).toFixed(5),
                 temp: m.temperature ?? 0.4,
                 acc: m.accuracy ?? 96,
+                agentTask: m.agent_task || (m.rag_used ? 'rag_answer' : 'direct_chat'),
+                toolReason: m.tool_reason || 'Matched kids companion intent',
+                ragUsed: Boolean(m.rag_used),
+                embeddingInfo: m.embedding_info || (m.rag_used ? 'pgvector cosine search' : 'N/A'),
                 req: m.request_payload || JSON.stringify({ session: s.session_key, user: prev }, null, 2),
                 res: m.response_payload || m.content,
               });

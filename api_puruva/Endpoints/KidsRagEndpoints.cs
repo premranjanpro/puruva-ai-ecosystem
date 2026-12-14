@@ -96,6 +96,54 @@ public static class KidsRagEndpoints
                 return Results.Ok(new { total = 0, by_type = Array.Empty<object>(), note = ex.Message });
             }
         });
+
+        app.MapPost("/api/kids/rag/reindex-all", async (IDbConnection db) =>
+        {
+            await EnsureVectorSchemaAsync(db);
+            int indexed = 0;
+
+            var materials = (await db.QueryAsync(@"
+                SELECT id::text AS id, COALESCE(category, 'study_material') AS source_type,
+                       COALESCE(title, '') AS title,
+                       CONCAT_WS(' ', title, description, keywords, subject, age_group) AS content_text
+                FROM kids_study_material
+                WHERE COALESCE(is_active, true) = true;")).ToList();
+
+            foreach (var item in materials)
+            {
+                string title = item.title ?? "";
+                string content = item.content_text ?? "";
+                string vecStr = BuildDeterministicVectorString($"{title}\n{content}");
+                await db.ExecuteAsync(@"
+                    INSERT INTO kids_knowledge_vectors (source_type, source_id, title, content_text, embedding, updated_at)
+                    VALUES (@SourceType, @SourceId, @Title, @ContentText, @Vec::vector, now())
+                    ON CONFLICT (source_type, source_id) DO UPDATE
+                    SET title = EXCLUDED.title,
+                        content_text = EXCLUDED.content_text,
+                        embedding = EXCLUDED.embedding,
+                        updated_at = now();",
+                    new { SourceType = (string)item.source_type, SourceId = (string)item.id, Title = title, ContentText = content, Vec = vecStr });
+                indexed++;
+            }
+
+            return Results.Ok(new { success = true, indexed });
+        });
+    }
+
+    private static string BuildDeterministicVectorString(string text, int dim = 768)
+    {
+        var vec = new double[dim];
+        var tokens = text.ToLowerInvariant().Split(new[] { ' ', '\n', '\r', '\t', ',' }, StringSplitOptions.RemoveEmptyEntries);
+        foreach (var tok in tokens)
+        {
+            var bytes = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(tok));
+            int idx = ((bytes[0] << 8) | bytes[1]) % dim;
+            double sign = (bytes[2] % 2 == 0) ? 1.0 : -1.0;
+            vec[idx] += sign;
+        }
+        double norm = Math.Sqrt(vec.Sum(v => v * v));
+        if (norm <= 0) norm = 1.0;
+        return "[" + string.Join(",", vec.Select(v => Math.Round(v / norm, 6).ToString(System.Globalization.CultureInfo.InvariantCulture))) + "]";
     }
 }
 

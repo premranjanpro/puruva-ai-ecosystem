@@ -111,3 +111,19 @@ adb install -r build\app\outputs\flutter-apk\app-debug.apk
 4. **LLM Scale:** Groq Dev Tier or Gemini 2.5 Flash Live API (native audio-to-audio).
 5. **Media CDN & Offline Cache:** Cloudflare R2 upload from Admin + Flutter `cached_network_image`.
 6. **Production HTTPS/WSS:** Reverse proxy (Caddy/Nginx) with SSL + TURN server for cellular networks.
+
+---
+
+## Vector Search (RAG) & Full AI Trace Telemetry
+
+- **PostgreSQL `pgvector` (`api_puruva/Endpoints/KidsRagEndpoints.cs`)**:
+  - `POST /api/kids/rag/index` — Upsert 768-d embedding vectors into `kids_knowledge_vectors` (HNSW cosine index)
+  - `POST /api/kids/rag/search` — Semantic cosine-similarity search across study materials, stories, quizzes, and worlds
+  - `POST /api/kids/rag/reindex-all` — Bulk-index all active `kids_study_material` rows
+  - `GET /api/kids/rag/stats` — Live indexed vector counts
+- **AI Agent (`ai-agent/rag/vector_service.py`, `ai-agent/mcp_server/puruva_mcp.py`)**:
+  - `search_kids_knowledge_vector` MCP tool for semantic RAG lookup
+  - `log_turn_telemetry` MCP tool persisting `input_tokens`, `output_tokens`, `temperature`, `accuracy`, `tool_name`, `tool_args`, `tool_result`, `tool_reason`, `agent_task`, `rag_used`, `embedding_info`, `request_payload`, `response_payload`
+- **Admin UI (`admin_puruva/src/components/PuruvaKidsAdmin.jsx`) & Inspector (`chatsample/index.html`)**:
+  - `#/puruva_kids/progress`: Turn filters (`All`, `Tool Used`, `RAG Used`), keyword search, **Details** telemetry modal, and **📋 Copy Trace JSON**
+  - Header **🧠 RAG Vectors** badge with one-click **↻ Re-index**

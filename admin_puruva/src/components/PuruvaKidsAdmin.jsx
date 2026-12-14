@@ -295,8 +295,23 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
               Content Sync: <code>{contentSyncVersion}</code>
             </div>
           )}
-          <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', padding: '7px 12px', borderRadius: '10px', fontSize: '12px', color: '#1d4ed8', fontWeight: 700 }}>
-            🧠 RAG Vectors: {ragStats?.total ?? 0}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: '#eff6ff', border: '1px solid #bfdbfe', padding: '7px 12px', borderRadius: '10px', fontSize: '12px', color: '#1d4ed8', fontWeight: 700 }}>
+            <span>🧠 RAG Vectors: {ragStats?.total ?? 0}</span>
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const res = await fetch('/api/kids/rag/reindex-all', { method: 'POST' });
+                  if (res.ok) {
+                    const s = await fetch('/api/kids/rag/stats').then((r) => r.json());
+                    setRagStats(s);
+                  }
+                } catch {}
+              }}
+              style={{ border: '1px solid #93c5fd', background: '#fff', color: '#1d4ed8', borderRadius: '6px', padding: '2px 7px', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}
+            >
+              ↻ Re-index
+            </button>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: '#ecfdf5', border: '1px solid #a7f3d0', padding: '8px 14px', borderRadius: '10px', fontSize: '12px', color: '#047857', fontWeight: 600 }}>
             <Shield size={15} />
