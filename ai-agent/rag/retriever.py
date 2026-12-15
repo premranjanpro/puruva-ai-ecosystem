@@ -54,7 +54,25 @@ class RagRetriever:
         """Performs fast semantic cosine similarity search."""
         if not query:
             return []
+        if self.store.count() < 50:
+            try:
+                KnowledgeIndexer.index_all(self.data_dir, self.store)
+            except Exception:
+                pass
         return self.store.similarity_search(query, category=category, top_k=top_k, min_score=min_score)
+
+    def retrieve_with_rerank(
+        self,
+        query: str,
+        category: Optional[str] = None,
+        stage1_k: int = 10,
+        final_k: int = 3,
+        min_score: float = 0.08,
+    ) -> Dict[str, Any]:
+        """Two-stage retrieval: Stage-1 bi-encoder search followed by Stage-2 HybridReranker."""
+        from rag.reranker import HybridReranker
+        candidates = self.retrieve(query, category=category, top_k=stage1_k, min_score=min_score)
+        return HybridReranker.rerank(query=query, candidates=candidates, top_k=final_k)
 
     def retrieve_context_str(
         self,

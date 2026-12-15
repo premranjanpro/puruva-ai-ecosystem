@@ -97,7 +97,7 @@ class IntentClassifier:
     # ── Number extractor (for "5 ka pahada", "3 se 10 tak") ──────────────────
     _NUM_RE = re.compile(r"\b(\d{1,3})\b")
 
-    def classify(self, text: str, context: dict) -> IntentResult:
+    def classify(self, text: str, context: Optional[dict] = None) -> IntentResult:
         """
         Main entry point. Returns the best IntentResult for the input text.
 
@@ -105,6 +105,7 @@ class IntentClassifier:
             text:    Raw transcribed text from child (may be Hinglish)
             context: Current PuruvaContext dict (for pronoun resolution & history)
         """
+        context = context or {}
         normalized = text.lower().strip()
 
         # 1. Pronoun / context resolution

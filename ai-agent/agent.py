@@ -538,15 +538,6 @@ async def _run_godot_event_listener(
             return _aiohttp_web.json_response({"error": "text or intent required"}, status=400)
 
         try:
-            # Use IntentClassifier if available
-            if not intent:
-                try:
-                    from agent.intent_classifier import IntentClassifier
-                    classifier = IntentClassifier()
-                    intent = classifier.classify(text)
-                except Exception:
-                    intent = puruva_ctx.active_skill or "education"
-
             context = {
                 "active_skill":     puruva_ctx.active_skill,
                 "current_world":    puruva_ctx.current_world,
@@ -558,6 +549,15 @@ async def _run_godot_event_listener(
                 "child_name":       puruva_ctx.child_name,
                 "streak_count":     puruva_ctx.streak_count,
             }
+
+            # Use IntentClassifier if available
+            if not intent:
+                try:
+                    from agent.intent_classifier import IntentClassifier
+                    classifier = IntentClassifier()
+                    intent = classifier.classify(text, context).intent
+                except Exception:
+                    intent = puruva_ctx.active_skill or "education"
 
             skill = skill_router.route(intent, context)
 
@@ -1053,13 +1053,13 @@ async def entrypoint(ctx: JobContext):
                 c = getattr(_m, "content", "")
                 last_user_text = (c if isinstance(c, str) else str(c or "")).strip()
                 break
-        low = _re.sub(r"[^\w\s]", " ", last_user_text.lower()).strip()
+        low = _re.sub(r"[!?,.;:\"'()\[\]{}\-]+", " ", last_user_text.lower()).strip()
         low = _re.sub(r"\s+", " ", low)
 
-        # 1. Voice Pause / Stop / Mute commands
-        pause_re = _re.compile(r"\b(pause|ruk\s*jao|ruko|mute|stop|stopp|chup|shant\s*ho\s*jao)\b")
-        wake_re = _re.compile(r"\b(hey\s*puruva|hey\s*purva|hi\s*puruva|hi\s*purva|hello\s*puruva|puruva|purva)\b")
-        resume_re = _re.compile(r"\b(continue|proceed|ok|okay|start|lets\s*go|let\s*s\s*go|chalo|shuru\s*karo|aage\s*badho|resume)\b")
+        # 1. Voice Pause / Stop / Mute commands (Roman + Hindi Devanagari)
+        pause_re = _re.compile(r"(?:^|\s)(pause|ruk\s*jao|ruko|mute|stop|stopp|chup|shant\s*ho\s*jao|रुको|रुक\s*जाओ|चुप|शांत\s*हो\s*जाओ|स्टॉप|पॉज़)(?=\s|$)")
+        wake_re = _re.compile(r"(?:^|\s)(hey\s*puruva|hey\s*purva|hi\s*puruva|hi\s*purva|hello\s*puruva|puruva|purva|हे\s*पुरुवा|नमस्ते\s*पुरुवा|सुनो\s*पुरुवा|पुरुवा|पुर्वा)(?=\s|$)")
+        resume_re = _re.compile(r"(?:^|\s)(continue|proceed|ok|okay|start|lets\s*go|let\s*s\s*go|chalo|shuru\s*karo|aage\s*badho|resume|चलो|शुरू\s*करो|आगे\s*बढ़ो|ओके|हाँ|हां)(?=\s|$)")
 
         if is_kids and pause_re.search(low) and len(low.split()) <= 5:
             was_paused = getattr(tools_ctx, "is_paused", False)
@@ -1069,36 +1069,146 @@ async def entrypoint(ctx: JobContext):
             _broadcast_pause_state(True)
             logger.info(f"⏸️ [VoiceControl] Paused by voice: '{last_user_text}'")
             if not was_paused:
-                asyncio.create_task(agent_ref.say("Theek hai, main ruk gayi! Jab bolna ho, Hey Puruva ya Continue kehna.", allow_interruptions=True))
+                session.set_pending_telemetry({
+                    "agent_task": "voice_control",
+                    "tool_name": "none",
+                    "tool_reason": "Voice pause acknowledgement (Direct TTS, 0 LLM tokens).",
+                    "input_tokens": 0,
+                    "output_tokens": 0,
+                })
+                asyncio.create_task(agent_ref.say("Theek hai, main ruk gayi! Jab bolna ho, Hey Puruva ya Chalo kehna.", allow_interruptions=True))
             return False
 
-        # 2. If currently paused -> only wake on Resume or Hey Puruva
+        # 2. If currently paused -> resume cleanly on wake/resume word, otherwise gentle cooldown reminder (no dead silence)
         if is_kids and getattr(tools_ctx, "is_paused", False):
             has_wake = bool(wake_re.search(low) or resume_re.search(low))
             if not has_wake:
+                last_rem = getattr(tools_ctx, "_pause_reminder_ts", 0.0)
+                if (_time.time() - last_rem) > 20.0 and len(low) >= 3:
+                    setattr(tools_ctx, "_pause_reminder_ts", _time.time())
+                    session.set_pending_telemetry({
+                        "agent_task": "voice_control",
+                        "tool_name": "none",
+                        "tool_reason": "Gentle pause reminder after speech while paused (Direct TTS, 0 LLM tokens).",
+                        "input_tokens": 0,
+                        "output_tokens": 0,
+                    })
+                    asyncio.create_task(agent_ref.say("Main abhi paused hoon champ! Baat karne ke liye 'Chalo' ya 'Hey Puruva' bolo.", allow_interruptions=True))
                 logger.debug(f"⏸️ [VoiceControl] Ignored while paused: '{last_user_text}'")
                 return False
             setattr(tools_ctx, "is_paused", False)
             _broadcast_pause_state(False)
             logger.info(f"▶️ [VoiceControl] Resumed by voice: '{last_user_text}'")
             # Strip wake words to see if child also gave a command in the same breath
-            rem = wake_re.sub("", low)
-            rem = resume_re.sub("", rem).strip()
+            rem = wake_re.sub(" ", low)
+            rem = resume_re.sub(" ", rem).strip()
             if len(rem) < 3:
+                session.set_pending_telemetry({
+                    "agent_task": "voice_control",
+                    "tool_name": "none",
+                    "tool_reason": "Voice resume acknowledgement (Direct TTS, 0 LLM tokens).",
+                    "input_tokens": 0,
+                    "output_tokens": 0,
+                })
                 asyncio.create_task(agent_ref.say("Haan, main sun rahi hoon! Bolo kya karein?", allow_interruptions=True))
                 return False
 
         # 3. Standalone "Hey Puruva" wake word when active
         if is_kids and wake_re.fullmatch(low):
+            session.set_pending_telemetry({
+                "agent_task": "voice_control",
+                "tool_name": "none",
+                "tool_reason": "Wake-word response (Direct TTS, 0 LLM tokens).",
+                "input_tokens": 0,
+                "output_tokens": 0,
+            })
             asyncio.create_task(agent_ref.say("Haan, bolo! Main sun rahi hoon.", allow_interruptions=True))
             return False
 
-        # 4. Suppress duplicate LLM turn if fast-path SpeechEventHandler just handled this utterance
+        # 4. Suppress duplicate LLM turn only for the exact utterance handled by fast-path SpeechEventHandler
         if _time.time() < getattr(tools_ctx, "_suppress_llm_until", 0.0):
-            logger.debug(f"⚡ [FastPath] Skipped duplicate LLM call for fast-path turn: '{last_user_text}'")
-            return False
+            sup_txt = getattr(tools_ctx, "_suppress_llm_text", "")
+            if not sup_txt or sup_txt == last_user_text.lower().strip():
+                logger.debug(f"⚡ [FastPath] Skipped duplicate LLM call for fast-path turn: '{last_user_text}'")
+                return False
 
-        return llm_instance.chat(chat_ctx=chat_ctx_copy, fnc_ctx=getattr(agent_ref, "fnc_ctx", None))
+        # 5. Dynamic Context + Per-Turn Skill & Tool Selection
+        active_skill = ""
+        has_active_puzzle = False
+        if is_kids and puruva_ctx is not None and ctx_manager is not None:
+            try:
+                from agent.intent_classifier import IntentClassifier
+                cls_res = IntentClassifier().classify(last_user_text, {
+                    "active_skill": puruva_ctx.active_skill,
+                    "current_object": puruva_ctx.current_object,
+                    "current_world": puruva_ctx.current_world,
+                })
+                active_skill = cls_res.intent
+                has_active_puzzle = bool(puruva_ctx.current_puzzle)
+
+                # Two-Stage Vector Search (Stage 1) + Hybrid Reranking (Stage 2)
+                try:
+                    from rag.retriever import RagRetriever
+                    retriever = RagRetriever.get_instance()
+                    rr = retriever.retrieve_with_rerank(last_user_text, category="kids", stage1_k=10, final_k=3, min_score=0.15)
+                    rag_hits = rr.get("selected") or []
+                    if rag_hits:
+                        stype = str(rag_hits[0].get("source_type") or "")
+                        skill_map = {
+                            "quiz": "quiz", "drawing_sketch": "drawing", "story": "story",
+                            "curiosity": "science", "place": "geography", "habit": "habit",
+                            "alphabet": "english", "varnamala": "hindi", "counting": "math",
+                            "maths_table": "math", "clock_time": "math", "rhyme": "song",
+                        }
+                        if (not active_skill or active_skill == "general") and stype in skill_map:
+                            active_skill = skill_map[stype]
+                        vec_lines = [
+                            f"- [{h.get('source_type', 'study')} | rerank={h.get('rerank_score', 0)}] {str(h.get('text', ''))[:200]}"
+                            for h in rag_hits[:2]
+                        ]
+                        vec_msg = "=== VECTOR KNOWLEDGE ===\n" + "\n".join(vec_lines)
+                        msgs = getattr(chat_ctx_copy, "messages", [])
+                        sys_idx = sum(1 for m in msgs if getattr(m, "role", "") == "system")
+                        from livekit.agents import llm as _lk_llm
+                        msgs.insert(sys_idx, _lk_llm.ChatMessage(role="system", content=vec_msg))
+                    if tools_ctx is not None:
+                        setattr(tools_ctx, "_last_rag_trace", {
+                            "rag_used": bool(rag_hits),
+                            "embedding_info": f"{getattr(retriever.embedder, '_model_name', 'local')} ({getattr(retriever.embedder, 'dim', 384)}d)",
+                            "hits": len(rag_hits),
+                            "stage1": rr.get("stage1") or [],
+                            "reranked": rr.get("reranked") or [],
+                            "memory_hits": len(getattr(puruva_ctx, "memories", []) or []),
+                            "ctx_tokens": len(vec_msg.split()) if rag_hits else 0,
+                            "cache_hit": False,
+                        })
+                except Exception as _rag_err:
+                    logger.debug(f"[VectorToolSelect] RAG skip: {_rag_err}")
+
+                session_state_str = ctx_manager.build_llm_context(puruva_ctx)
+                if session_state_str and session_state_str != "No active context.":
+                    state_msg = f"=== SESSION STATE ===\n{session_state_str}"
+                    msgs = getattr(chat_ctx_copy, "messages", [])
+                    replaced = False
+                    for idx, m in enumerate(msgs):
+                        if getattr(m, "role", "") == "system" and str(getattr(m, "content", "")).startswith("=== SESSION STATE ==="):
+                            m.content = state_msg
+                            replaced = True
+                            break
+                    if not replaced and hasattr(chat_ctx_copy, "append"):
+                        # Insert right after system prompt(s)
+                        sys_idx = sum(1 for m in msgs if getattr(m, "role", "") == "system")
+                        from livekit.agents import llm as _lk_llm
+                        msgs.insert(sys_idx, _lk_llm.ChatMessage(role="system", content=state_msg))
+            except Exception as _ctx_err:
+                logger.debug(f"[ContextEngine] Dynamic state injection skipped: {_ctx_err}")
+
+        return llm_instance.chat(
+            chat_ctx=chat_ctx_copy,
+            fnc_ctx=getattr(agent_ref, "fnc_ctx", None),
+            active_skill=active_skill,
+            has_active_puzzle=has_active_puzzle,
+        )
 
     agent = VoicePipelineBuilder.build(
         llm_instance=llm_instance,
@@ -1232,6 +1342,22 @@ async def entrypoint(ctx: JobContext):
 
     latency_tracker.mark("tts_first_audio")
     logger.info(f"🔊 [Agent] Speaking greeting (Name: '{known_name}'): '{greeting_text}'")
+    session._llm_ref = llm_instance
+    session.set_pending_telemetry({
+        "agent_task": "local_greeting",
+        "tool_name": "none",
+        "tool_reason": f"Local template greeting ({used_opening_style}) spoken directly via TTS — 0 LLM tokens.",
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "rag_used": False,
+        "embedding_info": "No LLM or RAG lookup needed for opening greeting",
+        "response_payload": json.dumps({
+            "agent_task": "local_greeting",
+            "opening_style": used_opening_style,
+            "spoken_text": greeting_text,
+            "llm_called": False,
+        }, ensure_ascii=False),
+    })
     # Allow child to interrupt naturally once WebRTC audio is settled
     await agent.say(greeting_text, allow_interruptions=True)
     latency_tracker.mark("first_audio_to_child")

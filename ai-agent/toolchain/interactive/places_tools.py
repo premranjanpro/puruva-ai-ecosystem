@@ -3,27 +3,35 @@ places_tools.py - Multimodal Virtual India Tour for Kids (50+ Iconic Destination
 Emits swipeable multi-image galleries, fun facts, and joyful feminine voice tours.
 """
 
-import os
 import json
 import logging
 from typing import Annotated, Dict, Any, List, Optional
 from livekit.agents import llm
+from mcp_server.kids_content_client import KidsContentClient, _parse_json_field
 
 logger = logging.getLogger("toolchain.interactive.places")
 
-KIDS_DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data", "kids")
-PLACES_JSON_PATH = os.path.join(KIDS_DATA_DIR, "places_explorer.json")
 
-def _load_places_explorer() -> List[Dict[str, Any]]:
-    if os.path.exists(PLACES_JSON_PATH):
-        try:
-            with open(PLACES_JSON_PATH, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception as e:
-            logger.warning(f"Failed to load {PLACES_JSON_PATH}: {e}")
-    return []
+def _get_places_bank() -> List[Dict[str, Any]]:
+    client = KidsContentClient.get_instance()
+    client.sync_fetch_blocking()
+    out = []
+    for p in client._places:
+        gal = _parse_json_field(p.get("gallery_json"), [])
+        out.append({
+            "id": str(p.get("id") or "").replace("place_", "", 1) or str(p.get("id") or ""),
+            "name": str(p.get("place_name") or ""),
+            "city": str(p.get("city_state") or ""),
+            "category": str(p.get("group_name") or "India"),
+            "emoji": str(p.get("emoji") or "🏛️"),
+            "kids_hook": str(p.get("fun_fact_en") or ""),
+            "voice_speech": str(p.get("fun_fact_hi") or ""),
+            "gallery_images": gal or ([p.get("image_url")] if p.get("image_url") else []),
+        })
+    return out
 
-PLACES_BANK: List[Dict[str, Any]] = _load_places_explorer()
+
+PLACES_BANK: List[Dict[str, Any]] = []
 
 
 class InteractivePlacesToolsMixin:
@@ -41,16 +49,17 @@ class InteractivePlacesToolsMixin:
 
     def _find_place_by_query(self, query: str) -> Dict[str, Any]:
         q = query.lower().strip()
-        if not PLACES_BANK:
+        bank = _get_places_bank() or PLACES_BANK
+        if not bank:
             return {}
 
         # 1. Exact ID or name match
-        for p in PLACES_BANK:
+        for p in bank:
             if p.get("id", "").lower() == q or p.get("name", "").lower() == q:
                 return p
 
         # 2. Match landmark name in query
-        for p in PLACES_BANK:
+        for p in bank:
             name = p.get("name", "").lower()
             if name and (name in q or q in name):
                 return p

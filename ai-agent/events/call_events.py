@@ -7,7 +7,7 @@ and incremental real-time dialogue syncing with backend database.
 import asyncio
 import logging
 import time
-from typing import Optional, Any
+from typing import Optional, Any, Dict
 import aiohttp
 from livekit import rtc
 
@@ -140,6 +140,24 @@ class CallLifecycleHandler:
                         except Exception:
                             pass
                     asyncio.create_task(_ack_pause())
+                elif p_type in ["drawing_region_filled", "drawing_brush_region_done", "drawing_blank_submitted"]:
+                    if self.watchdog:
+                        self.watchdog.on_user_interaction("drawing_action")
+                    if hasattr(self, "tools_ctx") and hasattr(self.tools_ctx, "verify_drawing_action"):
+                        async def _handle_draw_evt():
+                            try:
+                                speech = await self.tools_ctx.verify_drawing_action(
+                                    sketch_id=str(payload.get("sketch_id") or ""),
+                                    region_id=str(payload.get("region_id") or ""),
+                                    color_hex=str(payload.get("color_hex") or ""),
+                                    mode=str(payload.get("mode") or "tap_fill"),
+                                    completed_all=bool(payload.get("completed_all", False)),
+                                )
+                                if speech and self.agent and hasattr(self.agent, "say"):
+                                    await self.agent.say(speech, allow_interruptions=True)
+                            except Exception as ex:
+                                logger.error(f"[CallLifecycle] Drawing verification error: {ex}")
+                        asyncio.create_task(_handle_draw_evt())
                 elif p_type in ["interactive_ui_response", "quiz_answer"]:
                     if self.watchdog:
                         self.watchdog.on_user_interaction("screen_tap")
@@ -154,6 +172,23 @@ class CallLifecycleHandler:
                             except Exception as ex:
                                 logger.error(f"[CallLifecycle] Sheet timeout error: {ex}")
                         asyncio.create_task(_handle_timeout())
+                    elif str(opt_id).startswith("draw_act|") and hasattr(self, "tools_ctx") and hasattr(self.tools_ctx, "verify_drawing_action"):
+                        async def _handle_draw_opt():
+                            try:
+                                parts = str(opt_id).split("|")
+                                d_mode = parts[1] if len(parts) > 1 else "tap_fill"
+                                d_sk = parts[2] if len(parts) > 2 else ""
+                                d_reg = parts[3] if len(parts) > 3 else ""
+                                d_col = parts[4] if len(parts) > 4 else ""
+                                d_done = (parts[5].lower() == "true") if len(parts) > 5 else False
+                                speech = await self.tools_ctx.verify_drawing_action(
+                                    sketch_id=d_sk, region_id=d_reg, color_hex=d_col, mode=d_mode, completed_all=d_done
+                                )
+                                if speech and self.agent and hasattr(self.agent, "say"):
+                                    await self.agent.say(speech, allow_interruptions=True)
+                            except Exception as ex:
+                                logger.error(f"[CallLifecycle] draw_act tap error: {ex}")
+                        asyncio.create_task(_handle_draw_opt())
                     elif comp in ["visual_image_quiz", ""] or str(opt_id).startswith("quiz_animal_") or p_type == "quiz_answer":
                         async def _handle_visual_quiz_tap():
                             try:
@@ -360,6 +395,15 @@ class CallLifecycleHandler:
                                         topic_speech = await self.tools_ctx.teach_hindi_varnamala(letter="क")
                                     elif hasattr(self.tools_ctx, "teach_hindi_reading"):
                                         topic_speech = await self.tools_ctx.teach_hindi_reading(word="कमल")
+                                elif any(k in topic_key for k in ["weekday", "week"]):
+                                    if hasattr(self.tools_ctx, "teach_weekdays"):
+                                        topic_speech = await self.tools_ctx.teach_weekdays(day_or_nav="Sunday")
+                                elif "month" in topic_key:
+                                    if hasattr(self.tools_ctx, "teach_months"):
+                                        topic_speech = await self.tools_ctx.teach_months(month_or_nav="January")
+                                elif any(k in topic_key for k in ["clock", "time", "watch"]):
+                                    if hasattr(self.tools_ctx, "teach_clock_time"):
+                                        topic_speech = await self.tools_ctx.teach_clock_time(stage_or_nav="concept")
                                 elif any(k in topic_key for k in ["math", "count", "ginti", "table", "pahade"]):
                                     if hasattr(self.tools_ctx, "teach_counting_1_to_100"):
                                         topic_speech = await self.tools_ctx.teach_counting_1_to_100(start_num=1, count=10)
@@ -395,6 +439,30 @@ class CallLifecycleHandler:
                             except Exception as ex:
                                 logger.error(f"[CallLifecycle] Topic jump error: {ex}")
                         asyncio.create_task(_handle_topic_jump())
+                    elif (str(opt_id).startswith("clock_set_") or opt_id in ["prev_weekday", "next_weekday", "prev_month", "next_month", "prev_clock_stage", "next_clock_stage", "start_clock_time", "clock_learn_concept", "start_clock_puzzle", "clock_puzzle_new", "teach_weekdays", "teach_months"]) and hasattr(self, "tools_ctx"):
+                        async def _handle_calendar_clock():
+                            try:
+                                speech = ""
+                                if str(opt_id).startswith("clock_set_") and hasattr(self.tools_ctx, "check_clock_puzzle_answer"):
+                                    parts = str(opt_id).replace("clock_set_", "").split("_")
+                                    if len(parts) >= 2 and parts[0].isdigit() and parts[1].isdigit():
+                                        speech = await self.tools_ctx.check_clock_puzzle_answer(int(parts[0]), int(parts[1]))
+                                elif opt_id in ["prev_weekday", "next_weekday", "teach_weekdays"] and hasattr(self.tools_ctx, "teach_weekdays"):
+                                    nav = "prev" if opt_id == "prev_weekday" else ("next" if opt_id == "next_weekday" else "Sunday")
+                                    speech = await self.tools_ctx.teach_weekdays(day_or_nav=nav)
+                                elif opt_id in ["prev_month", "next_month", "teach_months"] and hasattr(self.tools_ctx, "teach_months"):
+                                    nav = "prev" if opt_id == "prev_month" else ("next" if opt_id == "next_month" else "January")
+                                    speech = await self.tools_ctx.teach_months(month_or_nav=nav)
+                                elif opt_id in ["prev_clock_stage", "next_clock_stage", "start_clock_time", "clock_learn_concept"] and hasattr(self.tools_ctx, "teach_clock_time"):
+                                    nav = "prev" if opt_id == "prev_clock_stage" else ("next" if opt_id == "next_clock_stage" else "concept")
+                                    speech = await self.tools_ctx.teach_clock_time(stage_or_nav=nav)
+                                elif opt_id in ["start_clock_puzzle", "clock_puzzle_new"] and hasattr(self.tools_ctx, "start_clock_puzzle"):
+                                    speech = await self.tools_ctx.start_clock_puzzle(difficulty="basic")
+                                if speech and self.agent and hasattr(self.agent, "say"):
+                                    await self.agent.say(speech, allow_interruptions=True)
+                            except Exception as ex:
+                                logger.error(f"[CallLifecycle] Calendar/Clock tap error: {ex}")
+                        asyncio.create_task(_handle_calendar_clock())
                     elif (opt_id in ["next_place", "place_next", "story_next_scene", "next_story", "next_card", "card_next", "next_activity", "next_video", "toggle_video", "play_video", "next_rhyme", "rhyme_next", "next_puzzle", "puzzle_next", "next_varnamala", "next_counting", "next_habit", "next_quote", "hread_next", "eread_next", "alphabet_next", "alphabet_prev"] or str(opt_id).startswith("place_")) and hasattr(self, "tools_ctx"):
                         async def _handle_next():
                             try:
@@ -539,23 +607,47 @@ class CallLifecycleHandler:
                 while last_synced_idx < len(self.session.turns):
                     turn = self.session.turns[last_synced_idx]
                     last_synced_idx += 1
-                    await self._append_single_turn(turn["role"], turn["content"])
+                    await self._append_single_turn(turn["role"], turn["content"], turn.get("telemetry"))
             except asyncio.CancelledError:
                 break
             except Exception as e:
                 logger.debug(f"[CallLifecycle] Sync notice: {e}")
 
-    async def _append_single_turn(self, role: str, content: str):
+    async def _append_single_turn(self, role: str, content: str, telemetry: Optional[Dict[str, Any]] = None):
         if not self.session.caller_id or not content or not self.session.call_id:
             return
         url = f"{self.api_base_url}/api/ai/memory/append-turn"
-        payload = {
+        payload: Dict[str, Any] = {
             "callId": self.session.call_id,
             "userId": self.session.caller_id,
             "personaId": self.session.persona_id,
             "role": role,
             "content": content,
         }
+        if telemetry and isinstance(telemetry, dict):
+            mapping = {
+                "input_tokens": "inputTokens",
+                "output_tokens": "outputTokens",
+                "temperature": "temperature",
+                "accuracy": "accuracy",
+                "tool_name": "toolName",
+                "request_payload": "requestPayload",
+                "response_payload": "responsePayload",
+                "agent_task": "agentTask",
+                "tool_args": "toolArgs",
+                "tool_result": "toolResult",
+                "tool_reason": "toolReason",
+                "rag_used": "ragUsed",
+                "embedding_info": "embeddingInfo",
+                "cache_hit": "cacheHit",
+                "tools_offered": "toolsOffered",
+                "tools_called": "toolsCalled",
+                "memory_hits": "memoryHits",
+                "ctx_tokens": "ctxTokens",
+            }
+            for src_k, dst_k in mapping.items():
+                if src_k in telemetry and telemetry[src_k] is not None:
+                    payload[dst_k] = telemetry[src_k]
         try:
             async with aiohttp.ClientSession() as session:
                 async with session.post(url, json=payload, timeout=aiohttp.ClientTimeout(total=3.0)) as resp:

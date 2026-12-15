@@ -22,7 +22,7 @@ class FCMService {
           }
           await _subscribeToGenderTopics();
         } catch (e) {
-          print('[FCM] Error updating token/subscriptions: $e');
+          if (kDebugMode) debugPrint('[FCM] Error updating token/subscriptions: $e');
         }
       }
       return;
@@ -43,11 +43,10 @@ class FCMService {
         sound: true,
       );
 
-      print('[FCM] User granted permission: ${settings.authorizationStatus}');
+      if (kDebugMode) debugPrint('[FCM] User granted permission: ${settings.authorizationStatus}');
 
       // Get FCM token
       String? token = await messaging.getToken();
-      print('[FCM] Token: $token');
 
       if (token != null) {
         await registerDevice(token);
@@ -55,7 +54,6 @@ class FCMService {
 
       // Handle token refresh
       messaging.onTokenRefresh.listen((newToken) async {
-        print('[FCM] Token Refreshed: $newToken');
         await registerDevice(newToken);
       });
 
@@ -64,7 +62,7 @@ class FCMService {
       FirebaseMessaging.onMessage.listen(_handleIncomingAdminCallMessage);
       FirebaseMessaging.onMessageOpenedApp.listen(_handleIncomingAdminCallMessage);
     } catch (e) {
-      print('[FCM] Error initializing FCM service: $e');
+      if (kDebugMode) debugPrint('[FCM] Error initializing FCM service: $e');
     }
   }
 
@@ -93,7 +91,7 @@ class FCMService {
       final messaging = FirebaseMessaging.instance;
       // Subscribe to general marketing group
       await messaging.subscribeToTopic('hello24_all');
-      print('[FCM] Subscribed to topic: hello24_all');
+      if (kDebugMode) debugPrint('[FCM] Subscribed to topic: hello24_all');
 
       // Subscribe to gender-specific marketing group
       final userGender = ApiClient.user?['display_gender']?.toString().toLowerCase() ?? 
@@ -101,15 +99,15 @@ class FCMService {
 
       if (userGender == 'male') {
         await messaging.subscribeToTopic('hello24_male');
-        print('[FCM] Subscribed to topic: hello24_male');
+        if (kDebugMode) debugPrint('[FCM] Subscribed to topic: hello24_male');
         await messaging.unsubscribeFromTopic('hello24_female');
       } else if (userGender == 'female') {
         await messaging.subscribeToTopic('hello24_female');
-        print('[FCM] Subscribed to topic: hello24_female');
+        if (kDebugMode) debugPrint('[FCM] Subscribed to topic: hello24_female');
         await messaging.unsubscribeFromTopic('hello24_male');
       }
     } catch (e) {
-      print('[FCM] Error subscribing to gender topics: $e');
+      if (kDebugMode) debugPrint('[FCM] Error subscribing to gender topics: $e');
     }
   }
 
@@ -122,9 +120,9 @@ class FCMService {
         'platform': defaultTargetPlatform == TargetPlatform.iOS ? 'iOS' : 'Android',
         'appVersion': '1.0.0',
       });
-      print('[FCM] Device registered successfully on backend');
+      if (kDebugMode) debugPrint('[FCM] Device registered successfully on backend');
     } catch (e) {
-      print('[FCM] Failed to register device on backend: $e');
+      if (kDebugMode) debugPrint('[FCM] Failed to register device on backend: $e');
     }
   }
 
@@ -134,9 +132,9 @@ class FCMService {
       await messaging.unsubscribeFromTopic('hello24_all');
       await messaging.unsubscribeFromTopic('hello24_male');
       await messaging.unsubscribeFromTopic('hello24_female');
-      print('[FCM] Unsubscribed from all topics on logout');
+      if (kDebugMode) debugPrint('[FCM] Unsubscribed from all topics on logout');
     } catch (e) {
-      print('[FCM] Error unsubscribing from topics: $e');
+      if (kDebugMode) debugPrint('[FCM] Error unsubscribing from topics: $e');
     } finally {
       _initialized = false;
     }

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Controller to trigger star jar animations and full-screen confetti bursts.
 class StarCelebrationController extends ChangeNotifier {
@@ -8,9 +9,32 @@ class StarCelebrationController extends ChangeNotifier {
   bool isCelebrating = false;
   int lastStarsEarned = 0;
 
+  StarCelebrationController() {
+    loadSavedStars();
+  }
+
+  Future<void> loadSavedStars() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getInt('kids_total_stars');
+      if (saved != null && saved > totalStars) {
+        totalStars = saved;
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _persistStars(int val) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt('kids_total_stars', val);
+    } catch (_) {}
+  }
+
   void triggerReward({int starsEarned = 1, int? newTotal}) {
     lastStarsEarned = starsEarned;
     totalStars = newTotal ?? (totalStars + starsEarned);
+    _persistStars(totalStars);
     isCelebrating = true;
     notifyListeners();
 

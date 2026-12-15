@@ -1,9 +1,12 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'fcm_service.dart';
 
 class ApiClient {
+  static const _secureStorage = FlutterSecureStorage();
   static const String _defaultBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
     defaultValue: 'http://192.168.29.221:5063',
@@ -22,21 +25,32 @@ class ApiClient {
   static Future<void> init() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final savedUrl = prefs.getString('api_base_url_override');
-      if (savedUrl != null && savedUrl.trim().isNotEmpty) {
-        baseUrl = savedUrl.trim().replaceAll(RegExp(r'/+$'), '');
+      if (kDebugMode) {
+        final savedUrl = prefs.getString('api_base_url_override');
+        if (savedUrl != null && savedUrl.trim().isNotEmpty) {
+          baseUrl = savedUrl.trim().replaceAll(RegExp(r'/+$'), '');
+        }
       }
-      token = prefs.getString('auth_token');
+      token = await _secureStorage.read(key: 'auth_token');
+      if (token == null) {
+        final legacyToken = prefs.getString('auth_token');
+        if (legacyToken != null && legacyToken.isNotEmpty) {
+          token = legacyToken;
+          await _secureStorage.write(key: 'auth_token', value: legacyToken);
+          await prefs.remove('auth_token');
+        }
+      }
       final userJson = prefs.getString('auth_user');
       if (userJson != null) {
         user = jsonDecode(userJson) as Map<String, dynamic>;
       }
     } catch (e) {
-      print('Error initializing ApiClient cache: $e');
+      if (kDebugMode) debugPrint('Error initializing ApiClient cache: $e');
     }
   }
 
   static Future<void> setBaseUrl(String newUrl) async {
+    if (!kDebugMode) return;
     final cleaned = newUrl.trim().replaceAll(RegExp(r'/+$'), '');
     baseUrl = cleaned.isEmpty ? _defaultBaseUrl : cleaned;
     try {
@@ -64,11 +78,12 @@ class ApiClient {
     token = newToken;
     user = newUser;
     try {
+      await _secureStorage.write(key: 'auth_token', value: newToken);
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('auth_token', newToken);
+      await prefs.remove('auth_token');
       await prefs.setString('auth_user', jsonEncode(newUser));
     } catch (e) {
-      print('Error saving ApiClient session: $e');
+      if (kDebugMode) debugPrint('Error saving ApiClient session: $e');
     }
   }
 
@@ -76,12 +91,13 @@ class ApiClient {
     token = null;
     user = null;
     try {
+      await _secureStorage.delete(key: 'auth_token');
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove('auth_token');
       await prefs.remove('auth_user');
       await FCMService().cleanup();
     } catch (e) {
-      print('Error clearing ApiClient session: $e');
+      if (kDebugMode) debugPrint('Error clearing ApiClient session: $e');
     }
   }
 
@@ -112,7 +128,7 @@ class ApiClient {
       }
       return decoded;
     } catch (e) {
-      print('ApiClient Post Error: $e');
+      if (kDebugMode) debugPrint('ApiClient Post Error: $e');
       rethrow;
     }
   }
@@ -127,7 +143,7 @@ class ApiClient {
       }
       return jsonDecode(res.body.isEmpty ? 'null' : res.body);
     } catch (e) {
-      print('ApiClient Get Error: $e');
+      if (kDebugMode) debugPrint('ApiClient Get Error: $e');
       rethrow;
     }
   }

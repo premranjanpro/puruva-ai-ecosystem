@@ -19,7 +19,7 @@ os.makedirs(RECORDINGS_DIR, exist_ok=True)
 # 1. Silero VAD (Voice Activity Detection) Calibration for Kids & Soft Voices
 # =============================================================================
 # 0.25 threshold tuned for soft, high-pitched children's voices (anti-hallucination filter handles noise)
-VAD_ACTIVATION_THRESHOLD = float(os.getenv("VAD_ACTIVATION_THRESHOLD", "0.45"))
+VAD_ACTIVATION_THRESHOLD = float(os.getenv("VAD_ACTIVATION_THRESHOLD", "0.38"))
 # 0.08s (80ms) captures short kids syllables & single letters ('A', 'B', 'क', 'Haan')
 VAD_MIN_SPEECH_DURATION = float(os.getenv("VAD_MIN_SPEECH_DURATION", "0.20"))
 # 400ms prefix padding preserves soft initial consonants in children's speech
@@ -40,7 +40,7 @@ ENDPOINTING_MAX_DELAY = float(os.getenv("ENDPOINTING_MAX_DELAY", "0.60"))
 # 0.22s minimum speech duration lets kids interrupt smoothly while filtering brief clicks
 BARGE_IN_SPEECH_DURATION = float(os.getenv("BARGE_IN_SPEECH_DURATION", "0.22"))
 # Require at least 1 recognized word before interrupting AI speech playout
-BARGE_IN_MIN_WORDS = int(os.getenv("BARGE_IN_MIN_WORDS", "1"))
+BARGE_IN_MIN_WORDS = int(os.getenv("BARGE_IN_MIN_WORDS", "0"))
 ALLOW_INTERRUPTIONS = True
 
 # =============================================================================

@@ -16,7 +16,7 @@ analyzer:
 
 linter:
   rules:
-    avoid_print: false
+    avoid_print: true
 
 
 # Additional information about this file can be found at

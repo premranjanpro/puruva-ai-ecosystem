@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+  <defs>
+    <linearGradient id="bgM" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e3a8a"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" rx="24" fill="url(#bgM)"/>
+  <text x="320" y="44" text-anchor="middle" fill="#a7f3d0" font-family="Arial, sans-serif" font-size="24" font-weight="bold">12 Months in a Year • 1 साल = 12 महीने</text>
+  <g font-family="Arial, sans-serif" text-anchor="middle" font-weight="bold">
+    <rect x="30" y="72" width="180" height="245" rx="18" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/>
+    <text x="120" y="106" fill="#38bdf8" font-size="18">❄️ Winter (सर्दी)</text>
+    <text x="120" y="148" fill="#f8fafc" font-size="15">Nov • नवंबर</text>
+    <text x="120" y="186" fill="#f8fafc" font-size="15">Dec • दिसंबर</text>
+    <text x="120" y="224" fill="#f8fafc" font-size="15">Jan • जनवरी</text>
+    <text x="120" y="262" fill="#f8fafc" font-size="15">Feb • फरवरी (28/29d)</text>
+
+    <rect x="230" y="72" width="180" height="245" rx="18" fill="#1e293b" stroke="#f59e0b" stroke-width="2"/>
+    <text x="320" y="106" fill="#fbbf24" font-size="18">☀️ Spring &amp; Summer</text>
+    <text x="320" y="148" fill="#f8fafc" font-size="15">Mar • मार्च</text>
+    <text x="320" y="186" fill="#f8fafc" font-size="15">Apr • अप्रैल</text>
+    <text x="320" y="224" fill="#f8fafc" font-size="15">May • मई</text>
+    <text x="320" y="262" fill="#f8fafc" font-size="15">Jun • जून</text>
+
+    <rect x="430" y="72" width="180" height="245" rx="18" fill="#1e293b" stroke="#10b981" stroke-width="2"/>
+    <text x="520" y="106" fill="#34d399" font-size="18">🌧️ Monsoon &amp; Autumn</text>
+    <text x="520" y="148" fill="#f8fafc" font-size="15">Jul • जुलाई</text>
+    <text x="520" y="186" fill="#f8fafc" font-size="15">Aug • अगस्त</text>
+    <text x="520" y="224" fill="#f8fafc" font-size="15">Sep • सितंबर</text>
+    <text x="520" y="262" fill="#f8fafc" font-size="15">Oct • अक्टूबर</text>
+  </g>
+</svg>

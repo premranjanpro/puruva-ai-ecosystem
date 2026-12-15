@@ -45,6 +45,7 @@ class KidsMemoryService:
     ) -> Dict[str, Any]:
         if world:
             state["world"] = world
+            state["last_world"] = world
         if last_object:
             state["last_object"] = last_object
         if last_topic:
@@ -70,7 +71,7 @@ class KidsMemoryService:
             return {}
         state = _SHORT_TERM_SESSIONS.setdefault(
             user_id,
-            {"world": "", "last_object": "", "last_topic": "", "puzzle_state": "", "recent_topics": []},
+            {"world": "", "last_world": "", "last_object": "", "last_topic": "", "puzzle_state": "", "recent_topics": []},
         )
         return KidsMemoryService._merge_state(state, world, last_object, last_topic, puzzle_state)
 

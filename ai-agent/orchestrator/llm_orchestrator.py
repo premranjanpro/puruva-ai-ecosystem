@@ -5,6 +5,7 @@ dynamic personalized memory greetings, and filler support.
 """
 
 import asyncio
+import json
 import logging
 import os
 from typing import List, Dict, Any, Optional
@@ -28,14 +29,113 @@ class ResilientGroqLLMStream(LLMStream):
     # Verified live models on Groq org that support tool calling
     BACKUP_MODELS = ["qwen/qwen3.8-27b", "openai/gpt-oss-20b", "openai/gpt-oss-120b"]
 
+    def _snapshot_request_context(self) -> Dict[str, Any]:
+        """Builds a compact, safe JSON telemetry snapshot of the outgoing Groq LLM request."""
+        msgs_preview = []
+        sys_chars = 0
+        for m in getattr(getattr(self, "_chat_ctx", None), "messages", []) or []:
+            role = str(getattr(m, "role", "user") or "user")
+            raw_c = getattr(m, "content", "")
+            txt = raw_c if isinstance(raw_c, str) else str(raw_c or "")
+            if role == "system":
+                sys_chars += len(txt)
+                txt = txt[:400] + (f"... [+{len(txt)-400} chars]" if len(txt) > 400 else "")
+            else:
+                txt = txt[:500]
+            msgs_preview.append({"role": role, "content": txt})
+
+        fncs = getattr(getattr(self, "_fnc_ctx", None), "_fncs", None)
+        offered = sorted(fncs.keys()) if isinstance(fncs, dict) else []
+        raw_temp = getattr(self, "_temperature", None)
+        if raw_temp is None and hasattr(self, "_llm") and hasattr(self._llm, "_opts"):
+            raw_temp = getattr(self._llm._opts, "temperature", None)
+        temp = float(raw_temp) if isinstance(raw_temp, (int, float)) else 0.4
+        model_name = getattr(self, "_model", None) or (getattr(self._llm._opts, "model", "") if hasattr(self, "_llm") and hasattr(self._llm, "_opts") else "")
+        req_json = json.dumps(
+            {
+                "model": model_name,
+                "temperature": temp,
+                "tools_offered": offered,
+                "messages": msgs_preview,
+            },
+            ensure_ascii=False,
+        )
+        return {
+            "model": model_name,
+            "temperature": temp if isinstance(temp, (int, float)) else 0.4,
+            "tools_offered": ", ".join(offered) if offered else None,
+            "ctx_tokens": max(0, sys_chars // 4),
+            "request_payload": req_json,
+        }
+
     async def _run(self) -> None:
         orig_model = getattr(self._llm._opts, "model", None) if hasattr(self, "_llm") and hasattr(self._llm, "_opts") else None
         if hasattr(self, "_llm") and hasattr(self._llm, "_opts"):
             if not getattr(self._llm._opts, "max_tokens", None) or self._llm._opts.max_tokens < 250:
                 self._llm._opts.max_tokens = 250
 
+        snap = self._snapshot_request_context()
+        captured_usage = {"prompt_tokens": 0, "completion_tokens": 0}
+        called_tools: List[str] = []
+        reply_chunks: List[str] = []
+
+        orig_send = self._event_ch.send_nowait
+
+        def _spy_send(chunk):
+            try:
+                u = getattr(chunk, "usage", None)
+                if u is not None:
+                    captured_usage["prompt_tokens"] = int(getattr(u, "prompt_tokens", 0) or 0)
+                    captured_usage["completion_tokens"] = int(getattr(u, "completion_tokens", 0) or 0)
+                for ch in (getattr(chunk, "choices", None) or []):
+                    delta = getattr(ch, "delta", None)
+                    if delta is not None:
+                        c_txt = getattr(delta, "content", None)
+                        if isinstance(c_txt, str) and c_txt:
+                            reply_chunks.append(c_txt)
+                        for fn in (getattr(delta, "tool_calls", None) or []):
+                            fname = getattr(fn, "name", None) or getattr(getattr(fn, "function", None), "name", None)
+                            if fname and fname not in called_tools:
+                                called_tools.append(str(fname))
+            except Exception:
+                pass
+            return orig_send(chunk)
+
+        self._event_ch.send_nowait = _spy_send  # type: ignore[assignment]
+
+        def _commit_telemetry(used_model: str, is_fallback: bool = False):
+            if hasattr(self, "_llm"):
+                used_tools = ", ".join(called_tools) if called_tools else None
+                resp_json = json.dumps(
+                    {
+                        "model": used_model,
+                        "usage": {
+                            "input_tokens": captured_usage["prompt_tokens"],
+                            "output_tokens": captured_usage["completion_tokens"],
+                        },
+                        "tools_called": called_tools,
+                        "reply": "".join(reply_chunks).strip(),
+                    },
+                    ensure_ascii=False,
+                )
+                self._llm._last_turn_telemetry = {
+                    "agent_task": "llm_voice_failover" if is_fallback else ("llm_voice_tool" if called_tools else "llm_voice_reply"),
+                    "input_tokens": captured_usage["prompt_tokens"],
+                    "output_tokens": captured_usage["completion_tokens"],
+                    "temperature": snap["temperature"],
+                    "tool_name": called_tools[0] if called_tools else "none",
+                    "tools_offered": snap["tools_offered"],
+                    "tools_called": used_tools,
+                    "tool_reason": f"Groq model '{used_model}' executed {called_tools}" if called_tools else f"Groq model '{used_model}' generated conversational voice reply.",
+                    "rag_used": False,
+                    "ctx_tokens": snap["ctx_tokens"],
+                    "request_payload": snap["request_payload"],
+                    "response_payload": resp_json,
+                }
+
         try:
             await super()._run()
+            _commit_telemetry(orig_model or snap["model"], is_fallback=False)
         except Exception as e:
             status = getattr(e, "status_code", None)
             logger.warning(f"⚠️ [ResilientGroqLLM] Stream exception: status={status}, msg={e}")
@@ -68,6 +168,7 @@ class ResilientGroqLLMStream(LLMStream):
 
                     try:
                         await super()._run()
+                        _commit_telemetry(target_backup, is_fallback=True)
                         return
                     except Exception as retry_err:
                         logger.warning(f"⚠️ [ResilientGroqLLM] Backup model '{target_backup}' error: {retry_err}")
@@ -83,6 +184,7 @@ class ResilientGroqLLMStream(LLMStream):
                         self._llm._opts.max_tokens = 650 if "gpt-oss" in target_backup else 250
                     try:
                         await super()._run()
+                        _commit_telemetry(target_backup, is_fallback=True)
                         return
                     except Exception as final_err:
                         logger.error(f"❌ [ResilientGroqLLM] Final model '{target_backup}' text fallback failed: {final_err}")
@@ -172,11 +274,9 @@ class ResilientGroqLLM(groq.LLM):
                     logger.info(f"🛡️ [TokenGuard] Clamping system message: {len(c)} -> 5000 chars")
                     sm.content = c[:5000]
 
-        # 2. History Guard: Keep recent turns while safeguarding tool message integrity
-        # Retaining 4 turns (2 user + 2 assistant) cuts token payload in half (~1600 tokens total),
-        # preventing 429 rate limit errors on Groq while preserving immediate context.
-        if len(conversation) > 4:
-            conversation = conversation[-4:]
+        # 2. History Guard: Keep recent 6 turns while safeguarding tool message integrity
+        if len(conversation) > max_recent_turns:
+            conversation = conversation[-max_recent_turns:]
             # Ensure the first message in conversation isn't an orphaned tool result
             while conversation and getattr(conversation[0], "role", "") == "tool":
                 conversation.pop(0)
@@ -185,16 +285,47 @@ class ResilientGroqLLM(groq.LLM):
         chat_ctx.messages.extend(sys_messages)
         chat_ctx.messages.extend(conversation)
 
-        # 3. Toolchain Schema Guard: Prune non-voice tools to keep request within Groq 7,000 ITPM limit
-        if fnc_ctx and hasattr(fnc_ctx, "_fncs") and isinstance(fnc_ctx._fncs, dict):
-            if len(fnc_ctx._fncs) > len(ResilientGroqLLM.VOICE_CORE_TOOLS):
-                filtered = {
-                    k: v for k, v in fnc_ctx._fncs.items()
-                    if k in ResilientGroqLLM.VOICE_CORE_TOOLS
-                }
-                if filtered:
-                    fnc_ctx._fncs = filtered
-                    logger.debug(f"🛡️ [TokenGuard] Pruned toolchain: to {len(filtered)} tools")
+    @staticmethod
+    def _select_non_destructive_fnc_ctx(
+        chat_ctx: llm.ChatContext,
+        fnc_ctx: Optional[llm.FunctionContext],
+        active_skill: str = "",
+        has_active_puzzle: bool = False,
+    ) -> Optional[llm.FunctionContext]:
+        """Return a non-destructive per-turn FunctionContext subset without mutating fnc_ctx._fncs."""
+        if not fnc_ctx or not hasattr(fnc_ctx, "_fncs") or not isinstance(fnc_ctx._fncs, dict):
+            return fnc_ctx
+        if len(fnc_ctx._fncs) <= 9:
+            return fnc_ctx
+
+        last_user_text = ""
+        for m in reversed(getattr(chat_ctx, "messages", []) or []):
+            if getattr(m, "role", "") == "user":
+                c = getattr(m, "content", "")
+                last_user_text = c if isinstance(c, str) else str(c or "")
+                break
+
+        try:
+            from context_engine.flags import get_flags
+            from context_engine.tool_selector import build_subset_fnc_ctx, select_tools_for_turn
+
+            if get_flags().tool_select == "on":
+                selected = select_tools_for_turn(
+                    fnc_ctx=fnc_ctx,
+                    user_text=last_user_text,
+                    active_skill=active_skill,
+                    has_active_puzzle=has_active_puzzle,
+                    max_tools=9,
+                )
+                subset_ctx = build_subset_fnc_ctx(fnc_ctx, selected)
+                logger.debug(f"🛡️ [ToolSelector] Selected {len(selected)} tools (skill={active_skill or 'auto'}): {selected}")
+                return subset_ctx
+        except Exception as exc:
+            logger.debug(f"[ToolSelector] Falling back to static core subset: {exc}")
+
+        from context_engine.tool_selector import build_subset_fnc_ctx
+        core = [k for k in fnc_ctx._fncs if k in ResilientGroqLLM.VOICE_CORE_TOOLS]
+        return build_subset_fnc_ctx(fnc_ctx, core) if core else fnc_ctx
 
     def chat(
         self,
@@ -206,9 +337,17 @@ class ResilientGroqLLM(groq.LLM):
         n: int | None = 1,
         parallel_tool_calls: bool | None = None,
         tool_choice: Union[ToolChoice, Literal["auto", "required", "none"]] | None = None,
+        active_skill: str = "",
+        has_active_puzzle: bool = False,
     ) -> ResilientGroqLLMStream:
-        # Pre-Flight Token Guard: Hard-bounds chat context & tools so Groq quota is NEVER breached
+        # Pre-Flight Token Guard: Hard-bounds chat context & selects per-turn tools non-destructively
         self._enforce_strict_token_budget(chat_ctx, fnc_ctx=fnc_ctx)
+        effective_fnc_ctx = self._select_non_destructive_fnc_ctx(
+            chat_ctx,
+            fnc_ctx,
+            active_skill=active_skill,
+            has_active_puzzle=has_active_puzzle,
+        )
 
         return ResilientGroqLLMStream(
             self,
@@ -216,7 +355,7 @@ class ResilientGroqLLM(groq.LLM):
             model=self._opts.model,
             user=self._opts.user,
             chat_ctx=chat_ctx,
-            fnc_ctx=fnc_ctx,
+            fnc_ctx=effective_fnc_ctx,
             conn_options=conn_options or DEFAULT_API_CONNECT_OPTIONS,
             n=n,
             temperature=temperature if temperature is not None else self._opts.temperature,

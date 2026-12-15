@@ -1,163 +1,154 @@
 import React, { useEffect, useState } from 'react';
-import { BookOpen, Tag, Plus, Save } from 'lucide-react';
+import { BookOpen, Plus, Trash2, Edit3, Save, Layers, RefreshCw } from 'lucide-react';
+import { apiJson } from '../api/client';
 
-export default function LearningCatalogView({ apiFetch }) {
-  const [activeCatalogTab, setActiveCatalogTab] = useState('content');
-  const [subjects, setSubjects] = useState([]);
-  const [tags, setTags] = useState([]);
-  const [ageGroups, setAgeGroups] = useState([]);
-  const [taxonomyItems, setTaxonomyItems] = useState([]);
-  const [newTaxName, setNewTaxName] = useState('');
-  const [items, setItems] = useState([]);
-  const [filterSubject, setFilterSubject] = useState('');
-  const [filterTag, setFilterTag] = useState('');
-  const [msg, setMsg] = useState('');
-  const [previewItem, setPreviewItem] = useState(null);
-  const [previewSceneIdx, setPreviewSceneIdx] = useState(0);
-  const [showContentModal, setShowContentModal] = useState(false);
-
-  const [newSubject, setNewSubject] = useState({ id: '', name: '', icon: '📘' });
-  const [newTag, setNewTag] = useState({ id: '', slug: '', name: '' });
-  const [form, setForm] = useState({
-    id: '',
-    title: '',
-    subjectId: 'hindi',
-    topic: '',
-    activityType: 'flashcard',
-    ageMin: 3,
-    ageMax: 8,
-    classLevel: '',
-    difficulty: 'easy',
-    status: 'published',
-    persona: 'puruva',
-    aiInstruction: '',
-    aiCommands: '',
-    imageUrl: '',
-    speechText: '',
-    bodyText: '',
-    moralText: '',
-    moralImageUrl: '',
-    scenes: [{ image_url: '', narration: '', speech: '' }],
-    payloadJson: '{}',
-    tagIds: [],
+/**
+ * Master Lookup Hub for http://localhost:3000/#/settings/learning_catalog
+ * Manages Layer-1 tables:
+ *   kids_subject, kids_category, kids_age_group, kids_difficulty,
+ *   kids_course (+ kids_course_item playlists), kids_language, kids_tag
+ */
+export default function LearningCatalogView({ apiFetch: _legacyFetch }) {
+  const [tab, setTab] = useState('subjects');
+  const [tax, setTax] = useState({
+    subjects: [],
+    categories: [],
+    age_groups: [],
+    difficulties: [],
+    languages: [],
+    courses: [],
+    tags: [],
   });
+  const [msg, setMsg] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  // Forms for each master table (supports Add + Update seamlessly)
+  const [subjForm, setSubjForm] = useState({ id: '', code: '', name_en: '', name_hi: '', icon_emoji: '📘', color_hex: '#3B82F6', sort_order: 10, is_active: true });
+  const [catForm, setCatForm] = useState({ id: '', code: '', name_en: '', name_hi: '', subject_id: '', group_key: '', icon_emoji: '📂', sort_order: 10, is_active: true });
+  const [ageForm, setAgeForm] = useState({ id: '', label: '', class_label: '', age_min: 3, age_max: 6, sort_order: 10, is_active: true });
+  const [diffForm, setDiffForm] = useState({ code: '', label: '', level_order: 1, badge_color: '#10B981', star_multiplier: 1.0, is_active: true });
+  const [langForm, setLangForm] = useState({ code: '', name: '', native_label: '', sort_order: 10, is_active: true });
+  const [tagForm, setTagForm] = useState({ id: '', slug: '', label: '', tag_group: 'topic', color_hex: '#8B5CF6', is_active: true });
+  const [courseForm, setCourseForm] = useState({ id: '', code: '', title_en: '', title_hi: '', description: '', subject_id: '', category_id: '', age_group_id: '', difficulty: 'easy', language_code: 'hinglish', cover_emoji: '🎓', sort_order: 10, is_active: true });
+
+  const [selectedCourseId, setSelectedCourseId] = useState('');
+  const [courseItems, setCourseItems] = useState([]);
+  const [allStudyItems, setAllStudyItems] = useState([]);
+  const [newCourseItem, setNewCourseItem] = useState({ item_id: '', unit_title: '', sort_order: 10 });
 
   const loadAll = async () => {
+    setLoading(true);
     try {
-      const [s, t, c, ag, tx] = await Promise.all([
-        apiFetch('/api/admin/learning/subjects'),
-        apiFetch('/api/admin/learning/tags'),
-        apiFetch(`/api/admin/learning/content?subject_id=${encodeURIComponent(filterSubject)}&tag_id=${encodeURIComponent(filterTag)}`),
-        apiFetch('/api/admin/kids/age-groups').catch(() => []),
-        apiFetch('/api/admin/learning/taxonomy').catch(() => []),
-      ]);
-      setSubjects(Array.isArray(s) ? s : []);
-      setTags(Array.isArray(t) ? t : []);
-      setItems(Array.isArray(c) ? c : []);
-      setAgeGroups(Array.isArray(ag) ? ag : (ag?.age_groups || []));
-      setTaxonomyItems(Array.isArray(tx) ? tx : []);
+      const data = await apiJson('/api/admin/kids/taxonomy/all');
+      setTax({
+        subjects: data.subjects || [],
+        categories: data.categories || [],
+        age_groups: data.age_groups || [],
+        difficulties: data.difficulties || [],
+        languages: data.languages || [],
+        courses: data.courses || [],
+        tags: data.tags || [],
+      });
+      if (!selectedCourseId && (data.courses || []).length > 0) {
+        setSelectedCourseId(data.courses[0].id);
+      }
+      const resSummary = await apiJson('/api/admin/kids/resources').catch(() => ({ resources: [] }));
+      setAllStudyItems(resSummary.resources || []);
     } catch (e) {
       setMsg(`Load error: ${e.message}`);
+    } finally {
+      setLoading(false);
     }
   };
 
+  useEffect(() => { loadAll(); }, []);
+
   useEffect(() => {
-    loadAll();
-  }, [filterSubject, filterTag]);
+    if (!selectedCourseId) return;
+    apiJson(`/api/admin/kids/taxonomy/courses/${encodeURIComponent(selectedCourseId)}/items`)
+      .then((d) => setCourseItems(d.items || []))
+      .catch(() => setCourseItems([]));
+  }, [selectedCourseId]);
 
-  const toggleTag = (tid) => {
-    setForm((prev) => ({
-      ...prev,
-      tagIds: prev.tagIds.includes(tid) ? prev.tagIds.filter((x) => x !== tid) : [...prev.tagIds, tid],
-    }));
+  const notify = (text) => {
+    setMsg(text);
+    setTimeout(() => setMsg(''), 3500);
   };
 
-  const saveSubject = async (e) => {
-    e.preventDefault();
-    await apiFetch('/api/admin/learning/subjects', { method: 'POST', body: JSON.stringify(newSubject) });
-    setNewSubject({ id: '', name: '', icon: '📘' });
-    await loadAll();
+  const saveEntity = async (url, payload, resetFn, label) => {
+    try {
+      await apiJson(url, { method: 'POST', body: JSON.stringify(payload) });
+      resetFn();
+      await loadAll();
+      notify(`✅ ${label} saved!`);
+    } catch (e) {
+      notify(`❌ ${e.message}`);
+    }
   };
 
-  const saveTag = async (e) => {
-    e.preventDefault();
-    await apiFetch('/api/admin/learning/tags', { method: 'POST', body: JSON.stringify(newTag) });
-    setNewTag({ id: '', slug: '', name: '' });
-    await loadAll();
+  const deleteEntity = async (url, label) => {
+    if (!window.confirm(`Delete this ${label}?`)) return;
+    try {
+      await apiJson(url, { method: 'DELETE' });
+      await loadAll();
+      notify(`🗑️ Deleted ${label}.`);
+    } catch (e) {
+      notify(`❌ ${e.message}`);
+    }
   };
 
-  const saveContent = async (e) => {
-    e.preventDefault();
-    const builtPayload = {
-      image_url: form.imageUrl,
-      speech: form.speechText,
-      text: form.bodyText,
-      question: form.bodyText,
-      persona: form.persona,
-      ai_instruction: form.aiInstruction,
-      ai_commands: (form.aiCommands || '').split(',').map((s) => s.trim()).filter(Boolean),
-      ...(form.activityType === 'story'
-        ? {
-            scenes: form.scenes,
-            moral: form.moralText,
-            moral_image_url: form.moralImageUrl,
-          }
-        : {}),
-    };
-    await apiFetch('/api/admin/learning/content', {
-      method: 'POST',
-      body: JSON.stringify({
-        ...form,
-        payloadJson: JSON.stringify(builtPayload),
-        ageMin: Number(form.ageMin),
-        ageMax: Number(form.ageMax),
-      }),
-    });
-    setMsg('Learning content saved.');
-    setShowContentModal(false);
-    await loadAll();
-  };
+  const TABS = [
+    { id: 'subjects', label: `📘 Subjects (${tax.subjects.length})` },
+    { id: 'categories', label: `📂 Categories (${tax.categories.length})` },
+    { id: 'age_groups', label: `👶 Age Groups & Classes (${tax.age_groups.length})` },
+    { id: 'difficulties', label: `⚡ Difficulty (${tax.difficulties.length})` },
+    { id: 'courses', label: `🎓 Courses & Playlists (${tax.courses.length})` },
+    { id: 'languages', label: `🌐 Languages (${tax.languages.length})` },
+    { id: 'tags', label: `🏷️ Tags (${tax.tags.length})` },
+  ];
 
-  const deleteContent = async (id) => {
-    await apiFetch(`/api/admin/learning/content/${encodeURIComponent(id)}`, { method: 'DELETE' });
-    setMsg(`Deleted "${id}".`);
-    await loadAll();
-  };
+  const cardStyle = { background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 18, marginBottom: 16 };
+  const inputStyle = { padding: '8px 10px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13 };
+  const btnPrimary = { display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 700, fontSize: 13, cursor: 'pointer' };
 
   return (
-    <div style={{ padding: '20px', maxWidth: '1320px', margin: '0 auto', color: '#0f172a' }}>
+    <div style={{ padding: 20, maxWidth: 1360, margin: '0 auto', color: '#0f172a' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
-        <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8, fontSize: 20 }}>
-          <BookOpen size={20} color="#2563eb" /> Central Learning Catalog &amp; Taxonomy
-        </h2>
+        <div>
+          <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8, fontSize: 20 }}>
+            <BookOpen size={20} color="#2563eb" /> Master Taxonomy &amp; Curriculum Setup
+          </h2>
+          <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#64748b' }}>
+            Single master hub powering all Study Material pages (Subjects, Categories, Age Groups &amp; Classes, Difficulty, Courses, Languages, Tags).
+          </p>
+        </div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button type="button" onClick={loadAll} style={{ ...btnPrimary, background: '#f8fafc', color: '#334155', border: '1px solid #cbd5e1' }}>
+            <RefreshCw size={14} className={loading ? 'spin' : ''} /> Refresh
+          </button>
+          <a href="#/puruva_kids/study_materials" style={{ ...btnPrimary, textDecoration: 'none', background: 'linear-gradient(135deg, #2563eb, #7c3aed)' }}>
+            <Layers size={14} /> Open Study Materials
+          </a>
+        </div>
       </div>
 
-      {/* Theme-Matched Catalog Tabs */}
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 18, padding: 6, background: '#ffffff', borderRadius: 12, border: '1px solid #e2e8f0', boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)' }}>
-        {[
-          { id: 'content', label: '📚 Content & Questions' },
-          { id: 'subjects', label: '📘 Subjects' },
-          { id: 'tags', label: '🏷️ Tags' },
-          { id: 'age_groups', label: '👶 Age Groups' },
-          { id: 'classes', label: '🏫 Classes / Courses' },
-          { id: 'languages', label: '🌐 Languages' },
-          { id: 'difficulty', label: '⚡ Difficulty' },
-        ].map((t) => {
-          const active = activeCatalogTab === t.id;
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 16, padding: 6, background: '#fff', borderRadius: 12, border: '1px solid #e2e8f0' }}>
+        {TABS.map((t) => {
+          const active = tab === t.id;
           return (
             <button
               key={t.id}
               type="button"
-              onClick={() => setActiveCatalogTab(t.id)}
+              onClick={() => setTab(t.id)}
               style={{
-                padding: '8px 14px',
+                padding: '8px 13px',
                 borderRadius: 8,
                 border: 'none',
                 cursor: 'pointer',
                 fontSize: 13,
                 fontWeight: active ? 700 : 500,
                 background: active ? 'linear-gradient(135deg, #2563eb, #7c3aed)' : 'transparent',
-                color: active ? '#ffffff' : '#475569',
+                color: active ? '#fff' : '#475569',
               }}
             >
               {t.label}
@@ -166,326 +157,223 @@ export default function LearningCatalogView({ apiFetch }) {
         })}
       </div>
 
-      {msg && <div style={{ padding: 10, background: '#eef6ff', border: '1px solid #bfdbfe', borderRadius: 8, marginBottom: 12, fontSize: 13 }}>{msg}</div>}
+      {msg && <div style={{ padding: '10px 14px', background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 8, marginBottom: 14, fontSize: 13, fontWeight: 600 }}>{msg}</div>}
 
-      {activeCatalogTab === 'age_groups' && (
-        <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 16, marginBottom: 16 }}>
-          <h4 style={{ marginTop: 0 }}>👶 Age Groups (from API)</h4>
+      {/* 1. SUBJECTS */}
+      {tab === 'subjects' && (
+        <div style={cardStyle}>
+          <h4 style={{ marginTop: 0 }}>{subjForm.id ? '✏️ Update Subject' : '+ Add Subject'} (`kids_subject`)</h4>
+          <form onSubmit={(e) => { e.preventDefault(); saveEntity('/api/admin/kids/taxonomy/subjects', { id: subjForm.id || undefined, code: subjForm.code || subjForm.name_en.toLowerCase(), nameEn: subjForm.name_en, nameHi: subjForm.name_hi, iconEmoji: subjForm.icon_emoji, colorHex: subjForm.color_hex, sortOrder: Number(subjForm.sort_order), isActive: subjForm.is_active }, () => setSubjForm({ id: '', code: '', name_en: '', name_hi: '', icon_emoji: '📘', color_hex: '#3B82F6', sort_order: 10, is_active: true }), 'Subject'); }} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
+            <input placeholder="ID (optional)" value={subjForm.id} onChange={(e) => setSubjForm({ ...subjForm, id: e.target.value })} style={{ ...inputStyle, width: 130 }} />
+            <input placeholder="Subject Name (EN)" value={subjForm.name_en} onChange={(e) => setSubjForm({ ...subjForm, name_en: e.target.value })} style={inputStyle} required />
+            <input placeholder="Hindi Name" value={subjForm.name_hi} onChange={(e) => setSubjForm({ ...subjForm, name_hi: e.target.value })} style={inputStyle} />
+            <input placeholder="Emoji" value={subjForm.icon_emoji} onChange={(e) => setSubjForm({ ...subjForm, icon_emoji: e.target.value })} style={{ ...inputStyle, width: 65 }} />
+            <input type="color" value={subjForm.color_hex} onChange={(e) => setSubjForm({ ...subjForm, color_hex: e.target.value })} style={{ ...inputStyle, width: 52, padding: 2 }} />
+            <input type="number" placeholder="Order" value={subjForm.sort_order} onChange={(e) => setSubjForm({ ...subjForm, sort_order: e.target.value })} style={{ ...inputStyle, width: 70 }} />
+            <button type="submit" style={btnPrimary}><Save size={14} /> {subjForm.id ? 'Update' : 'Add Subject'}</button>
+            {subjForm.id && <button type="button" onClick={() => setSubjForm({ id: '', code: '', name_en: '', name_hi: '', icon_emoji: '📘', color_hex: '#3B82F6', sort_order: 10, is_active: true })} style={{ ...inputStyle, cursor: 'pointer' }}>Cancel</button>}
+          </form>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 10 }}>
+            {tax.subjects.map((s) => (
+              <div key={s.id} style={{ padding: 12, borderRadius: 10, border: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#f8fafc' }}>
+                <div>
+                  <div style={{ fontWeight: 700 }}>{s.icon_emoji} {s.name_en}</div>
+                  <div style={{ fontSize: 12, color: '#64748b' }}>{s.name_hi} • id: <code>{s.id}</code></div>
+                </div>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button type="button" onClick={() => setSubjForm({ ...s })} style={{ border: 'none', background: '#e0f2fe', color: '#0369a1', borderRadius: 6, padding: '5px 8px', cursor: 'pointer' }}><Edit3 size={13} /></button>
+                  <button type="button" onClick={() => deleteEntity(`/api/admin/kids/taxonomy/subjects/${encodeURIComponent(s.id)}`, s.name_en)} style={{ border: 'none', background: '#fee2e2', color: '#b91c1c', borderRadius: 6, padding: '5px 8px', cursor: 'pointer' }}><Trash2 size={13} /></button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 2. CATEGORIES */}
+      {tab === 'categories' && (
+        <div style={cardStyle}>
+          <h4 style={{ marginTop: 0 }}>{catForm.id ? '✏️ Update Category' : '+ Add Category'} (`kids_category`)</h4>
+          <form onSubmit={(e) => { e.preventDefault(); saveEntity('/api/admin/kids/taxonomy/categories', { id: catForm.id || undefined, code: catForm.code || catForm.name_en.toLowerCase(), nameEn: catForm.name_en, nameHi: catForm.name_hi, subjectId: catForm.subject_id, groupKey: catForm.group_key, iconEmoji: catForm.icon_emoji, sortOrder: Number(catForm.sort_order), isActive: catForm.is_active }, () => setCatForm({ id: '', code: '', name_en: '', name_hi: '', subject_id: '', group_key: '', icon_emoji: '📂', sort_order: 10, is_active: true }), 'Category'); }} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
+            <input placeholder="ID (optional)" value={catForm.id} onChange={(e) => setCatForm({ ...catForm, id: e.target.value })} style={{ ...inputStyle, width: 120 }} />
+            <input placeholder="Category EN" value={catForm.name_en} onChange={(e) => setCatForm({ ...catForm, name_en: e.target.value })} style={inputStyle} required />
+            <input placeholder="Hindi Name" value={catForm.name_hi} onChange={(e) => setCatForm({ ...catForm, name_hi: e.target.value })} style={inputStyle} />
+            <select value={catForm.subject_id || ''} onChange={(e) => setCatForm({ ...catForm, subject_id: e.target.value })} style={inputStyle}>
+              <option value="">-- Subject --</option>
+              {tax.subjects.map((s) => <option key={s.id} value={s.id}>{s.icon_emoji} {s.name_en}</option>)}
+            </select>
+            <input placeholder="Group Key" value={catForm.group_key} onChange={(e) => setCatForm({ ...catForm, group_key: e.target.value })} style={{ ...inputStyle, width: 120 }} />
+            <input placeholder="Emoji" value={catForm.icon_emoji} onChange={(e) => setCatForm({ ...catForm, icon_emoji: e.target.value })} style={{ ...inputStyle, width: 65 }} />
+            <button type="submit" style={btnPrimary}><Save size={14} /> {catForm.id ? 'Update' : 'Add Category'}</button>
+          </form>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 10 }}>
+            {tax.categories.map((c) => (
+              <div key={c.id} style={{ padding: 12, borderRadius: 10, border: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#f8fafc' }}>
+                <div>
+                  <div style={{ fontWeight: 700 }}>{c.icon_emoji} {c.name_en}</div>
+                  <div style={{ fontSize: 12, color: '#64748b' }}>{c.name_hi} • {c.subject_id || 'All Subjects'}</div>
+                </div>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button type="button" onClick={() => setCatForm({ ...c })} style={{ border: 'none', background: '#e0f2fe', color: '#0369a1', borderRadius: 6, padding: '5px 8px', cursor: 'pointer' }}><Edit3 size={13} /></button>
+                  <button type="button" onClick={() => deleteEntity(`/api/admin/kids/taxonomy/categories/${encodeURIComponent(c.id)}`, c.name_en)} style={{ border: 'none', background: '#fee2e2', color: '#b91c1c', borderRadius: 6, padding: '5px 8px', cursor: 'pointer' }}><Trash2 size={13} /></button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 3. AGE GROUPS & CLASSES */}
+      {tab === 'age_groups' && (
+        <div style={cardStyle}>
+          <h4 style={{ marginTop: 0 }}>{ageForm.id ? '✏️ Update Age Group & Class' : '+ Add Age Group / Class'} (`kids_age_group`)</h4>
+          <form onSubmit={(e) => { e.preventDefault(); saveEntity('/api/admin/kids/age-groups', { id: ageForm.id || undefined, label: ageForm.label, classLabel: ageForm.class_label, ageMin: Number(ageForm.age_min), ageMax: Number(ageForm.age_max), sortOrder: Number(ageForm.sort_order), isActive: ageForm.is_active }, () => setAgeForm({ id: '', label: '', class_label: '', age_min: 3, age_max: 6, sort_order: 10, is_active: true }), 'Age Group'); }} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
+            <input placeholder="ID (optional)" value={ageForm.id} onChange={(e) => setAgeForm({ ...ageForm, id: e.target.value })} style={{ ...inputStyle, width: 120 }} />
+            <input placeholder="Age Label (e.g. 3-5 yrs)" value={ageForm.label} onChange={(e) => setAgeForm({ ...ageForm, label: e.target.value })} style={inputStyle} required />
+            <input placeholder="Class Label (e.g. Nursery / LKG)" value={ageForm.class_label} onChange={(e) => setAgeForm({ ...ageForm, class_label: e.target.value })} style={inputStyle} required />
+            <input type="number" placeholder="Min Age" value={ageForm.age_min} onChange={(e) => setAgeForm({ ...ageForm, age_min: e.target.value })} style={{ ...inputStyle, width: 85 }} />
+            <input type="number" placeholder="Max Age" value={ageForm.age_max} onChange={(e) => setAgeForm({ ...ageForm, age_max: e.target.value })} style={{ ...inputStyle, width: 85 }} />
+            <button type="submit" style={btnPrimary}><Save size={14} /> Save Age/Class</button>
+          </form>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 10 }}>
+            {tax.age_groups.map((ag) => (
+              <div key={ag.id} style={{ padding: 12, borderRadius: 10, border: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#f8fafc' }}>
+                <div>
+                  <div style={{ fontWeight: 700 }}>👶 {ag.label}</div>
+                  <div style={{ fontSize: 12, color: '#64748b' }}>Class: {ag.class_label} • Ages {ag.age_min}–{ag.age_max}</div>
+                </div>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button type="button" onClick={() => setAgeForm({ ...ag })} style={{ border: 'none', background: '#e0f2fe', color: '#0369a1', borderRadius: 6, padding: '5px 8px', cursor: 'pointer' }}><Edit3 size={13} /></button>
+                  <button type="button" onClick={() => deleteEntity(`/api/admin/kids/age-groups/${encodeURIComponent(ag.id)}`, ag.label)} style={{ border: 'none', background: '#fee2e2', color: '#b91c1c', borderRadius: 6, padding: '5px 8px', cursor: 'pointer' }}><Trash2 size={13} /></button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 4. DIFFICULTIES */}
+      {tab === 'difficulties' && (
+        <div style={cardStyle}>
+          <h4 style={{ marginTop: 0 }}>⚡ Difficulty Levels (`kids_difficulty`)</h4>
+          <form onSubmit={(e) => { e.preventDefault(); saveEntity('/api/admin/kids/taxonomy/difficulties', { code: diffForm.code, label: diffForm.label, levelOrder: Number(diffForm.level_order), badgeColor: diffForm.badge_color, starMultiplier: Number(diffForm.star_multiplier), isActive: diffForm.is_active }, () => setDiffForm({ code: '', label: '', level_order: 1, badge_color: '#10B981', star_multiplier: 1.0, is_active: true }), 'Difficulty'); }} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
+            <input placeholder="Code (easy/medium/hard)" value={diffForm.code} onChange={(e) => setDiffForm({ ...diffForm, code: e.target.value })} style={inputStyle} required />
+            <input placeholder="Label" value={diffForm.label} onChange={(e) => setDiffForm({ ...diffForm, label: e.target.value })} style={inputStyle} required />
+            <input type="number" step="0.5" placeholder="Star x" value={diffForm.star_multiplier} onChange={(e) => setDiffForm({ ...diffForm, star_multiplier: e.target.value })} style={{ ...inputStyle, width: 90 }} />
+            <input type="color" value={diffForm.badge_color} onChange={(e) => setDiffForm({ ...diffForm, badge_color: e.target.value })} style={{ ...inputStyle, width: 52, padding: 2 }} />
+            <button type="submit" style={btnPrimary}><Save size={14} /> Save Difficulty</button>
+          </form>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            {tax.difficulties.map((d) => (
+              <div key={d.code} onClick={() => setDiffForm({ ...d })} style={{ padding: '10px 14px', borderRadius: 10, border: `2px solid ${d.badge_color || '#10B981'}`, cursor: 'pointer', background: '#f8fafc' }}>
+                <strong>{d.label}</strong> <span style={{ fontSize: 12, color: '#64748b' }}>({d.code} • {d.star_multiplier}x ⭐)</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 5. COURSES & PLAYLISTS */}
+      {tab === 'courses' && (
+        <div style={cardStyle}>
+          <h4 style={{ marginTop: 0 }}>{courseForm.id ? '✏️ Update Course' : '+ Add Course'} (`kids_course`)</h4>
+          <form onSubmit={(e) => { e.preventDefault(); saveEntity('/api/admin/kids/taxonomy/courses', { id: courseForm.id || undefined, code: courseForm.code || courseForm.title_en.toLowerCase(), titleEn: courseForm.title_en, titleHi: courseForm.title_hi, description: courseForm.description, subjectId: courseForm.subject_id, categoryId: courseForm.category_id, ageGroupId: courseForm.age_group_id, difficulty: courseForm.difficulty, languageCode: courseForm.language_code, coverEmoji: courseForm.cover_emoji, sortOrder: Number(courseForm.sort_order), isActive: courseForm.is_active }, () => setCourseForm({ id: '', code: '', title_en: '', title_hi: '', description: '', subject_id: '', category_id: '', age_group_id: '', difficulty: 'easy', language_code: 'hinglish', cover_emoji: '🎓', sort_order: 10, is_active: true }), 'Course'); }} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 8, marginBottom: 16 }}>
+            <input placeholder="Course Title (EN)" value={courseForm.title_en} onChange={(e) => setCourseForm({ ...courseForm, title_en: e.target.value })} style={inputStyle} required />
+            <input placeholder="Course Title (HI)" value={courseForm.title_hi} onChange={(e) => setCourseForm({ ...courseForm, title_hi: e.target.value })} style={inputStyle} />
+            <select value={courseForm.subject_id || ''} onChange={(e) => setCourseForm({ ...courseForm, subject_id: e.target.value })} style={inputStyle}>
+              <option value="">-- Subject --</option>
+              {tax.subjects.map((s) => <option key={s.id} value={s.id}>{s.name_en}</option>)}
+            </select>
+            <select value={courseForm.age_group_id || ''} onChange={(e) => setCourseForm({ ...courseForm, age_group_id: e.target.value })} style={inputStyle}>
+              <option value="">-- Class / Age --</option>
+              {tax.age_groups.map((ag) => <option key={ag.id} value={ag.id}>{ag.class_label} ({ag.label})</option>)}
+            </select>
+            <select value={courseForm.difficulty || 'easy'} onChange={(e) => setCourseForm({ ...courseForm, difficulty: e.target.value })} style={inputStyle}>
+              {tax.difficulties.map((d) => <option key={d.code} value={d.code}>{d.label}</option>)}
+            </select>
+            <select value={courseForm.language_code || 'hinglish'} onChange={(e) => setCourseForm({ ...courseForm, language_code: e.target.value })} style={inputStyle}>
+              {tax.languages.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
+            </select>
+            <input placeholder="Emoji" value={courseForm.cover_emoji} onChange={(e) => setCourseForm({ ...courseForm, cover_emoji: e.target.value })} style={inputStyle} />
+            <button type="submit" style={btnPrimary}><Save size={14} /> Save Course</button>
+          </form>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+            <div>
+              <h5>All Courses</h5>
+              {tax.courses.map((c) => (
+                <div key={c.id} onClick={() => setSelectedCourseId(c.id)} style={{ padding: 10, marginBottom: 8, borderRadius: 10, border: selectedCourseId === c.id ? '2px solid #2563eb' : '1px solid #e2e8f0', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: selectedCourseId === c.id ? '#eff6ff' : '#fff' }}>
+                  <div><strong>{c.cover_emoji} {c.title_en}</strong> <div style={{ fontSize: 12, color: '#64748b' }}>{c.title_hi}</div></div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button type="button" onClick={(e) => { e.stopPropagation(); setCourseForm({ ...c }); }} style={{ border: 'none', background: '#e0f2fe', color: '#0369a1', borderRadius: 6, padding: '4px 8px', cursor: 'pointer' }}><Edit3 size={12} /></button>
+                    <button type="button" onClick={(e) => { e.stopPropagation(); deleteEntity(`/api/admin/kids/taxonomy/courses/${encodeURIComponent(c.id)}`, c.title_en); }} style={{ border: 'none', background: '#fee2e2', color: '#b91c1c', borderRadius: 6, padding: '4px 8px', cursor: 'pointer' }}><Trash2 size={12} /></button>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div style={{ background: '#f8fafc', padding: 12, borderRadius: 10, border: '1px solid #e2e8f0' }}>
+              <h5 style={{ marginTop: 0 }}>📚 Course Playlist Units ({selectedCourseId || 'Select course'})</h5>
+              {selectedCourseId && (
+                <form onSubmit={async (e) => { e.preventDefault(); if (!newCourseItem.item_id) return; await saveEntity(`/api/admin/kids/taxonomy/courses/${encodeURIComponent(selectedCourseId)}/items`, { itemId: newCourseItem.item_id, unitTitle: newCourseItem.unit_title, sortOrder: Number(newCourseItem.sort_order) }, () => setNewCourseItem({ item_id: '', unit_title: '', sort_order: 10 }), 'Playlist Item'); const d = await apiJson(`/api/admin/kids/taxonomy/courses/${encodeURIComponent(selectedCourseId)}/items`); setCourseItems(d.items || []); }} style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+                  <select value={newCourseItem.item_id} onChange={(e) => setNewCourseItem({ ...newCourseItem, item_id: e.target.value })} style={{ ...inputStyle, flex: 1 }} required>
+                    <option value="">-- Pick Study Material Item --</option>
+                    {allStudyItems.slice(0, 200).map((it) => <option key={it.id} value={it.id}>[{it.resource_type}] {it.title}</option>)}
+                  </select>
+                  <input placeholder="Unit Name" value={newCourseItem.unit_title} onChange={(e) => setNewCourseItem({ ...newCourseItem, unit_title: e.target.value })} style={{ ...inputStyle, width: 120 }} />
+                  <button type="submit" style={btnPrimary}><Plus size={14} /> Add</button>
+                </form>
+              )}
+              {courseItems.map((ci) => (
+                <div key={ci.id} style={{ padding: '6px 10px', marginBottom: 6, background: '#fff', borderRadius: 8, border: '1px solid #e2e8f0', fontSize: 13 }}>
+                  <strong>{ci.emoji} {ci.title_en}</strong> <span style={{ color: '#64748b' }}>({ci.item_type} {ci.unit_title ? `• ${ci.unit_title}` : ''})</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 6. LANGUAGES */}
+      {tab === 'languages' && (
+        <div style={cardStyle}>
+          <h4 style={{ marginTop: 0 }}>🌐 Languages (`kids_language`)</h4>
+          <form onSubmit={(e) => { e.preventDefault(); saveEntity('/api/admin/kids/taxonomy/languages', { code: langForm.code, name: langForm.name, nativeLabel: langForm.native_label, sortOrder: Number(langForm.sort_order), isActive: langForm.is_active }, () => setLangForm({ code: '', name: '', native_label: '', sort_order: 10, is_active: true }), 'Language'); }} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
+            <input placeholder="Code (hi/en/hinglish)" value={langForm.code} onChange={(e) => setLangForm({ ...langForm, code: e.target.value })} style={inputStyle} required />
+            <input placeholder="Display Name" value={langForm.name} onChange={(e) => setLangForm({ ...langForm, name: e.target.value })} style={inputStyle} required />
+            <input placeholder="Native Label" value={langForm.native_label} onChange={(e) => setLangForm({ ...langForm, native_label: e.target.value })} style={inputStyle} />
+            <button type="submit" style={btnPrimary}><Save size={14} /> Save Language</button>
+          </form>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {ageGroups.length === 0 ? (
-              <span style={{ fontSize: 13, color: '#64748b' }}>No age groups found.</span>
-            ) : ageGroups.map((g) => (
-              <span key={g.id || g.label} style={{ padding: '6px 12px', borderRadius: 999, background: '#f1f5f9', border: '1px solid #cbd5e1', fontSize: 13, fontWeight: 600 }}>
-                {g.label} {g.class_label ? `(${g.class_label})` : ''}
+            {tax.languages.map((l) => (
+              <span key={l.code} onClick={() => setLangForm({ ...l })} style={{ padding: '8px 14px', borderRadius: 999, background: '#f1f5f9', border: '1px solid #cbd5e1', cursor: 'pointer', fontSize: 13, fontWeight: 600 }}>
+                {l.name} ({l.native_label || l.code})
               </span>
             ))}
           </div>
         </div>
       )}
 
-      {['classes', 'languages', 'difficulty'].includes(activeCatalogTab) && (() => {
-        const kindMap = { classes: 'class', languages: 'language', difficulty: 'difficulty' };
-        const kind = kindMap[activeCatalogTab];
-        const filtered = taxonomyItems.filter((x) => x.kind === kind);
-        return (
-          <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 16, marginBottom: 16 }}>
-            <h4 style={{ marginTop: 0, textTransform: 'capitalize' }}>{activeCatalogTab} (Admin Managed)</h4>
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (!newTaxName.trim()) return;
-                await apiFetch('/api/admin/learning/taxonomy', {
-                  method: 'POST',
-                  body: JSON.stringify({ kind, name: newTaxName.trim() }),
-                });
-                setNewTaxName('');
-                await loadAll();
-              }}
-              style={{ display: 'flex', gap: 8, marginBottom: 12 }}
-            >
-              <input
-                placeholder={`Add ${kind}...`}
-                value={newTaxName}
-                onChange={(e) => setNewTaxName(e.target.value)}
-                style={{ padding: '7px 10px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13 }}
-                required
-              />
-              <button type="submit" style={{ padding: '7px 14px', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 600, cursor: 'pointer' }}>
-                + Add
-              </button>
-            </form>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              {filtered.length === 0 ? (
-                <span style={{ fontSize: 13, color: '#64748b' }}>No {kind} items added yet.</span>
-              ) : filtered.map((item) => (
-                <span key={item.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: 999, background: '#f1f5f9', border: '1px solid #cbd5e1', fontSize: 13, fontWeight: 600 }}>
-                  {item.name}
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await apiFetch(`/api/admin/learning/taxonomy/${encodeURIComponent(item.id)}`, { method: 'DELETE' });
-                      await loadAll();
-                    }}
-                    style={{ border: 'none', background: 'transparent', color: '#ef4444', cursor: 'pointer', fontWeight: 700 }}
-                  >
-                    ✕
-                  </button>
-                </span>
-              ))}
-            </div>
-          </div>
-        );
-      })()}
-
-      {(activeCatalogTab === 'subjects' || activeCatalogTab === 'tags' || activeCatalogTab === 'content') && (
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 20 }}>
-        <form onSubmit={saveSubject} style={{ padding: 12, border: '1px solid #e5e7eb', borderRadius: 8 }}>
-          <h4 style={{ marginTop: 0 }}>Add Subject</h4>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <input placeholder="id (e.g. gk)" value={newSubject.id} onChange={(e) => setNewSubject({ ...newSubject, id: e.target.value })} required />
-            <input placeholder="Name" value={newSubject.name} onChange={(e) => setNewSubject({ ...newSubject, name: e.target.value })} required />
-            <button type="submit"><Plus size={14} /></button>
-          </div>
-        </form>
-
-        <form onSubmit={saveTag} style={{ padding: 12, border: '1px solid #e5e7eb', borderRadius: 8 }}>
-          <h4 style={{ marginTop: 0 }}>Add Tag</h4>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <input placeholder="id/slug (e.g. flowers)" value={newTag.id} onChange={(e) => setNewTag({ ...newTag, id: e.target.value, slug: e.target.value })} required />
-            <input placeholder="Tag Name" value={newTag.name} onChange={(e) => setNewTag({ ...newTag, name: e.target.value })} required />
-            <button type="submit"><Tag size={14} /></button>
-          </div>
-        </form>
-      </div>
-      )}
-
-      {/* Filter Row & Add Button (Single Horizontal Row) */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 12, alignItems: 'center', marginBottom: 16, padding: 12, background: '#f8fafc', borderRadius: 10, border: '1px solid #e2e8f0' }}>
-        <select value={filterSubject} onChange={(e) => setFilterSubject(e.target.value)} style={{ width: '100%' }}>
-          <option value="">All Subjects</option>
-          {subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </select>
-        <select value={filterTag} onChange={(e) => setFilterTag(e.target.value)} style={{ width: '100%' }}>
-          <option value="">All Tags</option>
-          {tags.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-        </select>
-        <button type="button" onClick={() => setShowContentModal(true)} style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: '#4f46e5', color: '#fff', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', whiteSpace: 'nowrap' }}>
-          <Plus size={14} /> Add Content
-        </button>
-      </div>
-
-      {/* Create / Edit Content Modal */}
-      {showContentModal && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9998 }}>
-          <form onSubmit={saveContent} style={{ width: '92%', maxWidth: 780, maxHeight: '88vh', overflowY: 'auto', background: '#fff', padding: 20, borderRadius: 12 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <h3 style={{ margin: 0 }}>Create / Edit Tutorial or Question</h3>
-              <button type="button" onClick={() => setShowContentModal(false)}>✕</button>
-            </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>
-          <input placeholder="Title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required />
-          <select value={form.subjectId} onChange={(e) => setForm({ ...form, subjectId: e.target.value })}>
-            {subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
-          <select value={form.activityType} onChange={(e) => setForm({ ...form, activityType: e.target.value })}>
-            <option value="flashcard">flashcard</option>
-            <option value="image_identification">image_identification</option>
-            <option value="multiple_choice">multiple_choice</option>
-            <option value="matching">matching</option>
-            <option value="story">story</option>
-            <option value="puzzle">puzzle</option>
-            <option value="tracing">tracing</option>
-          </select>
-          <input placeholder="Topic" value={form.topic} onChange={(e) => setForm({ ...form, topic: e.target.value })} />
-          <input type="number" placeholder="Age Min" value={form.ageMin} onChange={(e) => setForm({ ...form, ageMin: e.target.value })} />
-          <input type="number" placeholder="Age Max" value={form.ageMax} onChange={(e) => setForm({ ...form, ageMax: e.target.value })} />
-          <select value={form.persona} onChange={(e) => setForm({ ...form, persona: e.target.value })}>
-            <option value="puruva">Persona: Puruva</option>
-            <option value="kairi">Persona: Kairi</option>
-            <option value="tray">Persona: Tray</option>
-          </select>
-          <input placeholder="Image URL (/media/kids/...)" value={form.imageUrl} onChange={(e) => setForm({ ...form, imageUrl: e.target.value })} />
-          <input placeholder="Voice / Speech Prompt" value={form.speechText} onChange={(e) => setForm({ ...form, speechText: e.target.value })} />
-          <input placeholder="Display Text / Question" value={form.bodyText} onChange={(e) => setForm({ ...form, bodyText: e.target.value })} />
-          <input placeholder="AI Serving Instruction" value={form.aiInstruction} onChange={(e) => setForm({ ...form, aiInstruction: e.target.value })} />
-          <input placeholder="AI Voice Commands (comma-separated, e.g. open taj mahal pic, taj mahal kholo)" value={form.aiCommands} onChange={(e) => setForm({ ...form, aiCommands: e.target.value })} />
-        </div>
-
-        {form.activityType === 'story' && (
-          <div style={{ marginTop: 12, padding: 12, background: '#f8fafc', borderRadius: 8 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-              <strong>Story Scenes ({form.scenes.length})</strong>
-              <button
-                type="button"
-                onClick={() => setForm({ ...form, scenes: [...form.scenes, { image_url: '', narration: '', speech: '' }] })}
-              >
-                + Add Scene
-              </button>
-            </div>
-            {form.scenes.map((sc, sIdx) => (
-              <div key={sIdx} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr auto', gap: 8, marginBottom: 8 }}>
-                <input
-                  placeholder={`Scene ${sIdx + 1} Image URL`}
-                  value={sc.image_url}
-                  onChange={(e) => {
-                    const next = [...form.scenes];
-                    next[sIdx] = { ...next[sIdx], image_url: e.target.value };
-                    setForm({ ...form, scenes: next });
-                  }}
-                />
-                <input
-                  placeholder={`Scene ${sIdx + 1} Narration`}
-                  value={sc.narration}
-                  onChange={(e) => {
-                    const next = [...form.scenes];
-                    next[sIdx] = { ...next[sIdx], narration: e.target.value };
-                    setForm({ ...form, scenes: next });
-                  }}
-                />
-                <input
-                  placeholder={`Scene ${sIdx + 1} AI Speech`}
-                  value={sc.speech}
-                  onChange={(e) => {
-                    const next = [...form.scenes];
-                    next[sIdx] = { ...next[sIdx], speech: e.target.value };
-                    setForm({ ...form, scenes: next });
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={() => setForm({ ...form, scenes: form.scenes.filter((_, i) => i !== sIdx) })}
-                >
-                  ✕
-                </button>
-              </div>
-            ))}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 8 }}>
-              <input placeholder="Story Moral Text" value={form.moralText} onChange={(e) => setForm({ ...form, moralText: e.target.value })} />
-              <input placeholder="Moral Image URL" value={form.moralImageUrl} onChange={(e) => setForm({ ...form, moralImageUrl: e.target.value })} />
-            </div>
-          </div>
-        )}
-
-        <div style={{ marginTop: 10, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-          {tags.map((t) => (
-            <button
-              type="button"
-              key={t.id}
-              onClick={() => toggleTag(t.id)}
-              style={{
-                padding: '4px 10px',
-                borderRadius: 16,
-                border: '1px solid #cbd5e1',
-                background: form.tagIds.includes(t.id) ? '#4f46e5' : '#fff',
-                color: form.tagIds.includes(t.id) ? '#fff' : '#1e293b',
-              }}
-            >
-              #{t.name}
-            </button>
-          ))}
-        </div>
-        <button type="submit" style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
-          <Save size={14} /> Save Content
-        </button>
+      {/* 7. TAGS */}
+      {tab === 'tags' && (
+        <div style={cardStyle}>
+          <h4 style={{ marginTop: 0 }}>{tagForm.id ? '✏️ Update Tag' : '+ Add Tag'} (`kids_tag`)</h4>
+          <form onSubmit={(e) => { e.preventDefault(); saveEntity('/api/admin/kids/taxonomy/tags', { id: tagForm.id || undefined, slug: tagForm.slug || tagForm.label, label: tagForm.label, tagGroup: tagForm.tag_group, colorHex: tagForm.color_hex, isActive: tagForm.is_active }, () => setTagForm({ id: '', slug: '', label: '', tag_group: 'topic', color_hex: '#8B5CF6', is_active: true }), 'Tag'); }} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
+            <input placeholder="Tag Label" value={tagForm.label} onChange={(e) => setTagForm({ ...tagForm, label: e.target.value })} style={inputStyle} required />
+            <input placeholder="Slug (e.g. animals)" value={tagForm.slug} onChange={(e) => setTagForm({ ...tagForm, slug: e.target.value })} style={inputStyle} />
+            <input placeholder="Group (theme/skill)" value={tagForm.tag_group} onChange={(e) => setTagForm({ ...tagForm, tag_group: e.target.value })} style={inputStyle} />
+            <input type="color" value={tagForm.color_hex} onChange={(e) => setTagForm({ ...tagForm, color_hex: e.target.value })} style={{ ...inputStyle, width: 52, padding: 2 }} />
+            <button type="submit" style={btnPrimary}><Save size={14} /> Save Tag</button>
           </form>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {tax.tags.map((t) => (
+              <span key={t.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: 999, background: `${t.color_hex || '#8b5cf6'}18`, border: `1px solid ${t.color_hex || '#8b5cf6'}`, fontSize: 13, fontWeight: 600 }}>
+                <span onClick={() => setTagForm({ ...t })} style={{ cursor: 'pointer' }}>#{t.label}</span>
+                <button type="button" onClick={() => deleteEntity(`/api/admin/kids/taxonomy/tags/${encodeURIComponent(t.id)}`, t.label)} style={{ border: 'none', background: 'transparent', color: '#ef4444', cursor: 'pointer', fontWeight: 700 }}>✕</button>
+              </span>
+            ))}
+          </div>
         </div>
       )}
-
-      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
-        <thead>
-          <tr style={{ background: '#f5f7fa', textAlign: 'left' }}>
-            <th style={{ padding: 8 }}>Title</th>
-            <th style={{ padding: 8 }}>Subject</th>
-            <th style={{ padding: 8 }}>Type</th>
-            <th style={{ padding: 8 }}>Tags</th>
-            <th style={{ padding: 8 }}>Age</th>
-            <th style={{ padding: 8 }}>Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((it) => (
-            <tr key={it.id} style={{ borderBottom: '1px solid #eee' }}>
-              <td style={{ padding: 8 }}>{it.title}</td>
-              <td style={{ padding: 8 }}>{it.subject_id}</td>
-              <td style={{ padding: 8 }}>{it.activity_type}</td>
-              <td style={{ padding: 8 }}>{(it.tag_ids || []).join(', ')}</td>
-              <td style={{ padding: 8 }}>{it.age_min}–{it.age_max}</td>
-              <td style={{ padding: 8, display: 'flex', gap: 6 }}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setForm({
-                      id: it.id,
-                      title: it.title,
-                      subjectId: it.subject_id,
-                      topic: it.topic || '',
-                      activityType: it.activity_type,
-                      ageMin: it.age_min,
-                      ageMax: it.age_max,
-                      classLevel: it.class_level || '',
-                      difficulty: it.difficulty || 'easy',
-                      status: it.status || 'published',
-                      payloadJson: typeof it.payload === 'string' ? it.payload : JSON.stringify(it.payload || {}),
-                      tagIds: it.tag_ids || [],
-                    });
-                    setShowContentModal(true);
-                  }}
-                >
-                  Edit
-                </button>
-                <button type="button" onClick={() => { setPreviewItem(it); setPreviewSceneIdx(0); }}>Preview</button>
-                <button type="button" onClick={() => deleteContent(it.id)}>Delete</button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-
-      {/* Flutter Bottom-Sheet Live Preview Modal */}
-      {previewItem && (() => {
-        const p = typeof previewItem.payload === 'string'
-          ? (() => { try { return JSON.parse(previewItem.payload); } catch { return {}; } })()
-          : (previewItem.payload || {});
-        const scenes = Array.isArray(p.scenes) ? p.scenes : [];
-        const isStory = previewItem.activity_type === 'story' && scenes.length > 0;
-        const activeScene = isStory ? (scenes[previewSceneIdx] || {}) : p;
-        const imgUrl = activeScene.image_url || p.image_url || '';
-
-        return (
-          <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999 }}>
-            <div style={{ width: 340, background: '#111827', borderRadius: 28, padding: 12, boxShadow: '0 20px 50px rgba(0,0,0,0.4)' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <button type="button" onClick={() => setPreviewItem(null)} style={{ borderRadius: 999, padding: '4px 10px' }}>← Back</button>
-                <span style={{ color: '#9ca3af', fontSize: 11 }}>Flutter Sheet Preview</span>
-              </div>
-              <div style={{ background: '#fff', borderRadius: 20, padding: 14 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                  <strong style={{ fontSize: 15 }}>{previewItem.title}</strong>
-                  <span style={{ fontSize: 11, background: '#eef2ff', color: '#4338ca', padding: '2px 8px', borderRadius: 10 }}>
-                    {isStory ? `Scene ${previewSceneIdx + 1}/${scenes.length}` : previewItem.activity_type}
-                  </span>
-                </div>
-                {imgUrl && (
-                  <img src={imgUrl} alt="" style={{ width: '100%', height: 150, objectFit: 'contain', borderRadius: 12, background: '#f8fafc', marginBottom: 10 }} />
-                )}
-                <p style={{ fontSize: 14, color: '#1f2937', minHeight: 48 }}>
-                  {activeScene.narration || p.question || p.word || previewItem.title}
-                </p>
-                {isStory && (
-                  <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-                    <button type="button" style={{ flex: 1 }} disabled={previewSceneIdx === 0} onClick={() => setPreviewSceneIdx((i) => Math.max(0, i - 1))}>
-                      Previous
-                    </button>
-                    <button type="button" style={{ flex: 1 }} disabled={previewSceneIdx + 1 >= scenes.length} onClick={() => setPreviewSceneIdx((i) => Math.min(scenes.length - 1, i + 1))}>
-                      Next Scene
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        );
-      })()}
     </div>
   );
 }

@@ -11,7 +11,7 @@ import httpx
 
 logger = logging.getLogger("services.billing_reporter")
 
-API_BASE_URL = os.getenv("API_PURUVA_URL", "http://localhost:5000").rstrip("/")
+API_BASE_URL = (os.getenv("API_PURUVA_URL") or os.getenv("HELLO_API_URL") or "http://api:8080").rstrip("/")
 _HTTP_CLIENT: Optional[httpx.AsyncClient] = None
 
 

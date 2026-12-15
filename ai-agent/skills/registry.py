@@ -69,6 +69,8 @@ SKILL_TOOL_MAP: Dict[str, List[str]] = {
     "math": [
         "teach_maths_tables",
         "teach_counting_1_to_100",
+        "teach_clock_time",
+        "start_clock_puzzle",
         "start_game",
         "award_stars_and_celebrate",
         "set_character_emotion",
@@ -76,6 +78,8 @@ SKILL_TOOL_MAP: Dict[str, List[str]] = {
     "hindi": [
         "teach_hindi_varnamala",
         "teach_hindi_reading",
+        "teach_weekdays",
+        "teach_months",
         "award_stars_and_celebrate",
         "set_character_emotion",
     ],
@@ -83,6 +87,8 @@ SKILL_TOOL_MAP: Dict[str, List[str]] = {
         "show_alphabet_flashcard",
         "teach_english_phonics",
         "teach_syllables_and_phonics",
+        "teach_weekdays",
+        "teach_months",
         "award_stars_and_celebrate",
         "set_character_emotion",
     ],
@@ -106,6 +112,7 @@ SKILL_TOOL_MAP: Dict[str, List[str]] = {
     ],
     "puzzle": [
         "start_jigsaw_puzzle",
+        "start_clock_puzzle",
         "ask_kids_riddle",
         "solve_kids_riddle",
         "play_tic_tac_toe",
@@ -158,6 +165,10 @@ SKILL_TOOL_MAP: Dict[str, List[str]] = {
     "education": [
         # General fallback — expose a broader set
         "teach_maths_tables",
+        "teach_weekdays",
+        "teach_months",
+        "teach_clock_time",
+        "start_clock_puzzle",
         "start_visual_image_quiz",
         "show_alphabet_flashcard",
         "play_kids_video",

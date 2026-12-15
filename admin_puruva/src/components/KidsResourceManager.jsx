@@ -3,6 +3,7 @@ import { Plus, Save, Trash2, CheckCircle2, XCircle, RefreshCw, Edit3, Eye, Layer
 import KidsModal from './KidsModal';
 
 const CATEGORIES = [
+  'Weekdays', 'Months', 'Clock & Time',
   'Animals', 'Birds', 'Plants', 'Flowers', 'Vegetables', 'Fruits',
   'India Places', 'Vehicles', 'Mammals', 'Water Animals',
   'Alphabet', 'Hindi', 'Math', 'Science', 'Stories', 'GK', 'Puzzles', 'Nature',
@@ -14,6 +15,7 @@ const LANGUAGES = [
   { value: 'hinglish', label: 'Hinglish' },
 ];
 const PRESET_TAGS = [
+  'weekdays', 'months', 'clock_time', 'watch_parts', 'am_pm', 'hindi_english',
   'animals', 'birds', 'plants', 'flowers', 'vegetables', 'fruits',
   'india_places', 'vehicles', 'mammals', 'water_animals',
   'jungle', 'space', 'math', 'phonics', 'varnamala', 'science',
@@ -66,6 +68,8 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
 
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
+  const [groupByMode, setGroupByMode] = useState(true);
+  const [collapsedGroups, setCollapsedGroups] = useState({});
 
   const loadResources = async () => {
     setLoading(true);
@@ -89,15 +93,21 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
 
   const startNew = () => {
     const defaultAg = ageGroups[0] || { id: 'age_5_8', class_label: 'Class 1', age_min: 5, age_max: 8 };
+    const t0 = activeTypes[0];
+    const defaultCat = t0 === 'weekdays' ? 'Weekdays' : t0 === 'months' ? 'Months' : t0 === 'clock_time' ? 'Clock & Time' : t0 === 'story' ? 'Stories' : (t0 === 'puzzle' ? 'Puzzles' : 'GK');
+    const defaultGKey = t0 === 'weekdays' ? 'weekdays_group' : t0 === 'months' ? 'months_group' : t0 === 'clock_time' ? 'clock_time_group' : '';
+    const defaultGName = t0 === 'weekdays' ? 'Weekdays (सप्ताह के 7 दिन)' : t0 === 'months' ? 'Months (साल के 12 महीने)' : t0 === 'clock_time' ? 'Clock & Time (घड़ी और समय)' : '';
     setEditing({
       id: '',
-      resource_type: activeTypes[0],
+      resource_type: t0,
       age_group_id: defaultAg.id,
       age_min: defaultAg.age_min,
       age_max: defaultAg.age_max,
       class_level: defaultAg.class_label || 'Class 1',
       language: 'hinglish',
-      category: activeTypes[0] === 'story' ? 'Stories' : (activeTypes[0] === 'puzzle' ? 'Puzzles' : 'GK'),
+      category: defaultCat,
+      group_key: defaultGKey,
+      group_name: defaultGName,
       difficulty: 'Easy',
       tags: '',
       title: '',
@@ -156,10 +166,13 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
     setEditing({
       ...item,
       age_group_id: item.age_group_id || '',
+      group_key: item.group_key || '',
+      group_name: item.group_name || '',
       tags: item.tags || '',
+      raw_puzzle_config: puzCfg,
       options_list: normOpts.slice(0, 4),
       option_images_list: normImgs.slice(0, 4),
-      puzzle_mode: puzCfg.mode || 'quiz',
+      puzzle_mode: puzCfg.mode || puzCfg.puzzle_mode || 'quiz',
       puzzle_rows: Number(puzCfg.rows) || 2,
       puzzle_cols: Number(puzCfg.cols) || 2,
       puzzle_slides: normSlides,
@@ -204,6 +217,7 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
 
       const puzzleConfigObj = editing.resource_type === 'puzzle' && editing.puzzle_mode !== 'quiz'
         ? {
+            ...(editing.raw_puzzle_config || {}),
             mode: editing.puzzle_mode,
             rows: Number(editing.puzzle_rows) || 2,
             cols: Number(editing.puzzle_cols) || 2,
@@ -213,9 +227,9 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
                   label: (sl.label || `Slide ${idx + 1}`).trim(),
                   image_url: (sl.image_url || '').trim(),
                 })).filter((sl) => sl.image_url)
-              : [],
+              : (editing.raw_puzzle_config?.slides || []),
           }
-        : {};
+        : (editing.raw_puzzle_config || {});
 
       const payload = {
         id: editing.id || null,
@@ -226,6 +240,8 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
         classLevel: editing.class_level || 'Class 1',
         language: editing.language,
         category: editing.category,
+        groupKey: editing.group_key || '',
+        groupName: editing.group_name || '',
         difficulty: editing.difficulty,
         tags: editing.tags || '',
         aiPersonaHint: editing.ai_persona_hint || '',
@@ -344,6 +360,13 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
           {statusMsg && <div style={{ color: '#059669', fontSize: '12px', fontWeight: 600, marginTop: '4px' }}>{statusMsg}</div>}
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={() => setGroupByMode((prev) => !prev)}
+            style={{ ...inputStyle, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px', borderColor: groupByMode ? '#7c3aed' : '#cbd5e1', background: groupByMode ? '#f5f3ff' : '#ffffff', color: groupByMode ? '#6d28d9' : '#334155', fontWeight: 700 }}
+          >
+            {groupByMode ? '🗂️ Grouped View (On)' : '📄 Flat Table'}
+          </button>
           <button onClick={() => setShowAgeModal(true)} style={{ ...inputStyle, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px', borderColor: '#2563eb', color: '#2563eb', fontWeight: 600 }}>
             <Layers size={13} /> Age Groups ({ageGroups.length})
           </button>
@@ -395,7 +418,8 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
             </tr>
           </thead>
           <tbody>
-            {filtered.map((item, idx) => (
+            {(() => {
+              const renderRow = (item, idx) => (
               <tr
                 key={item.id}
                 draggable
@@ -403,13 +427,13 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={async () => {
                   if (!draggedId || draggedId === item.id) return;
-                  const next = [...items];
+                  const next = [...resources];
                   const fromIdx = next.findIndex((x) => x.id === draggedId);
                   const toIdx = next.findIndex((x) => x.id === item.id);
                   if (fromIdx < 0 || toIdx < 0) return;
                   const [moved] = next.splice(fromIdx, 1);
                   next.splice(toIdx, 0, moved);
-                  setItems(next.map((x, i) => ({ ...x, sort_order: i + 1 })));
+                  setResources(next.map((x, i) => ({ ...x, sort_order: i + 1 })));
                   setDraggedId(null);
                   await fetch(`/api/admin/kids/resources/${moved.id}`, {
                     method: 'PUT',
@@ -421,7 +445,7 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
               >
                 <td style={{ padding: '10px 8px', whiteSpace: 'nowrap', color: '#64748b', fontWeight: 600 }}>
                   <span title="Drag to reorder" style={{ marginRight: '6px', cursor: 'grab' }}>⋮⋮</span>
-                  #{idx + 1}
+                  #{item.sort_order ?? idx + 1}
                 </td>
                 <td style={{ padding: '10px 8px', maxWidth: '300px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -464,7 +488,41 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
                   </button>
                 </td>
               </tr>
-            ))}
+              );
+
+              if (!groupByMode) {
+                return filtered.map((item, idx) => renderRow(item, idx));
+              }
+
+              const groupsMap = {};
+              filtered.forEach((item) => {
+                const gLabel = (item.group_name || '').trim() || (item.category || 'General');
+                if (!groupsMap[gLabel]) groupsMap[gLabel] = [];
+                groupsMap[gLabel].push(item);
+              });
+
+              return Object.entries(groupsMap).map(([gLabel, gItems]) => {
+                const isCollapsed = Boolean(collapsedGroups[gLabel]);
+                const sortedGroup = [...gItems].sort((a, b) => (a.sort_order ?? 999) - (b.sort_order ?? 999));
+                return (
+                  <React.Fragment key={`grp_${gLabel}`}>
+                    <tr
+                      onClick={() => setCollapsedGroups((prev) => ({ ...prev, [gLabel]: !prev[gLabel] }))}
+                      style={{ background: '#eef2ff', borderBottom: '1px solid #c7d2fe', cursor: 'pointer' }}
+                    >
+                      <td colSpan="6" style={{ padding: '9px 12px', fontWeight: 700, color: '#312e81', fontSize: '13px' }}>
+                        <span style={{ marginRight: '8px' }}>{isCollapsed ? '▶' : '▼'}</span>
+                        <span>{gLabel}</span>
+                        <span style={{ marginLeft: '10px', background: '#c7d2fe', color: '#312e81', padding: '2px 8px', borderRadius: '999px', fontSize: '11px' }}>
+                          {sortedGroup.length} items
+                        </span>
+                      </td>
+                    </tr>
+                    {!isCollapsed && sortedGroup.map((item, idx) => renderRow(item, idx))}
+                  </React.Fragment>
+                );
+              });
+            })()}
           </tbody>
         </table>
       </div>
@@ -513,6 +571,14 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
                 <select value={editing.difficulty} onChange={(e) => setEditing({ ...editing, difficulty: e.target.value })} style={{ ...inputStyle, width: '100%' }}>
                   {DIFFICULTIES.map((d) => <option key={d} value={d}>{d}</option>)}
                 </select>
+              </div>
+              <div>
+                <span style={stepLabelStyle}>Group Key</span>
+                <input value={editing.group_key || ''} onChange={(e) => setEditing({ ...editing, group_key: e.target.value })} placeholder="e.g. weekdays_group" style={{ ...inputStyle, width: '100%' }} />
+              </div>
+              <div>
+                <span style={stepLabelStyle}>Group Name</span>
+                <input value={editing.group_name || ''} onChange={(e) => setEditing({ ...editing, group_name: e.target.value })} placeholder="e.g. Weekdays (सप्ताह के 7 दिन)" style={{ ...inputStyle, width: '100%' }} />
               </div>
               {activeTypes.length > 1 && (
                 <div>

@@ -3,12 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Puruva AI Ecosystem — Architecture &amp; Developer Index</title>
+  <title>Puruva AI Ecosystem — Architecture &amp; AI Learning Guide</title>
   <style>
     :root {
       --bg: #0b1020;
       --bg-elev: #121931;
       --bg-card: #161f3b;
+      --bg-code: #0d1428;
       --border: #263259;
       --text: #e8eefc;
       --muted: #9aa9cc;
@@ -17,12 +18,14 @@
       --green: #10b981;
       --amber: #f59e0b;
       --rose: #f43f5e;
+      --purple: #a855f7;
       --radius: 14px;
     }
     [data-theme="light"] {
       --bg: #f4f7fb;
       --bg-elev: #ffffff;
       --bg-card: #ffffff;
+      --bg-code: #f1f5f9;
       --border: #dce3f0;
       --text: #111827;
       --muted: #4b5563;
@@ -31,23 +34,27 @@
       --green: #059669;
       --amber: #d97706;
       --rose: #e11d48;
+      --purple: #9333ea;
     }
     * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
     body {
       margin: 0;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Arial, sans-serif;
       background: var(--bg);
       color: var(--text);
-      line-height: 1.6;
+      line-height: 1.65;
     }
     .topbar {
       position: sticky;
       top: 0;
       z-index: 50;
       display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
       align-items: center;
       justify-content: space-between;
-      padding: 14px 24px;
+      padding: 12px 24px;
       background: var(--bg-elev);
       border-bottom: 1px solid var(--border);
     }
@@ -61,6 +68,32 @@
       color: var(--accent-2);
       border: 1px solid rgba(34, 211, 238, 0.35);
     }
+    .topbar-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .tabs {
+      display: inline-flex;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 3px;
+      gap: 4px;
+    }
+    .tab-btn {
+      cursor: pointer;
+      padding: 7px 14px;
+      border-radius: 8px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-weight: 700;
+      font-size: 0.85rem;
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover { color: var(--text); }
+    .tab-btn.active {
+      background: linear-gradient(135deg, var(--accent), #4f46e5);
+      color: #ffffff;
+      box-shadow: 0 2px 10px rgba(99, 102, 241, 0.35);
+    }
     .btn {
       cursor: pointer;
       padding: 7px 14px;
@@ -71,7 +104,12 @@
       font-weight: 600;
       font-size: 0.85rem;
     }
-    .container { max-width: 1180px; margin: 0 auto; padding: 28px 20px 60px; }
+    .btn:hover { border-color: var(--accent-2); }
+    .container { max-width: 1180px; margin: 0 auto; padding: 28px 20px 70px; }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; animation: fadeIn 0.2s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
     .hero {
       padding: 28px;
       border-radius: var(--radius);
@@ -79,30 +117,165 @@
       border: 1px solid var(--border);
       margin-bottom: 24px;
     }
-    .hero h1 { margin: 0 0 8px; font-size: 1.8rem; }
+    .hero h1 { margin: 0 0 8px; font-size: 1.75rem; line-height: 1.25; }
     .hero p { margin: 0; color: var(--muted); }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; margin-bottom: 24px; }
     .card {
       background: var(--bg-card);
       border: 1px solid var(--border);
       border-radius: var(--radius);
       padding: 20px;
+      margin-bottom: 20px;
     }
+    .grid .card, .grid-2 .card { margin-bottom: 0; }
+    .card h2 { margin: 0 0 12px; font-size: 1.28rem; display: flex; align-items: center; gap: 8px; }
     .card h3 { margin: 0 0 8px; font-size: 1.05rem; }
-    .card p, .card li { color: var(--muted); font-size: 0.92rem; }
+    .card p, .card li { color: var(--muted); font-size: 0.93rem; }
+    .card ul, .card ol { padding-left: 20px; margin: 8px 0; }
+    .card li { margin-bottom: 6px; }
+    strong { color: var(--text); }
+
     table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.9rem; }
-    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
     th { color: var(--accent-2); font-weight: 700; }
     code {
       background: rgba(99, 102, 241, 0.14);
       padding: 2px 6px;
       border-radius: 6px;
-      font-size: 0.84rem;
+      font-size: 0.83rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: var(--accent-2);
     }
+    pre {
+      background: var(--bg-code);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-size: 0.83rem;
+      line-height: 1.5;
+      color: var(--text);
+      margin: 12px 0;
+    }
+    pre code { background: transparent; padding: 0; color: inherit; }
     a { color: var(--accent-2); text-decoration: none; }
     a:hover { text-decoration: underline; }
-    .pill-green { color: var(--green); font-weight: 700; }
-    .pill-amber { color: var(--amber); font-weight: 700; }
+
+    /* Learning Tab Specific Styles */
+    .toc {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+    }
+    .toc a {
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    .toc a:hover { border-color: var(--accent-2); text-decoration: none; }
+
+    .flow-pipeline {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin: 16px 0;
+    }
+    .flow-step {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--accent);
+      border-radius: 12px;
+      padding: 14px;
+      position: relative;
+    }
+    .flow-step.step-green { border-top-color: var(--green); }
+    .flow-step.step-cyan { border-top-color: var(--accent-2); }
+    .flow-step.step-amber { border-top-color: var(--amber); }
+    .flow-step.step-purple { border-top-color: var(--purple); }
+    .flow-step.step-rose { border-top-color: var(--rose); }
+    .step-num {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(99, 102, 241, 0.16);
+      color: var(--accent-2);
+      margin-bottom: 6px;
+    }
+    .flow-step h4 { margin: 0 0 6px; font-size: 0.96rem; color: var(--text); }
+    .flow-step p { margin: 0; font-size: 0.85rem; color: var(--muted); }
+
+    .callout {
+      border-left: 4px solid var(--accent-2);
+      background: rgba(34, 211, 238, 0.07);
+      padding: 12px 16px;
+      border-radius: 0 10px 10px 0;
+      margin: 14px 0;
+      font-size: 0.9rem;
+    }
+    .callout.warn {
+      border-left-color: var(--amber);
+      background: rgba(245, 158, 11, 0.08);
+    }
+    .callout.tip {
+      border-left-color: var(--green);
+      background: rgba(16, 185, 129, 0.08);
+    }
+    .tag {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 6px;
+      margin-right: 4px;
+    }
+    .tag-blue { background: rgba(99, 102, 241, 0.18); color: #818cf8; }
+    .tag-green { background: rgba(16, 185, 129, 0.18); color: var(--green); }
+    .tag-amber { background: rgba(245, 158, 11, 0.18); color: var(--amber); }
+    .tag-rose { background: rgba(244, 63, 94, 0.18); color: var(--rose); }
+    .tag-cyan { background: rgba(34, 211, 238, 0.18); color: var(--accent-2); }
+
+    .accordion-item {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 10px;
+      background: var(--bg-elev);
+      overflow: hidden;
+    }
+    .accordion-header {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      padding: 14px 16px;
+      font-size: 0.96rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .accordion-header:hover { background: rgba(99, 102, 241, 0.07); }
+    .accordion-body {
+      display: none;
+      padding: 0 16px 16px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.91rem;
+    }
+    .accordion-item.open .accordion-body { display: block; padding-top: 12px; }
+    .accordion-item.open .acc-icon { transform: rotate(180deg); }
+    .acc-icon { transition: transform 0.2s ease; font-size: 0.8rem; color: var(--accent-2); }
   </style>
 </head>
 <body>
@@ -111,97 +284,682 @@
       <span>🌟 Puruva AI Ecosystem</span>
       <span class="badge">Docker-First • Phases 1–6 Complete</span>
     </div>
-    <button class="btn" onclick="document.documentElement.dataset.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'">
-      Toggle Theme
-    </button>
+    <div class="topbar-right">
+      <nav class="tabs" role="tablist" aria-label="Documentation Views">
+        <button class="tab-btn active" data-tab="overview" role="tab" aria-selected="true">🏗️ Architecture Overview</button>
+        <button class="tab-btn" data-tab="ai-guide" role="tab" aria-selected="false">🧠 AI Deep-Dive &amp; Learning Guide</button>
+      </nav>
+      <button class="btn" onclick="document.documentElement.dataset.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'">
+        Toggle Theme
+      </button>
+    </div>
   </header>
 
   <main class="container">
-    <section class="hero">
-      <h1>Unified AI Voice, Lovable Companion &amp; 3D Kids Learning Platform</h1>
-      <p>
-        Monorepo powering <strong>flutter_puruva_kids</strong> (Unified Puruva AI + Godot 4.3 3D Worlds) and
-        <strong>flutter_calling_app</strong> (Host Voice Calling + Lovable AI Companion + Social Games), backed by
-        <strong>ASP.NET Core 9</strong>, <strong>LiveKit WebRTC</strong>, <strong>LangGraph + MCP</strong>, and <strong>PostgreSQL 16 (pgvector)</strong>.
-      </p>
-    </section>
+    <!-- ===================================================================== -->
+    <!-- TAB 1: ARCHITECTURE OVERVIEW (EXISTING)                               -->
+    <!-- ===================================================================== -->
+    <div id="tab-overview" class="tab-panel active">
+      <section class="hero">
+        <h1>Unified AI Voice, Lovable Companion &amp; 3D Kids Learning Platform</h1>
+        <p>
+          Monorepo powering <strong>flutter_puruva_kids</strong> (Unified Puruva AI + Godot 4.3 3D Worlds) and
+          <strong>flutter_calling_app</strong> (Host Voice Calling + Lovable AI Companion + Social Games), backed by
+          <strong>ASP.NET Core 9</strong>, <strong>LiveKit WebRTC</strong>, <strong>LangGraph + MCP</strong>, and <strong>PostgreSQL 16 (pgvector)</strong>.
+        </p>
+      </section>
 
-    <div class="grid">
-      <div class="card">
-        <h3>🧸 Puruva Kids (<code>flutter_puruva_kids</code>)</h3>
-        <ul>
-          <li>Single unified character: <code>persona_role_kids_learning</code></li>
-          <li>Seamless modes: Talk, Teacher, Game, 3D Explorer</li>
-          <li>Godot 4.3 3D Worlds: <strong>Puruva Zoo</strong> &amp; <strong>Puruva School</strong></li>
-          <li>Bidirectional LiveKit DataChannel ↔ Godot Bridge</li>
-          <li>Strict <code>X-App-Type: puruva_kids</code> safety isolation</li>
-        </ul>
+      <div class="grid">
+        <div class="card">
+          <h3>🧸 Puruva Kids (<code>flutter_puruva_kids</code>)</h3>
+          <ul>
+            <li>Single unified character: <code>persona_role_kids_learning</code></li>
+            <li>Seamless modes: Talk, Teacher, Game, 3D Explorer</li>
+            <li>Godot 4.3 3D Worlds: <strong>Puruva Zoo</strong> &amp; <strong>Puruva School</strong></li>
+            <li>Bidirectional LiveKit DataChannel ↔ Godot Bridge</li>
+            <li>Strict <code>X-App-Type: puruva_kids</code> safety isolation</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <h3>💖 Puruva Calling (<code>flutter_calling_app</code>)</h3>
+          <ul>
+            <li>Real-time LiveKit + SignalR + FCM host voice calling</li>
+            <li>Lovable AI Companion (Voice + Text Chat parity)</li>
+            <li>Interactive MCP Game Cards inside AI Chat</li>
+            <li>Games: LoveChemistry, RomanticQuiz, SecretCrush, HeartbeatSync</li>
+            <li>Strict <code>X-App-Type: calling_adult</code> scope</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <h3>🧠 Real AI Brain (<code>ai-agent</code>)</h3>
+          <ul>
+            <li><strong>MCP Server:</strong> <code>mcp_server/puruva_mcp.py</code> (<code>MCPServer</code>)</li>
+            <li><strong>Workflows:</strong> <code>workflows/companion_workflow.py</code> (LangGraph)</li>
+            <li><strong>HTTP Service:</strong> <code>text_chat_server.py</code> (FastAPI, port 8090)</li>
+            <li><strong>RAG &amp; Curriculum:</strong> Deterministic CRC32 + <code>pgvector</code> + age-graded lessons</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <h3>🛡️ Backend &amp; Admin (<code>api_puruva</code> + <code>admin_puruva</code>)</h3>
+          <ul>
+            <li>ASP.NET Core 9 API with <code>app_type</code> isolation &amp; persistent kids progress</li>
+            <li>React + Vite Admin with dedicated <strong>Puruva Kids Admin</strong> workspace</li>
+            <li>Nginx reverse proxy for <code>/api/</code> and <code>/hubs/</code></li>
+          </ul>
+        </div>
       </div>
 
-      <div class="card">
-        <h3>💖 Puruva Calling (<code>flutter_calling_app</code>)</h3>
-        <ul>
-          <li>Real-time LiveKit + SignalR + FCM host voice calling</li>
-          <li>Lovable AI Companion (Voice + Text Chat parity)</li>
-          <li>Interactive MCP Game Cards inside AI Chat</li>
-          <li>Games: LoveChemistry, RomanticQuiz, SecretCrush, HeartbeatSync</li>
-          <li>Strict <code>X-App-Type: calling_adult</code> scope</li>
-        </ul>
-      </div>
+      <section class="card">
+        <h3>🐳 Docker Compose Stack (<code>docker compose up -d --build</code>)</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Service</th>
+              <th>Container</th>
+              <th>Port</th>
+              <th>Role</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><code>admin</code></td><td><code>puruva_admin</code></td><td><code>3000</code></td><td>React Admin Dashboard (Calling &amp; Puruva Kids Workspaces)</td></tr>
+            <tr><td><code>api</code></td><td><code>puruva_api</code></td><td><code>5063</code></td><td>ASP.NET Core 9 REST + SignalR + LiveKit Token Service</td></tr>
+            <tr><td><code>ai-brain</code></td><td><code>puruva_ai_brain</code></td><td><code>8090</code></td><td>FastAPI + LangGraph + MCP + RAG Text Chat &amp; Curriculum API</td></tr>
+            <tr><td><code>ai-voice-agent</code></td><td><code>puruva_ai_voice_agent</code></td><td>—</td><td>LiveKit Real-Time Voice Worker</td></tr>
+            <tr><td><code>livekit</code></td><td><code>puruva_livekit</code></td><td><code>7880 / 7881</code></td><td>WebRTC Audio &amp; DataChannel Server</td></tr>
+            <tr><td><code>postgres</code></td><td><code>puruva_postgres</code></td><td><code>5432</code></td><td>PostgreSQL 16 + <code>pgvector</code> (auto-migrates <code>./database</code>)</td></tr>
+            <tr><td><code>redis</code></td><td><code>puruva_redis</code></td><td><code>6379</code></td><td>SignalR Backplane &amp; Caching</td></tr>
+          </tbody>
+        </table>
+      </section>
 
-      <div class="card">
-        <h3>🧠 Real AI Brain (<code>ai-agent</code>)</h3>
+      <section class="card">
+        <h3>📚 Documentation Map</h3>
         <ul>
-          <li><strong>MCP Server:</strong> <code>mcp_server/puruva_mcp.py</code> (<code>MCPServer</code>)</li>
-          <li><strong>Workflows:</strong> <code>workflows/companion_workflow.py</code> (LangGraph)</li>
-          <li><strong>HTTP Service:</strong> <code>text_chat_server.py</code> (FastAPI, port 8090)</li>
-          <li><strong>RAG &amp; Curriculum:</strong> Deterministic CRC32 + <code>pgvector</code> + age-graded lessons</li>
+          <li><a href="./README.md">README.md</a> — Monorepo overview &amp; Docker Quick Start</li>
+          <li><a href="./PROJECT_MASTER_ARCHITECTURE.md">PROJECT_MASTER_ARCHITECTURE.md</a> — Master architecture, MCP + LangGraph + Embeddings design &amp; roadmap</li>
+          <li><a href="./docs/API_AND_ADMIN_GUIDE.md">docs/API_AND_ADMIN_GUIDE.md</a> — Endpoints, PostgreSQL schema &amp; <code>app_type</code> isolation</li>
+          <li><a href="./docs/GODOT_3D_BRIDGE_GUIDE.md">docs/GODOT_3D_BRIDGE_GUIDE.md</a> — Godot 4.3 AAR + Kotlin bridge + JSON contract</li>
+          <li><a href="./docs/AI_AGENT_AND_STUDY_MATERIAL.md">docs/AI_AGENT_AND_STUDY_MATERIAL.md</a> — Unified Puruva agent, RAG curriculum &amp; training</li>
         </ul>
-      </div>
-
-      <div class="card">
-        <h3>🛡️ Backend &amp; Admin (<code>api_puruva</code> + <code>admin_puruva</code>)</h3>
-        <ul>
-          <li>ASP.NET Core 9 API with <code>app_type</code> isolation &amp; persistent kids progress</li>
-          <li>React + Vite Admin with dedicated <strong>Puruva Kids Admin</strong> workspace</li>
-          <li>Nginx reverse proxy for <code>/api/</code> and <code>/hubs/</code></li>
-        </ul>
-      </div>
+      </section>
     </div>
 
-    <section class="card" style="margin-bottom: 24px;">
-      <h3>🐳 Docker Compose Stack (<code>docker compose up -d --build</code>)</h3>
-      <table>
-        <thead>
-          <tr>
-            <th>Service</th>
-            <th>Container</th>
-            <th>Port</th>
-            <th>Role</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr><td><code>admin</code></td><td><code>puruva_admin</code></td><td><code>3000</code></td><td>React Admin Dashboard (Calling &amp; Puruva Kids Workspaces)</td></tr>
-          <tr><td><code>api</code></td><td><code>puruva_api</code></td><td><code>5063</code></td><td>ASP.NET Core 9 REST + SignalR + LiveKit Token Service</td></tr>
-          <tr><td><code>ai-brain</code></td><td><code>puruva_ai_brain</code></td><td><code>8090</code></td><td>FastAPI + LangGraph + MCP + RAG Text Chat &amp; Curriculum API</td></tr>
-          <tr><td><code>ai-voice-agent</code></td><td><code>puruva_ai_voice_agent</code></td><td>—</td><td>LiveKit Real-Time Voice Worker</td></tr>
-          <tr><td><code>livekit</code></td><td><code>puruva_livekit</code></td><td><code>7880 / 7881</code></td><td>WebRTC Audio &amp; DataChannel Server</td></tr>
-          <tr><td><code>postgres</code></td><td><code>puruva_postgres</code></td><td><code>5432</code></td><td>PostgreSQL 16 + <code>pgvector</code> (auto-migrates <code>./database</code>)</td></tr>
-          <tr><td><code>redis</code></td><td><code>puruva_redis</code></td><td><code>6379</code></td><td>SignalR Backplane &amp; Caching</td></tr>
-        </tbody>
-      </table>
-    </section>
+    <!-- ===================================================================== -->
+    <!-- TAB 2: AI DEEP-DIVE & LEARNING GUIDE (HINGLISH + TECHNICAL)           -->
+    <!-- ===================================================================== -->
+    <div id="tab-ai-guide" class="tab-panel">
+      <section class="hero">
+        <h1>🧠 Puruva AI Engineering Guide — Zero se Hero (Bariqui se Samjhein)</h1>
+        <p>
+          Yeh guide aapko <strong>exact isi project ke real code</strong> ke zariye sikhayegi ki AI system andar se kaise kaam karta hai:
+          <strong>Chat kahan save hota hai</strong>, <strong>Prompt LLM ko kaise jaata hai</strong>, <strong>LLM response kaise aata hai</strong>,
+          <strong>RAG, Embeddings, LangGraph, MCP aur Voice Pipeline</strong> kya hain aur kyun use hue hain — aur aap isko <strong>aur behtar kaise bana sakte hain</strong>.
+        </p>
+        <div class="toc">
+          <a href="#sec-lifecycle">1. End-to-End Flow</a>
+          <a href="#sec-chat-storage">2. Chat Kahan Save Hota Hai?</a>
+          <a href="#sec-llm-prompt">3. LLM Ko Prompt &amp; Response</a>
+          <a href="#sec-langgraph">4. LangGraph 4-Step Brain</a>
+          <a href="#sec-rag">5. RAG &amp; Embeddings</a>
+          <a href="#sec-mcp">6. Chat se Tool Calling (MCP + Context Engine)</a>
+          <a href="#sec-voice">7. Real-Time Voice Call</a>
+          <a href="#sec-improvements">8. Context Engine Status &amp; Roadmap</a>
+        </div>
+      </section>
 
-    <section class="card">
-      <h3>📚 Documentation Map</h3>
-      <ul>
-        <li><a href="./README.md">README.md</a> — Monorepo overview &amp; Docker Quick Start</li>
-        <li><a href="./PROJECT_MASTER_ARCHITECTURE.md">PROJECT_MASTER_ARCHITECTURE.md</a> — Master architecture, MCP + LangGraph + Embeddings design &amp; roadmap</li>
-        <li><a href="./docs/API_AND_ADMIN_GUIDE.md">docs/API_AND_ADMIN_GUIDE.md</a> — Endpoints, PostgreSQL schema &amp; <code>app_type</code> isolation</li>
-        <li><a href="./docs/GODOT_3D_BRIDGE_GUIDE.md">docs/GODOT_3D_BRIDGE_GUIDE.md</a> — Godot 4.3 AAR + Kotlin bridge + JSON contract</li>
-        <li><a href="./docs/AI_AGENT_AND_STUDY_MATERIAL.md">docs/AI_AGENT_AND_STUDY_MATERIAL.md</a> — Unified Puruva agent, RAG curriculum &amp; training</li>
-      </ul>
-    </section>
+      <!-- SECTION 1: END-TO-END FLOW -->
+      <section id="sec-lifecycle" class="card">
+        <h2>1. 🔄 End-to-End Message Lifecycle (User ne "Hi" bheja → Reply aaya)</h2>
+        <p>
+          Jab user Flutter app mein koi message type karta hai aur Send dabata hai, tab background mein <strong>6 exact steps</strong> chalte hain.
+          Har step ka apna ek dedicated kaam hai:
+        </p>
+
+        <div class="flow-pipeline">
+          <div class="flow-step step-cyan">
+            <span class="step-num">Step 1 • Client</span>
+            <h4>Flutter App Request</h4>
+            <p>
+              App <code>POST /api/ai/text-chat</code> call karta hai with <code>message</code>, <code>personaId</code>, aur header <code>X-App-Type</code> (<code>puruva_kids</code> ya <code>calling_adult</code>).
+            </p>
+          </div>
+          <div class="flow-step step-purple">
+            <span class="step-num">Step 2 • .NET Gateway</span>
+            <h4>DB Read + User Save</h4>
+            <p>
+              <code>api_puruva/Endpoints/AiCallEndpoints.cs</code> last 8 turns (<code>ai_call_message</code>) &amp; memory (<code>ai_user_memory</code>) padhta hai, aur user ka naya message PostgreSQL mein save karta hai.
+            </p>
+          </div>
+          <div class="flow-step">
+            <span class="step-num">Step 3 • FastAPI</span>
+            <h4>AI Brain Entry</h4>
+            <p>
+              .NET API HTTP POST bhejta hai <code>ai-brain:8090/chat</code> (<code>ai-agent/text_chat_server.py</code>) ko — saath mein history aur memory_summary bhi jaata hai.
+            </p>
+          </div>
+          <div class="flow-step step-amber">
+            <span class="step-num">Step 4 • LangGraph</span>
+            <h4>4-Node Brain</h4>
+            <p>
+              <code>companion_workflow.py</code> chalta hai: <code>safety_guard</code> → <code>route_mode</code> → <code>enrich_rag_mcp</code> → <code>generate_reply</code>.
+            </p>
+          </div>
+          <div class="flow-step step-green">
+            <span class="step-num">Step 5 • Groq LPU</span>
+            <h4>LLM Inference</h4>
+            <p>
+              <code>AsyncOpenAI</code> client Groq ke server (<code>api.groq.com/openai/v1</code>) par messages array bhejta hai aur 2–4 sentence ka natural reply wapas aata hai.
+            </p>
+          </div>
+          <div class="flow-step step-rose">
+            <span class="step-num">Step 6 • Save &amp; UI</span>
+            <h4>Reply Save + Action</h4>
+            <p>
+              .NET API assistant ka reply <code>ai_call_message</code> mein save karta hai aur Flutter ko <code>reply</code> + <code>mode</code> + <code>mcp_action</code> (e.g. Godot 3D ya Game Card) bhejta hai.
+            </p>
+          </div>
+        </div>
+
+        <div class="callout tip">
+          <strong>💡 Kyun 2 Backends (.NET + Python) banaye gaye?</strong><br />
+          <strong>ASP.NET Core 9 (<code>api_puruva</code>)</strong> auth, JWT security, PostgreSQL transactions, SignalR aur payments/calling ke liye rock-solid aur fast hai.
+          <strong>Python (<code>ai-agent</code>)</strong> AI ecosystem (LangGraph, FastMCP, sentence-transformers, LiveKit Agents) ka king hai. Dono HTTP aur Redis ke zariye milkar kaam karte hain!
+        </div>
+      </section>
+
+      <!-- SECTION 2: WHERE CHAT IS SAVED -->
+      <section id="sec-chat-storage" class="card">
+        <h2>2. 💾 Chat Kahan Save Hota Hai? (3-Layer Memory Architecture)</h2>
+        <p>
+          AI ko "yaad" rakhne ke liye sirf ek jagah data save karna kaafi nahi hota. Real-world AI systems mein <strong>3 alag-alag memory layers</strong> hoti hain — aur aapke project mein teeno implemented hain:
+        </p>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Memory Layer</th>
+              <th>Kahan Save Hota Hai?</th>
+              <th>Exact Table / Key</th>
+              <th>Kya Save Hota Hai &amp; Kyun?</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="tag tag-blue">Layer 1</span><br /><strong>Chat History (Transcript)</strong></td>
+              <td><strong>PostgreSQL 16</strong><br />(<code>puruva_postgres</code>)</td>
+              <td><code>ai_call_message</code></td>
+              <td>
+                Har ek message (<code>user</code> aur <code>assistant</code> dono) save hota hai with <code>user_id</code>, <code>persona_id</code>, <code>role</code>, <code>content</code>, <code>created_at</code>.<br />
+                <strong>Kaise use hota hai?</strong> Har naye message par .NET API <code>ORDER BY created_at DESC LIMIT 8</code> karke pichhle 8 messages nikalta hai taaki LLM ko recent context mile.
+              </td>
+            </tr>
+            <tr>
+              <td><span class="tag tag-green">Layer 2</span><br /><strong>Long-Term Memory &amp; Progress</strong></td>
+              <td><strong>PostgreSQL 16 + pgvector</strong></td>
+              <td>
+                <code>ai_user_memory</code><br />
+                <code>kids_learning_progress</code><br />
+                <code>memory_embeddings</code>
+              </td>
+              <td>
+                User ke baare mein permanent baatein (naam, pasand, memory summary), bachchon ke stars/level/<code>topic_mastery</code> (JSONB), aur semantic vector embeddings.<br />
+                <strong>Kyun?</strong> Agar chat 500 messages lamba ho jaaye, tab bhi LLM ko user ka naam aur pasand yaad rahe bina purane saare messages bheje!
+              </td>
+            </tr>
+            <tr>
+              <td><span class="tag tag-rose">Layer 3</span><br /><strong>Short-Term Working Memory</strong></td>
+              <td><strong>Redis RAM Cache</strong><br />(<code>puruva_redis</code>)<br /><em>(Fallback: Python dict)</em></td>
+              <td><code>kids:st:{user_id}</code><br />(TTL: 30 minutes / 1800s)</td>
+              <td>
+                <code>ai-agent/orchestrator/kids_memory_service.py</code> mein save hota hai: abhi bachcha kis 3D world mein hai (<code>world</code>), aakhri object kya tha, <code>recent_topics</code>, aur <code>puzzle_state</code>.<br />
+                <strong>Kyun?</strong> Taaki <strong>Voice Call Worker</strong> aur <strong>Text Chat Server</strong> dono ek hi live state share kar sakein!
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="callout">
+          <strong>🔍 Code Proof (<code>api_puruva/Endpoints/AiCallEndpoints.cs</code> — <code>/api/ai/text-chat</code>):</strong><br />
+          Pehle <code>ai_call_message</code> se pichhle 8 turns fetch hote hain (<code>ORDER BY created_at DESC LIMIT 8</code>) → phir user message save hota hai (<code>INSERT INTO ai_call_message (..., 'user', @Message)</code>) →
+          Python AI Brain (<code>POST http://ai-brain:8090/chat</code>) se <code>reply</code>, <code>mode</code> aur <code>mcp_action</code> aane ke baad assistant reply save hota hai (<code>INSERT INTO ai_call_message (..., 'assistant', @reply)</code>).
+          Matlab <strong>agar AI Brain fail bhi ho jaaye, tab bhi user ka message aur fallback reply dono DB mein safely save rehte hain!</strong>
+        </div>
+      </section>
+
+      <!-- SECTION 3: HOW IT GOES TO LLM & HOW LLM RESPONDS -->
+      <section id="sec-llm-prompt" class="card">
+        <h2>3. 📨 LLM Ko Message Kaise Jaata Hai &amp; Response Kaise Aata Hai?</h2>
+        <p>
+          Bahut log sochte hain ki LLM ko sirf user ka text bhejte hain — lekin asli AI engineering mein hum LLM ko ek <strong>structured <code>messages[]</code> array</strong> bhejte hain.
+          <code>ai-agent/workflows/companion_workflow.py</code> ke <code>generate_reply()</code> mein <code>context_engine/context_builder.py</code> ka <code>assemble_context_blocks()</code> priority-budgeted system prompt banata hai:
+        </p>
+
+        <pre><code>messages = [
+  {
+    "role": "system",
+    "content": """
+      [1] Persona System Prompt (e.g. Puruva Kids Teacher ya Lovable Companion)
+      [2] CURRENT WORKFLOW MODE: explorer / teacher / game / empathetic_chat
+      [3] Keep responses warm, natural, conversational (2-4 concise sentences).
+      [4] USER LONG-TERM MEMORY: (PostgreSQL ai_user_memory + kids progress)
+      [5] ADVENTURE BRAIN CONTEXT: (Agar baccha 3D Zoo/School mein hai to story context)
+      [6] RELEVANT KNOWLEDGE (RAG): (Vector search se nikli exact facts / shayari / lesson)
+      [7] SUGGESTED INTERACTIVE ACTION (MCP): (JSON action e.g. enter_world / game_invite)
+    """
+  },
+  # Pichhle 8 turns (PostgreSQL ai_call_message se)
+  {"role": "user",      "content": "Chalo zoo chalte hain"},
+  {"role": "assistant", "content": "Yay! Chalo Puruva Zoo chalte hain, sher dekhein?"},
+  ...
+  # Current naya message
+  {"role": "user",      "content": "Haan sher dikhao!"}
+]</code></pre>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>⚙️ LLM Call Parameters (<code>generate_reply</code> &amp; <code>llm_router.py</code>)</h3>
+            <ul>
+              <li><strong>API Endpoint:</strong> <code>https://api.groq.com/openai/v1</code> (OpenAI-compatible API via <code>AsyncOpenAI</code>).</li>
+              <li><strong>Model:</strong> <code>GROQ_MODEL</code> env var (Docker mein <code>qwen/qwen3.8-27b</code>, code default <code>llama-3.3-70b-versatile</code>, fallback <code>openai/gpt-oss-20b</code>).</li>
+              <li><strong><code>temperature</code>:</strong>
+                <ul>
+                  <li><code>0.1</code> → Data extraction ke liye (bilkul factual, no creativity).</li>
+                  <li><code>0.35</code> → Voice calls ke liye (fast, focused, kam bhatke).</li>
+                  <li><code>persona.temperature</code> → Chat ke liye (warm &amp; expressive).</li>
+                </ul>
+              </li>
+              <li><strong><code>max_tokens</code>:</strong> <code>220</code>–<code>250</code> tokens (~150–180 words) — taaki reply chhota, tez aur mobile/voice-friendly rahe!</li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <h3>🛡️ Response Kaise Aata Hai + Fallback Safety</h3>
+            <ul>
+              <li><strong>Success Path:</strong> Groq LPU milliseconds mein tokens generate karta hai → <code>completion.choices[0].message.content</code> extract hota hai → <code>{"reply": ..., "mode": ..., "mcp_action": ...}</code> return hota hai.</li>
+              <li><strong>Graceful Fallback (Double Layer!):</strong>
+                <ol>
+                  <li>Agar <code>GROQ_API_KEY</code> missing ho ya Groq API timeout/error de, to <code>companion_workflow.py</code> khud RAG snippet ya MCP world ke base par ek smart Hinglish reply bana deta hai.</li>
+                  <li>Agar poora Python <code>ai-brain</code> container hi band ho, tab bhi <code>api_puruva</code> catch block mein ek polite fallback reply dekar app ko crash hone se bacha leta hai!</li>
+                </ol>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 4: LANGGRAPH 4-STEP BRAIN -->
+      <section id="sec-langgraph" class="card">
+        <h2>4. 🧩 LangGraph Kya Hai Aur Yahan Kyun Use Hua? (<code>workflows/companion_workflow.py</code>)</h2>
+        <p>
+          Normal code mein agar hum saara logic ek bade <code>if-else</code> aur ek giant prompt mein daal dein, to AI confuse hota hai aur debug karna mushkil ho jaata hai.
+          <strong>LangGraph (<code>StateGraph</code>)</strong> AI ko ek <strong>step-by-step state machine</strong> bana deta hai jahan ek shared <code>CompanionState</code> dictionary har node se guzarti hai:
+        </p>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Node Name</th>
+              <th>Kya Karta Hai?</th>
+              <th>Kyun Zaroori Hai?</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>1. safety_guard</code></td>
+              <td><code>_KIDS_BLOCKED_TERMS</code> (kids) aur <code>_ADULT_UNSAFE_TERMS</code> (adult) check karta hai.</td>
+              <td>Unsafe message LLM tak jaane se pehle hi block ho jaata hai — <strong>0 wasted tokens</strong> aur 100% deterministic child safety.</td>
+            </tr>
+            <tr>
+              <td><code>2. route_mode</code></td>
+              <td><code>KidsPhoneticNormalizer</code> se Hinglish/kids spelling sudharta hai, language detect karta hai (<code>hindi</code> / <code>english</code> / <code>hinglish</code>), aur <code>mode</code> + <code>world_slot</code> set karta hai.</td>
+              <td>LLM ko pehle se pata chal jaata hai ki user abhi <strong>3D Explorer</strong> chahta hai, <strong>Teacher</strong> mode, <strong>Game</strong>, ya <strong>Talk</strong>.</td>
+            </tr>
+            <tr>
+              <td><code>3. enrich_rag_mcp</code></td>
+              <td><code>embed_turn_once()</code> ke baad parallel mein <code>RagRetriever</code>, <code>SemanticAnswerCache</code> (<code>lookup_cache</code>), aur pgvector <code>search_memories</code> chalata hai; phir <code>ResilientMcpToolClient</code> se MCP tool execute karke Redis short-term memory update karta hai.</td>
+              <td>LLM ko hawa mein tukka nahi maarna padta — cache hit par 0 LLM token kharch hote hain, warna exact RAG facts + executed <code>mcp_action</code> JSON ready milta hai.</td>
+            </tr>
+            <tr>
+              <td><code>4. generate_reply</code></td>
+              <td><code>assemble_context_blocks()</code> se Persona + Mode + Memory + Vector Memories + Story + RAG + <code>mcp_action_json</code> + History jodkar Groq LLM ko bhejta hai, phir async mein memory/cache save karta hai.</td>
+              <td>Final reply aur executed tool action 100% synced rehte hain (e.g. reply wahi world/activity bolta hai jo <code>mcp_action</code> open kar raha hai).</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- SECTION 5: RAG & EMBEDDINGS -->
+      <section id="sec-rag" class="card">
+        <h2>5. 📚 RAG &amp; Embeddings (AI Ko Apna Data Kaise Yaad Rehta Hai?)</h2>
+        <p>
+          LLM ko sab kuch yaad nahi hota (aur aapka custom curriculum, shayari, ya Zoo ke janwaron ki details to bilkul nahi!).
+          Isliye hum <strong>RAG (Retrieval-Augmented Generation)</strong> use karte hain: pehle relevant data dhoondo, phir LLM ko context mein do.
+        </p>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>🔢 Embeddings Kaise Kaam Karti Hain? (<code>rag/embeddings.py</code>)</h3>
+            <p>Computer text ka matlab nahi samajhta, wo sirf numbers (vectors) samajhta hai. <code>FastSemanticEmbedder</code> kisi bhi sentence ko numbers ki ek list (vector) mein badalta hai:</p>
+            <ul>
+              <li><strong>Mode A — Deterministic Local (Default, Zero-Dependency):</strong> CRC32 hashing se <strong>128-dimension</strong> vector banata hai. Offline bhi chalta hai aur process restart hone par bhi same text ka same vector deta hai.</li>
+              <li><strong>Mode B — Dense Multilingual (<code>USE_DENSE_EMBEDDINGS=true</code>):</strong> <code>sentence-transformers</code> (<code>paraphrase-multilingual-MiniLM-L12-v2</code>) use karta hai jo Hindi, Hinglish aur English ke <em>meaning</em> ko samajhta hai!</li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <h3>🎯 Cosine Similarity Search (<code>rag/vector_store.py</code>)</h3>
+            <p>Jab user poochta hai <em>"Sher kahan rehta hai?"</em>:</p>
+            <ol>
+              <li>Query ka vector banta hai.</li>
+              <li><code>VectorStore</code> sirf relevant <code>category</code> (e.g. <code>kids</code> ya <code>romantic</code>) ke chunks ke saath <strong>Cosine Similarity</strong> calculate karta hai.</li>
+              <li>Top-2 sabse milte-julte chunks (<code>top_k=2</code>) nikal kar <code>RELEVANT KNOWLEDGE (RAG)</code> ke roop mein LLM ko diye jaate hain!</li>
+            </ol>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 6: CHAT & VOICE TOOL CALLING (MCP + CONTEXT ENGINE) -->
+      <section id="sec-mcp" class="card">
+        <h2>6. 🛠️ Chat se Tool Calling Kaise Hota Hai? (MCP + LangGraph + Context Engine)</h2>
+        <p>
+          Normal chatbot sirf text likhta hai. Puruva AI mein <strong>Text Chat</strong> aur <strong>Voice Call</strong> dono real tools execute karte hain — lekin latency aur accuracy ke liye dono mein smartly alag strategies use hoti hain:
+          <strong>Text Chat</strong> mein <em>Deterministic LangGraph Pre-Routing + FastMCP</em> chalta hai, aur <strong>Voice Call</strong> mein <em>LiveKit Function Calling + Dynamic Tool Subset Selection</em>.
+        </p>
+
+        <h3>🔄 Chat Message se Tool Execution Tak ka Exact 6-Step Flow</h3>
+        <div class="flow-pipeline">
+          <div class="flow-step step-cyan">
+            <span class="step-num">Step 1 • Trigger</span>
+            <h4>Flutter Chat POST</h4>
+            <p>
+              App <code>POST /api/ai/text-chat</code> bhejta hai (e.g. <em>"Chalo zoo mein sher dekhein"</em> ya <em>"koi game khelte hain"</em>).
+              <code>.NET</code> <code>AiCallEndpoints.cs</code> last 8 turns aur memory jodkar <code>ai-brain:8090/chat</code> ko call karta hai.
+            </p>
+          </div>
+          <div class="flow-step step-rose">
+            <span class="step-num">Step 2 • Guard &amp; Identity</span>
+            <h4>KidsGuard + Identity Bind</h4>
+            <p>
+              <code>text_chat_server.py</code> mein <code>set_bound_user_id(req.user_id)</code> set hota hai aur kids requests par <code>check_kids_input()</code> prompt injection / PII / unsafe words LLM se pehle hi block karta hai.
+            </p>
+          </div>
+          <div class="flow-step step-amber">
+            <span class="step-num">Step 3 • Intent &amp; Slots</span>
+            <h4>Mode &amp; Target Extraction</h4>
+            <p>
+              <code>route_mode_and_intent()</code> pehle <code>KidsPhoneticNormalizer</code> se Hinglish sudharta hai, Redis short-term memory se <code>last_world</code> padhta hai, aur <code>mode</code> + <code>world_slot</code> + <code>target_slot</code> set karta hai.
+            </p>
+          </div>
+          <div class="flow-step step-purple">
+            <span class="step-num">Step 4 • Cache &amp; Parallel Context</span>
+            <h4>RAG + Vector Memory + Cache</h4>
+            <p>
+              <code>enrich_with_rag_and_mcp()</code> <code>asyncio.gather()</code> se RAG chunks, <code>SemanticAnswerCache</code> (<code>lookup_cache</code>), aur pgvector memories (<code>search_memories</code>) ek saath laata hai.
+            </p>
+          </div>
+          <div class="flow-step step-green">
+            <span class="step-num">Step 5 • Tool Call</span>
+            <h4>ResilientMcpToolClient</h4>
+            <p>
+              Intent ke hisaab se <code>tool_client.call_tool(...)</code> <code>puruva_mcp.py</code> ka tool execute karta hai: kids world ho to <code>emit_godot_world_command</code>, adult chat ho to <code>suggest_companion_activity</code>, aur <code>mcp_action</code> JSON banta hai.
+            </p>
+          </div>
+          <div class="flow-step">
+            <span class="step-num">Step 6 • Sync Reply + UI</span>
+            <h4>LLM + Action Payload</h4>
+            <p>
+              <code>assemble_context_blocks()</code> <code>mcp_action_json</code> ko LLM system prompt mein deta hai taaki text reply tool action se match kare, phir <code>{ reply, mode, mcp_action }</code> client ko wapas aata hai.
+            </p>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>💬 Path A: Text Chat Tool Calling (<code>workflows/companion_workflow.py</code>)</h3>
+            <ul>
+              <li><strong>Kaise choose hota hai tool?</strong> Extra LLM round-trip bachane ke liye <code>route_mode_and_intent()</code> deterministically <code>mode</code> aur slots nikalta hai:
+                <ul>
+                  <li><code>puruva_kids</code> + <code>mode == "explorer"</code> → <code>tool_client.call_tool("emit_godot_world_command", { world, action: "enter_world", target, emotion })</code></li>
+                  <li><code>puruva_kids</code> + <code>"mystery box"</code> → structured <code>{ type: "open_mystery_box", world, hint_only }</code> payload</li>
+                  <li><code>calling_adult</code> + <code>mode in ("game_invite", "music_shayari")</code> → <code>tool_client.call_tool("suggest_companion_activity", { mood: "playful", preference })</code></li>
+                </ul>
+              </li>
+              <li><strong>Transport Adapter (<code>mcp_server/tool_client.py</code>):</strong> <code>ResilientMcpToolClient</code> env var <code>PURUVA_MCP_TRANSPORT</code> ke mutabik <code>McpStdioToolClient</code> (real MCP stdio subprocess) ya fast <code>InProcessMcpToolClient</code> chalata hai, 60s tool discovery cache aur auto-fallback ke saath.</li>
+              <li><strong>Allowlist Security:</strong> <code>validate_godot_payload()</code> sirf approved worlds (<code>zoo</code>, <code>jungle</code>, <code>space</code>, <code>science</code>, <code>museum</code>, <code>water_park</code>, <code>india</code>, <code>school</code>, <code>park</code>, <code>city</code>, <code>hill_station</code>) aur actions hi allow karta hai.</li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <h3>🎙️ Path B: Voice Call Dynamic Tool Calling (<code>orchestrator/llm_orchestrator.py</code>)</h3>
+            <ul>
+              <li><strong>Startup Catalog Cache (<code>context_engine/tool_catalog.py</code>):</strong> LiveKit worker start hote hi <code>get_tool_catalog()</code> saare <code>@llm.ai_callable</code> tools ka schema hash aur cache banata hai (Redis sync ke saath).</li>
+              <li><strong>Per-Turn Dynamic Filter (<code>context_engine/tool_selector.py</code>):</strong> Har voice turn par <code>select_tools_for_turn()</code> user intent + active skill dekhkar LLM ko poori 40+ tools ki list ki jagah sirf <strong>relevant focused subset</strong> (<code>build_subset_fnc_ctx</code>) deta hai — isse Groq/LLM faster aur accurate tool call karta hai!</li>
+              <li><strong>Mobile App Reception (Current State):</strong>
+                <ul>
+                  <li><code>flutter_calling_app/lib/screens/ai_chat_screen.dart</code> <code>res['mcp_action']</code> parse karke assistant bubble ke saath <code>mcpAction</code> store/handle karta hai.</li>
+                  <li><code>flutter_puruva_kids/lib/screens/ai_chat_screen.dart</code> abhi text chat mein <code>res['reply']</code> render karta hai (interactive cards/Godot triggers abhi LiveKit voice DataChannel path par chalte hain; chat <code>mcp_action</code> handler yahin plug hota hai).</li>
+                </ul>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <h3>📦 Example Tool Call Response (<code>POST /api/ai/text-chat</code> → Flutter)</h3>
+        <pre><code>{
+  "success": true,
+  "persona_id": "persona_role_kids_learning",
+  "app_type": "puruva_kids",
+  "mode": "explorer",
+  "mcp_action": {
+    "schema_version": "1.0",
+    "correlation_id": "a91f4c2b8e10",
+    "type": "enter_world",
+    "world": "zoo",
+    "destination": "lion_area",
+    "character": "puruva",
+    "emotion": "excited"
+  },
+  "reply": "Yay! Chalo Puruva Zoo chalte hain, main tumhe sher dikhati hoon!"
+}</code></pre>
+
+        <h3>🧰 Key FastMCP Tools (<code>ai-agent/mcp_server/puruva_mcp.py</code>)</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Tool Name</th>
+              <th>Caller / Flow</th>
+              <th>Kya Return / Execute Karta Hai?</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>emit_godot_world_command</code></td>
+              <td>Text Chat (<code>explorer</code> mode) &amp; MCP clients</td>
+              <td>Schema-validated Godot 4.3 3D command (<code>world</code>, <code>destination</code>, <code>type</code>, <code>emotion</code>) banata hai.</td>
+            </tr>
+            <tr>
+              <td><code>suggest_companion_activity</code></td>
+              <td>Adult Text Chat (<code>game_invite</code> / <code>music_shayari</code>)</td>
+              <td>Interactive card / game activity (<em>Love Chemistry, Romantic Quiz, Secret Crush, Heartbeat Sync</em> ya shayari) bhejta hai.</td>
+            </tr>
+            <tr>
+              <td><code>search_knowledge</code> / <code>search_kids_knowledge_vector</code></td>
+              <td>Voice &amp; Chat RAG helpers</td>
+              <td>RAG knowledge base + curriculum vectors mein semantic lookup karta hai.</td>
+            </tr>
+            <tr>
+              <td><code>get_kids_quiz</code>, <code>get_kids_puzzle</code>, <code>get_kids_story</code>, <code>get_kids_learning_card</code></td>
+              <td>Interactive Learning + Curriculum</td>
+              <td>Age-band aur difficulty-adapted quiz, puzzle, illustrated story, aur alphabet/varnamala cards return karta hai.</td>
+            </tr>
+            <tr>
+              <td><code>submit_kids_answer</code> &amp; <code>recommend_next_activity</code></td>
+              <td>Mastery Loop</td>
+              <td>Child ka jawab evaluate karke topic mastery update aur next recommended subject suggest karta hai.</td>
+            </tr>
+            <tr>
+              <td><code>get_user_memory</code>, <code>get_child_memory</code>, <code>save_child_memory</code></td>
+              <td>Memory Tools (Identity-Bound)</td>
+              <td>Bound <code>user_id</code> verify karke <code>api_puruva</code> se persistent user/child facts padhta ya save karta hai.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- SECTION 7: VOICE CALL PIPELINE -->
+      <section id="sec-voice" class="card">
+        <h2>7. 🎙️ Real-Time Voice Call Kaise Chalta Hai? (<code>ai-agent/agent.py</code>)</h2>
+        <p>
+          Text chat HTTP par chalta hai, lekin <strong>Voice Call</strong> real-time WebRTC (<strong>LiveKit</strong>) par chalta hai jahan latency millisecond mein count hoti hai:
+        </p>
+        <div class="flow-pipeline">
+          <div class="flow-step step-cyan">
+            <span class="step-num">1. WebRTC Audio</span>
+            <h4>LiveKit Room</h4>
+            <p>User mic se bolta hai → LiveKit server audio stream <code>puruva_ai_voice_agent</code> worker tak bhejta hai.</p>
+          </div>
+          <div class="flow-step step-amber">
+            <span class="step-num">2. Silero VAD</span>
+            <h4>Voice Activity</h4>
+            <p><code>SileroVADProvider</code> (prewarmed!) detect karta hai ki user ne bolna kab shuru kiya aur kab chup hua.</p>
+          </div>
+          <div class="flow-step step-purple">
+            <span class="step-num">3. Streaming STT</span>
+            <h4>Speech-to-Text</h4>
+            <p>User ki awaaz ko turant text mein badla jaata hai (e.g. Hindi/Hinglish/English).</p>
+          </div>
+          <div class="flow-step step-green">
+            <span class="step-num">4. LLM + Tools</span>
+            <h4>Groq + MCP</h4>
+            <p><code>LlmOrchestrator</code> &amp; <code>LlmRouter</code> (<code>max_tokens=250, temp=0.35</code>) fast reply + 3D DataChannel events generate karta hai.</p>
+          </div>
+          <div class="flow-step step-rose">
+            <span class="step-num">5. Neural TTS</span>
+            <h4>Text-to-Speech</h4>
+            <p>Reply ko natural human-like awaaz mein convert karke LiveKit ke zariye user ko sunaya jaata hai + live captions!</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 8: CONTEXT ENGINE STATUS & ROADMAP -->
+      <section id="sec-improvements" class="card">
+        <h2>8. 🚀 Context Engine (Implemented) &amp; Pro-Level Upgrade Roadmap</h2>
+        <p>
+          Aapka architecture ab modular code split + <strong>Dynamic Context Engine (<code>ai-agent/context_engine/</code>)</strong> ke saath upgraded hai. Neeche dekhein kaunse pro features <strong>already implemented</strong> hain aur aage kya improvements bache hain:
+        </p>
+
+        <div class="accordion-item open">
+          <button class="accordion-header" onclick="toggleAccordion(this)">
+            <span>✅ Done: Tool Discovery Cache + Dynamic Tool Selector (<code>tool_catalog.py</code>, <code>tool_selector.py</code>)</span>
+            <span class="acc-icon">▼</span>
+          </button>
+          <div class="accordion-body">
+            <strong>Kya bana hai:</strong> Startup par <code>get_tool_catalog()</code> deterministic hash ke saath tools cache karta hai aur <code>select_tools_for_turn()</code> har voice turn par non-destructive tareeke se sirf relevant tools ka subset LLM ko bhejta hai (with feature flags <code>off | shadow | on</code> in <code>context_engine/flags.py</code>).
+          </div>
+        </div>
+
+        <div class="accordion-item">
+          <button class="accordion-header" onclick="toggleAccordion(this)">
+            <span>✅ Done: Vector Conversation Memory + Semantic Answer Cache (<code>memory_store.py</code>, <code>answer_cache.py</code>)</span>
+            <span class="acc-icon">▼</span>
+          </button>
+          <div class="accordion-body">
+            <strong>Kya bana hai:</strong> <code>embed_turn_once()</code> per turn single embedding banata hai → <code>search_memories()</code> pgvector se past child memories laata hai, aur <code>lookup_cache()</code> / <code>store_cache_async()</code> Redis + pgvector mein deterministic/eligible answers cache karte hain, jabki <code>record_memory_async()</code> background mein redacted facts save karta hai.
+          </div>
+        </div>
+
+        <div class="accordion-item">
+          <button class="accordion-header" onclick="toggleAccordion(this)">
+            <span>1. Streaming Text Responses (SSE / WebSocket) — Perceived Latency 5x Kam!</span>
+            <span class="acc-icon">▼</span>
+          </button>
+          <div class="accordion-body">
+            <strong>Abhi kya ho raha hai:</strong> <code>companion_workflow.py</code> mein <code>await client.chat.completions.create(...)</code> poora reply banne ka wait karta hai, tab .NET API ko aur phir Flutter ko bhejta hai.<br />
+            <strong>Behtar kaise karein:</strong> Groq call mein <code>stream=True</code> use karein aur FastAPI se <code>StreamingResponse</code> (Server-Sent Events) bhejein. User ko 150–200ms mein pehla word dikhna shuru ho jaayega (ChatGPT jaisa typing effect)!
+          </div>
+        </div>
+
+        <div class="accordion-item">
+          <button class="accordion-header" onclick="toggleAccordion(this)">
+            <span>2. Kids Chat Screen par <code>mcp_action</code> UI Handler Wire Karein</span>
+            <span class="acc-icon">▼</span>
+          </button>
+          <div class="accordion-body">
+            <strong>Abhi kya ho raha hai:</strong> Backend <code>/api/ai/text-chat</code> chat se <code>mcp_action</code> (Godot world command / mystery box) return karta hai, aur <code>flutter_calling_app</code> ka <code>ai_chat_screen.dart</code> isse read bhi karta hai — lekin <code>flutter_puruva_kids/lib/screens/ai_chat_screen.dart</code> abhi sirf text <code>res['reply']</code> dikhata hai.<br />
+            <strong>Behtar kaise karein:</strong> Kids <code>ai_chat_screen.dart</code> mein <code>res['mcp_action']</code> detect karke "Open 3D Zoo" action chip ya interactive card preview launch button dikhayein!
+          </div>
+        </div>
+
+        <div class="accordion-item">
+          <button class="accordion-header" onclick="toggleAccordion(this)">
+            <span>3. Full OpenAI Function-Calling Loop Chat Mein + Semantic Intent Classifier</span>
+            <span class="acc-icon">▼</span>
+          </button>
+          <div class="accordion-body">
+            <strong>Abhi kya ho raha hai:</strong> Text chat mein <code>route_mode_and_intent()</code> keyword rules se 1 pre-selected MCP tool chalata hai. Agar user vague ya multi-step sawal puche (e.g. <em>"mujhe aaj kuch naya quiz aur story dono dikhao"</em>), to keyword miss ho sakta hai.<br />
+            <strong>Behtar kaise karein:</strong> Chat mein bhi Groq native tool-calling (<code>tools=catalog.for_openai()</code> with max 2 iterations) ya fast semantic intent classifier jodein taaki LLM khud <code>get_kids_quiz</code>, <code>get_kids_story</code>, aur <code>emit_godot_world_command</code> call kar sake.
+          </div>
+        </div>
+
+        <div class="accordion-item">
+          <button class="accordion-header" onclick="toggleAccordion(this)">
+            <span>4. Multi-Provider LLM Failover &amp; Automated Evaluation</span>
+            <span class="acc-icon">▼</span>
+          </button>
+          <div class="accordion-body">
+            <strong>Abhi kya ho raha hai:</strong> Text workflow mein sirf Groq call hai (fallback static reply par jaata hai); voice calls mein <code>LlmRouter</code> multi-provider support rakhta hai.<br />
+            <strong>Behtar kaise karein:</strong> <code>LlmRouter</code> ko <code>companion_workflow.py</code> se jodein taaki Groq 429/timeout par secondary provider auto-fallback kare, aur CI mein <code>pytest</code> suite ke saath end-to-end eval metrics track karein.
+          </div>
+        </div>
+      </section>
+    </div>
   </main>
+
+  <script>
+    (function () {
+      const tabButtons = document.querySelectorAll(".tab-btn");
+      const panels = {
+        overview: document.getElementById("tab-overview"),
+        "ai-guide": document.getElementById("tab-ai-guide"),
+      };
+
+      function activateTab(tabName) {
+        tabButtons.forEach((btn) => {
+          const isTarget = btn.dataset.tab === tabName;
+          btn.classList.toggle("active", isTarget);
+          btn.setAttribute("aria-selected", isTarget ? "true" : "false");
+        });
+        Object.keys(panels).forEach((key) => {
+          if (panels[key]) {
+            panels[key].classList.toggle("active", key === tabName);
+          }
+        });
+      }
+
+      tabButtons.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const target = btn.dataset.tab;
+          activateTab(target);
+          history.replaceState(null, "", "#" + target);
+        });
+      });
+
+      // Open specific tab if URL hash matches (#ai-guide or any #sec-* inside it)
+      const hash = window.location.hash.replace("#", "");
+      if (hash === "ai-guide" || hash.startsWith("sec-")) {
+        activateTab("ai-guide");
+      }
+    })();
+
+    function toggleAccordion(btn) {
+      const item = btn.closest(".accordion-item");
+      if (item) {
+        item.classList.toggle("open");
+      }
+    }
+  </script>
 </body>
 </html>

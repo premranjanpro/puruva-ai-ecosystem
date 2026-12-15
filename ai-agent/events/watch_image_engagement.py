@@ -172,9 +172,10 @@ class WatchImageEngagement:
         self.consecutive_silence_count += 1
         name = self.get_child_salutation()
 
-        # Zero Dead-End policy: Never disconnect during learning; rotate fresh activities
+        # Transition gently into sleep mode after MAX_UNANSWERED_NUDGES instead of looping nudges forever
         if self.consecutive_silence_count > self.MAX_UNANSWERED_NUDGES:
-            self.consecutive_silence_count = 1
+            await self._enter_sleep_mode()
+            return
 
         if self.tools_ctx and getattr(self.tools_ctx, "is_paused", False):
             return
@@ -186,6 +187,18 @@ class WatchImageEngagement:
             # Broadcast subtitle caption only — do NOT launch unsolicited popups when child is quiet!
             if self.room:
                 asyncio.create_task(CaptionBroadcaster.broadcast(self.room, "assistant", prompt_text))
+
+            if hasattr(self.session, "set_pending_telemetry"):
+                self.session.set_pending_telemetry({
+                    "agent_task": "inactivity_nudge",
+                    "tool_name": "none",
+                    "tool_reason": f"WatchImage silence nudge #{self.consecutive_silence_count} after {int(self.INITIAL_SILENCE_DELAY if self.consecutive_silence_count == 1 else self.FOLLOWUP_SILENCE_DELAY)}s silence (Direct TTS, 0 LLM tokens).",
+                    "input_tokens": 0,
+                    "output_tokens": 0,
+                    "rag_used": False,
+                    "embedding_info": "No LLM or RAG call for inactivity nudge",
+                    "response_payload": f'{{"agent_task":"inactivity_nudge","stage":{self.consecutive_silence_count},"spoken_text":{__import__("json").dumps(prompt_text)}}}',
+                })
 
             # Speak nudge with barge-in allowed so child can interrupt at any moment!
             if self.agent and hasattr(self.agent, "say"):
@@ -264,6 +277,17 @@ class WatchImageEngagement:
         try:
             if self.room:
                 asyncio.create_task(CaptionBroadcaster.broadcast(self.room, "assistant", farewell))
+
+            if hasattr(self.session, "set_pending_telemetry"):
+                self.session.set_pending_telemetry({
+                    "agent_task": "inactivity_nudge",
+                    "tool_name": "none",
+                    "tool_reason": "Sleep mode farewell after consecutive unanswered nudges (Direct TTS, 0 LLM tokens).",
+                    "input_tokens": 0,
+                    "output_tokens": 0,
+                    "rag_used": False,
+                    "embedding_info": "No LLM call for sleep farewell",
+                })
 
             if self.agent and hasattr(self.agent, "say"):
                 await self.agent.say(farewell, allow_interruptions=False)

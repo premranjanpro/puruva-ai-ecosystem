@@ -62,7 +62,7 @@ class VectorStore:
     ):
         """Adds a single document chunk into the vector store."""
         if not vector:
-            vector = self.embedder.embed_text(text)
+            vector = self.embedder.embed_passage(text)
         chunk = DocumentChunk(doc_id, text, category, metadata or {}, vector)
         self.documents.append(chunk)
 
@@ -88,7 +88,7 @@ class VectorStore:
         if not query or not self.documents:
             return []
 
-        query_vec = self.embedder.embed_text(query)
+        query_vec = self.embedder.embed_query(query)
         scored_results = []
         target_cat = category.lower().strip() if category else None
 

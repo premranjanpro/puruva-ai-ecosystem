@@ -1,0 +1,47 @@
+[
+  {
+    "level": "concept",
+    "title": "Watch Concept — घड़ी क्या होती है?",
+    "hour": 3,
+    "minute": 0,
+    "show_seconds": true,
+    "rule": "Chhoti Red Suii = Hour (घंटा), Badi Blue Suii = Minute (मिनट, har number ×5), Patli Orange Suii = Second.",
+    "speech": "Bacchon, ghadi humein time batati hai! Chhoti red suii ghanta (Hour) dikhati hai, aur badi blue suii minute! Har number par badi suii 5 minute aage badhti hai, aur 1 ghante mein 60 minute hote hain!"
+  },
+  {
+    "level": "basic",
+    "title": "Basic: Full Hours (पूरे बजे • O'Clock)",
+    "hour": 3,
+    "minute": 0,
+    "show_seconds": false,
+    "rule": "Jab Badi Minute suii 12 par ho, to time :00 (O'Clock) hota hai!",
+    "speech": "Basic rule seekho! Jab badi minute suii bilkul 12 par ho aur chhoti hour suii 3 par ho, to 3 O'Clock yaani poore 3 baje hote hain!"
+  },
+  {
+    "level": "medium",
+    "title": "Medium: Half Past (साढ़े • :30)",
+    "hour": 3,
+    "minute": 30,
+    "show_seconds": false,
+    "rule": "Badi suii 6 par = 6 × 5 = 30 min (Half past / साढ़े).",
+    "speech": "Ab thoda aage seekhein! Jab badi suii neeche 6 par aa jaye to 30 minute ho jaate hain! Isse 3:30 ya Hindi mein साढ़े तीन kehte hain!"
+  },
+  {
+    "level": "medium_quarter",
+    "title": "Medium: Quarter Past (सवा :15) & To (पौने :45)",
+    "hour": 3,
+    "minute": 15,
+    "show_seconds": false,
+    "rule": "Badi suii 3 par = 15 min (सवा). Badi suii 9 par = 45 min (पौने agle hour ka).",
+    "speech": "Shabash! Badi suii 3 par ho to 15 minute yaani सवा तीन (3:15), aur agar 9 par ho to 45 minute yaani पौने चार (3:45) hote hain!"
+  },
+  {
+    "level": "high",
+    "title": "High: Exact Minutes & AM / PM",
+    "hour": 4,
+    "minute": 25,
+    "show_seconds": true,
+    "rule": "Number × 5 + dots = exact minute! Subah 12–Dopahar 12 = AM; Dopahar 12–Raat 12 = PM.",
+    "speech": "Pro level champ! Badi suii 5 par ho to 5 multiply 5 = 25 minute yaani 4:25! Aur yaad rakho: subah school jaate waqt AM hota hai, aur shaam-raat ko PM!"
+  }
+]

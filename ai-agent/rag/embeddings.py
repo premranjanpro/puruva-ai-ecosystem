@@ -25,29 +25,39 @@ def _stable_hash(token: str) -> int:
 
 
 class FastSemanticEmbedder:
-    """Semantic vectorizer for local RAG and PostgreSQL vector retrieval."""
+    """Semantic vectorizer supporting local SentenceTransformer models (e5 / MiniLM) with deterministic hash fallback."""
 
     def __init__(self, dim: int = VECTOR_DIM):
         self.dim = dim
         self._dense_model: Optional[object] = None
+        self._model_name = os.getenv("EMBEDDING_MODEL", "intfloat/multilingual-e5-small")
+        self._is_e5 = "e5" in self._model_name.lower()
         if os.getenv("USE_DENSE_EMBEDDINGS", "false").lower() == "true":
             try:
                 from sentence_transformers import SentenceTransformer  # type: ignore
 
-                model_name = os.getenv("EMBEDDING_MODEL", "paraphrase-multilingual-MiniLM-L12-v2")
-                self._dense_model = SentenceTransformer(model_name)
+                self._dense_model = SentenceTransformer(self._model_name)
                 self.dim = self._dense_model.get_sentence_embedding_dimension()
-                logger.info(f"[Embeddings] Loaded dense model '{model_name}' (dim={self.dim})")
+                logger.info(f"[Embeddings] Loaded dense model '{self._model_name}' (dim={self.dim}, e5_prefix={self._is_e5})")
             except Exception as exc:
                 logger.warning(f"[Embeddings] Dense model unavailable, using deterministic local embedder: {exc}")
 
-    def embed_text(self, text: str) -> List[float]:
+    def embed_query(self, text: str) -> List[float]:
+        """Embeds a search query (automatically applies E5 'query: ' prefix when using E5 models)."""
+        return self.embed_text(text, is_query=True)
+
+    def embed_passage(self, text: str) -> List[float]:
+        """Embeds an indexed document/passage (automatically applies E5 'passage: ' prefix when using E5 models)."""
+        return self.embed_text(text, is_query=False)
+
+    def embed_text(self, text: str, is_query: bool = False) -> List[float]:
         """Generates a normalized dense vector of length `self.dim` for input text."""
         if not text:
             return [0.0] * self.dim
 
         if self._dense_model is not None:
-            vec_np = self._dense_model.encode(text, normalize_embeddings=True)  # type: ignore
+            payload = f"{'query' if is_query else 'passage'}: {text}" if self._is_e5 else text
+            vec_np = self._dense_model.encode(payload, normalize_embeddings=True)  # type: ignore
             return [float(x) for x in vec_np]
 
         vec = [0.0] * self.dim

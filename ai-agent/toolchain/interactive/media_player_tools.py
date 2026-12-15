@@ -4,11 +4,11 @@ Emits interactive LiveKit DataChannel payloads to launch educational videos,
 Hindi songs, audio equalizer visualizers, and RAG knowledge lookups on the caller's device.
 """
 
-import os
 import json
 import logging
 from typing import Optional, List, Dict, Any
 from livekit.agents import llm
+from mcp_server.kids_content_client import KidsContentClient, _parse_json_field
 from rag import RagRetriever
 
 logger = logging.getLogger("tools.media_player")
@@ -18,15 +18,12 @@ class MediaPlayerToolsMixin:
 
     @classmethod
     def _load_json_bank(cls, filepath: str) -> List[Dict[str, Any]]:
-        if not os.path.exists(filepath):
-            return []
-        try:
-            with open(filepath, "r", encoding="utf-8") as f:
-                data = json.load(f)
-                return data if isinstance(data, list) else []
-        except Exception as e:
-            logger.warning(f"Failed to load media bank {filepath}: {e}")
-            return []
+        client = KidsContentClient.get_instance()
+        client.sync_fetch_blocking()
+        return [
+            {**(_parse_json_field(v.get("config_json"), {}) or {}), "title": v.get("title", ""), "video_url": v.get("media_url", "")}
+            for v in client._videos
+        ]
 
     async def _emit_sheet_payload(self, payload: Dict[str, Any]):
         """Publishes interactive sheet event over LiveKit DataChannel."""
@@ -46,10 +43,13 @@ class MediaPlayerToolsMixin:
         description="Play an educational or fun cartoon video for kids (e.g. ABC phonics, Chanda Mama, Counting train, Solar system, Thirsty crow story) in the interactive bottom sheet."
     )
     async def play_educational_video(self, topic: str = "", video_title: str = "") -> str:
-        """Plays kid-friendly video with thumbnail and video container in the bottom sheet."""
-        agent_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        bank_path = os.path.join(agent_dir, "data", "kids", "kids_videos.json")
-        videos = self._load_json_bank(bank_path)
+        """Plays kid-friendly video from PostgreSQL API catalog in the bottom sheet."""
+        client = KidsContentClient.get_instance()
+        await client.ensure_synced()
+        videos = [
+            {**(_parse_json_field(v.get("config_json"), {}) or {}), "title": v.get("title", ""), "video_url": v.get("media_url", "")}
+            for v in client._videos
+        ]
 
         selected = None
         if video_title:

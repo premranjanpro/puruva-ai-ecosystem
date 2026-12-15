@@ -14,9 +14,11 @@ from dotenv import load_dotenv
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
 
+from mcp_server.puruva_mcp import set_bound_user_id
 from mcp_server.tool_client import get_default_tool_client
 from rag.curriculum_loader import CurriculumLoader
 from rag.retriever import RagRetriever
+from safety.kids_guard import check_kids_input, sanitize_kids_output
 from workflows.adventure_creator import (
     audit_manifest_assets,
     create_adventure_blueprint,
@@ -97,8 +99,31 @@ async def chat_endpoint(req: TextChatRequest) -> Dict[str, Any]:
     if "kids" in (req.persona_id or "").lower():
         app_type = "puruva_kids"
 
+    set_bound_user_id(req.user_id)
+    message = req.message
+    if app_type == "puruva_kids":
+        guard = check_kids_input(message)
+        if not guard.safe:
+            logger.warning(f"[KidsGuard] Blocked input ({guard.reason}) for user={req.user_id}")
+            return {
+                "success": True,
+                "reply": guard.safe_refusal,
+                "blocked": True,
+                "guard_reason": guard.reason,
+                "telemetry": {
+                    "agent_task": "safety_blocked",
+                    "tool_name": "kids_safety_guard",
+                    "tool_reason": f"Blocked before LLM by KidsGuard ({guard.reason}). Zero LLM tokens consumed.",
+                    "input_tokens": 0,
+                    "output_tokens": 0,
+                    "rag_used": False,
+                    "embedding_info": "Blocked prior to RAG/LLM",
+                },
+            }
+        message = guard.sanitized_text
+
     result = await run_companion_workflow(
-        message=req.message,
+        message=message,
         persona_id=req.persona_id,
         user_id=req.user_id,
         app_type=app_type,
@@ -106,6 +131,8 @@ async def chat_endpoint(req: TextChatRequest) -> Dict[str, Any]:
         history=[{"role": t.role, "content": t.content} for t in req.history],
         memory_summary=req.memory_summary,
     )
+    if app_type == "puruva_kids" and isinstance(result.get("reply"), str):
+        result["reply"] = sanitize_kids_output(result["reply"])
     return {"success": True, **result}
 
 
@@ -114,6 +141,19 @@ async def rag_search(req: RagSearchRequest) -> Dict[str, Any]:
     retriever = RagRetriever.get_instance()
     matches = retriever.retrieve(query=req.query, category=req.category, top_k=req.top_k)
     return {"success": True, "matches": matches}
+
+
+@app.post("/embed")
+async def embed_text(payload: Dict[str, Any]) -> Dict[str, Any]:
+    text = str(payload.get("text") or "").strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="text is required")
+    from sentence_transformers import SentenceTransformer
+    global _EMBED_MODEL
+    if "_EMBED_MODEL" not in globals() or _EMBED_MODEL is None:
+        _EMBED_MODEL = SentenceTransformer("intfloat/multilingual-e5-small")
+    vec = _EMBED_MODEL.encode(f"passage: {text}", normalize_embeddings=True).tolist()
+    return {"success": True, "embedding": vec, "dim": len(vec), "model": "intfloat/multilingual-e5-small"}
 
 
 @app.get("/curriculum")

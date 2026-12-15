@@ -1,58 +1,124 @@
 """
 ai-agent/rag/vector_service.py
 Semantic Embedding & Vector Search (RAG) service for Puruva Kids.
+
+Embedding provider + API key come from the Admin-managed DB table `ai_provider_pool`
+(service_type = 'embedding', active + default/sort_order first). No key is read from
+code, URL query strings or required in docker-compose. `GEMINI_API_KEY` / `GOOGLE_API_KEY`
+env vars are only an optional last-resort fallback.
+
+If no real embedding is available we DO NOT store or search with fake hash vectors
+(they are not semantic and are incompatible with real embeddings); indexing is skipped
+and search returns no matches, with a clear log line.
 """
 
 from __future__ import annotations
 
-import hashlib
 import logging
 import math
 import os
+import time
 from typing import Any, Dict, List, Optional
 
 import aiohttp
 
 logger = logging.getLogger("puruva.rag")
-API_BASE_URL = os.getenv("PURUVA_API_BASE_URL", "http://localhost:5063").rstrip("/")
-VECTOR_DIM = 768
+API_BASE_URL = (
+    os.getenv("HELLO_API_URL") or os.getenv("PURUVA_API_BASE_URL") or "http://api:8080"
+).rstrip("/")
+AI_SERVICE_TOKEN = os.getenv("AI_SERVICE_TOKEN", "")
 
 
-def _fallback_embedding(text: str, dim: int = VECTOR_DIM) -> List[float]:
-    """Deterministic normalized 768-d fallback vector when no external embedding key is configured."""
-    vec = [0.0] * dim
-    tokens = [t for t in text.lower().split() if t]
-    if not tokens:
-        return vec
-    for tok in tokens:
-        digest = hashlib.sha256(tok.encode("utf-8")).digest()
-        idx = int.from_bytes(digest[:2], "big") % dim
-        sign = 1.0 if (digest[2] % 2 == 0) else -1.0
-        vec[idx] += sign
+def _service_headers() -> Dict[str, str]:
+    return {"X-Service-Token": AI_SERVICE_TOKEN} if AI_SERVICE_TOKEN else {}
+VECTOR_DIM = 768  # must match kids_knowledge_vectors.embedding vector(768)
+DEFAULT_GEMINI_MODEL = "gemini-embedding-001"
+_PROVIDER_CACHE_TTL_SEC = 60.0
+
+_provider_cache: Dict[str, Any] = {"at": 0.0, "items": []}
+
+
+async def _active_embedding_providers() -> List[Dict[str, Any]]:
+    """Active embedding providers from the DB pool (default first, then sort_order). Cached briefly."""
+    now = time.monotonic()
+    if _provider_cache["items"] and now - _provider_cache["at"] < _PROVIDER_CACHE_TTL_SEC:
+        return _provider_cache["items"]
+
+    items: List[Dict[str, Any]] = []
+    try:
+        from orchestrator.provider_pool_client import ProviderPoolClient
+
+        items = [
+            p for p in await ProviderPoolClient.resolve_pool("embedding")
+            if (p.get("api_key") or "").strip()
+        ]
+    except Exception as e:
+        logger.warning(f"[VectorService] could not load embedding providers from DB: {e}")
+
+    if not items:
+        env_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
+        if env_key:
+            items = [{"provider": "gemini", "model_name": DEFAULT_GEMINI_MODEL, "api_key": env_key}]
+
+    _provider_cache.update({"at": now, "items": items})
+    return items
+
+
+def _normalize(vec: List[float]) -> List[float]:
     norm = math.sqrt(sum(v * v for v in vec)) or 1.0
-    return [round(v / norm, 6) for v in vec]
+    return [v / norm for v in vec]
 
 
-async def embed_text(text: str) -> List[float]:
-    """Generate a 768-dim embedding vector using Gemini text-embedding-004 or deterministic fallback."""
-    api_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
-    if api_key and text.strip():
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/text-embedding-004:embedContent?key={api_key}"
-        payload = {
-            "model": "models/text-embedding-004",
-            "content": {"parts": [{"text": text[:4000]}]},
-        }
+async def _embed_with_gemini(text: str, model: str, api_key: str) -> Optional[List[float]]:
+    model = (model or DEFAULT_GEMINI_MODEL).replace("models/", "")
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:embedContent"
+    payload: Dict[str, Any] = {
+        "model": f"models/{model}",
+        "content": {"parts": [{"text": text[:4000]}]},
+    }
+    if model != "text-embedding-004":
+        payload["outputDimensionality"] = VECTOR_DIM
+    headers = {"x-goog-api-key": api_key, "Content-Type": "application/json"}
+    async with aiohttp.ClientSession() as session:
+        async with session.post(
+            url, json=payload, headers=headers, timeout=aiohttp.ClientTimeout(total=8)
+        ) as resp:
+            if resp.status != 200:
+                body = (await resp.text())[:200]
+                logger.error(f"[VectorService] Gemini embed HTTP {resp.status} (model={model}): {body}")
+                return None
+            data = await resp.json()
+            values = data.get("embedding", {}).get("values")
+            if isinstance(values, list) and len(values) == VECTOR_DIM:
+                return _normalize([float(v) for v in values])
+            logger.error(
+                f"[VectorService] Gemini returned dim={len(values) if isinstance(values, list) else None}, "
+                f"expected {VECTOR_DIM} (model={model})"
+            )
+    return None
+
+
+async def embed_text(text: str) -> Optional[List[float]]:
+    """Return a 768-dim embedding from the active DB-configured provider, or None if unavailable."""
+    if not text or not text.strip():
+        return None
+    for prov in await _active_embedding_providers():
+        name = str(prov.get("provider") or "").lower()
+        key = str(prov.get("api_key") or "").strip()
         try:
-            async with aiohttp.ClientSession() as session:
-                async with session.post(url, json=payload, timeout=aiohttp.ClientTimeout(total=8)) as resp:
-                    if resp.status == 200:
-                        data = await resp.json()
-                        values = data.get("embedding", {}).get("values")
-                        if isinstance(values, list) and len(values) == VECTOR_DIM:
-                            return values
+            if name == "gemini":
+                vec = await _embed_with_gemini(text, str(prov.get("model_name") or ""), key)
+                if vec:
+                    return vec
+            else:
+                logger.warning(f"[VectorService] embedding provider '{name}' is not supported yet; skipping")
         except Exception as e:
-            logger.warning(f"[VectorService] Gemini embedContent failed, using fallback: {e}")
-    return _fallback_embedding(text)
+            logger.warning(f"[VectorService] embedding via '{name}' failed, trying next provider: {e}")
+    logger.error(
+        "[VectorService] No working embedding provider. Add an active 'embedding' provider with an "
+        "API key in Admin → AI Models."
+    )
+    return None
 
 
 async def index_item(
@@ -63,6 +129,8 @@ async def index_item(
 ) -> Dict[str, Any]:
     """Embed and upsert a kids knowledge item into PostgreSQL pgvector."""
     embedding = await embed_text(f"{title}\n{content_text}")
+    if not embedding:
+        return {"success": False, "error": "no_embedding_provider"}
     url = f"{API_BASE_URL}/api/kids/rag/index"
     payload = {
         "sourceType": source_type,
@@ -73,9 +141,10 @@ async def index_item(
     }
     try:
         async with aiohttp.ClientSession() as session:
-            async with session.post(url, json=payload, timeout=aiohttp.ClientTimeout(total=8)) as resp:
+            async with session.post(url, json=payload, headers=_service_headers(), timeout=aiohttp.ClientTimeout(total=8)) as resp:
                 if resp.status == 200:
                     return await resp.json()
+                logger.warning(f"[VectorService] index_item HTTP {resp.status}")
     except Exception as e:
         logger.warning(f"[VectorService] index_item failed: {e}")
     return {"success": False}
@@ -88,6 +157,8 @@ async def semantic_search(
 ) -> List[Dict[str, Any]]:
     """Embed a child's query and run cosine-similarity search against pgvector."""
     query_vec = await embed_text(query)
+    if not query_vec:
+        return []
     url = f"{API_BASE_URL}/api/kids/rag/search"
     payload = {
         "queryEmbedding": query_vec,
@@ -96,10 +167,11 @@ async def semantic_search(
     }
     try:
         async with aiohttp.ClientSession() as session:
-            async with session.post(url, json=payload, timeout=aiohttp.ClientTimeout(total=8)) as resp:
+            async with session.post(url, json=payload, headers=_service_headers(), timeout=aiohttp.ClientTimeout(total=8)) as resp:
                 if resp.status == 200:
                     data = await resp.json()
                     return list(data.get("matches") or [])
+                logger.warning(f"[VectorService] semantic_search HTTP {resp.status}")
     except Exception as e:
         logger.warning(f"[VectorService] semantic_search failed: {e}")
     return []

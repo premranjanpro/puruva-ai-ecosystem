@@ -17,7 +17,9 @@ builder.Services.AddSwaggerGen();
 builder.Services.AddSignalR();
 builder.Services.AddMemoryCache();
 builder.Services.AddScoped<CallNotifier>();
-builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod()));
+var allowedOrigins = (builder.Configuration["Cors:AllowedOrigins"] ?? "http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173")
+    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod()));
 builder.Services.AddScoped<IDbConnection>(_ => new NpgsqlConnection(builder.Configuration.GetConnectionString("Default")));
 builder.Services.AddSingleton<JwtService>();
 builder.Services.AddSingleton<OtpService>();
@@ -40,8 +42,13 @@ builder.Services.AddSingleton<WebhookDispatcherService>();
 builder.Services.AddSingleton<IWebhookDispatcherService>(sp => sp.GetRequiredService<WebhookDispatcherService>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<WebhookDispatcherService>());
 builder.Services.AddHostedService<CallOrchestratorService>();
+builder.Services.AddHostedService<RetentionPurgeService>();
 
 var secret = builder.Configuration["Jwt:Secret"]!;
+if (!builder.Environment.IsDevelopment() && secret == "change_this_very_long_secret_32_chars_minimum")
+{
+    Console.Error.WriteLine("[SECURITY WARNING] Default Jwt:Secret is in use in Production! Set JWT_SECRET in .env.");
+}
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
 {
     o.TokenValidationParameters = new TokenValidationParameters {
@@ -71,16 +78,42 @@ builder.Services.AddAuthorization(o =>
 });
 
 var app = builder.Build();
+app.UseExceptionHandler(errApp =>
+{
+    errApp.Run(async context =>
+    {
+        var feature = context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>();
+        var logger = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("GlobalException");
+        if (feature?.Error != null)
+        {
+            logger.LogError(feature.Error, "Unhandled exception for {Method} {Path}", context.Request.Method, context.Request.Path);
+        }
+        context.Response.StatusCode = 500;
+        context.Response.ContentType = "application/problem+json";
+        await context.Response.WriteAsJsonAsync(new
+        {
+            type = "https://tools.ietf.org/html/rfc7231#section-6.6.1",
+            title = "An unexpected error occurred.",
+            status = 500,
+            traceId = context.TraceIdentifier
+        });
+    });
+});
 app.UseCors();
 app.UseStaticFiles();
-app.UseSwagger();
-app.UseSwaggerUI();
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+}
 app.UseAuthentication();
 app.UseAuthorization();
 
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<IDbConnection>();
+    await PruvaVoice.Api.Endpoints.KidsRagEndpoints.EnsureVectorSchemaAsync(db);
+    await PruvaVoice.Api.Endpoints.Kids.KidsContextEndpoints.EnsureContextTablesAsync(db);
     db.Execute(@"
         CREATE TABLE IF NOT EXISTS app_user (
             id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -119,6 +152,35 @@ using (var scope = app.Services.CreateScope())
             started_at TIMESTAMPTZ DEFAULT NOW(),
             ended_at TIMESTAMPTZ
         );
+        CREATE TABLE IF NOT EXISTS ai_call_message (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            call_session_id UUID NULL,
+            user_id UUID NOT NULL,
+            persona_id VARCHAR(100) NOT NULL,
+            role VARCHAR(20) NOT NULL,
+            content TEXT NOT NULL,
+            created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+        );
+        ALTER TABLE ai_call_message ADD COLUMN IF NOT EXISTS input_tokens INT DEFAULT 0;
+        ALTER TABLE ai_call_message ADD COLUMN IF NOT EXISTS output_tokens INT DEFAULT 0;
+        ALTER TABLE ai_call_message ADD COLUMN IF NOT EXISTS temperature DOUBLE PRECISION DEFAULT 0.4;
+        ALTER TABLE ai_call_message ADD COLUMN IF NOT EXISTS accuracy INT DEFAULT 95;
+        ALTER TABLE ai_call_message ADD COLUMN IF NOT EXISTS tool_name VARCHAR(128);
+        ALTER TABLE ai_call_message ADD COLUMN IF NOT EXISTS request_payload TEXT;
+        ALTER TABLE ai_call_message ADD COLUMN IF NOT EXISTS response_payload TEXT;
+        ALTER TABLE ai_call_message ADD COLUMN IF NOT EXISTS agent_task VARCHAR(128);
+        ALTER TABLE ai_call_message ADD COLUMN IF NOT EXISTS tool_args TEXT;
+        ALTER TABLE ai_call_message ADD COLUMN IF NOT EXISTS tool_result TEXT;
+        ALTER TABLE ai_call_message ADD COLUMN IF NOT EXISTS tool_reason TEXT;
+        ALTER TABLE ai_call_message ADD COLUMN IF NOT EXISTS rag_used BOOLEAN DEFAULT FALSE;
+        ALTER TABLE ai_call_message ADD COLUMN IF NOT EXISTS embedding_info TEXT;
+        ALTER TABLE ai_call_message ADD COLUMN IF NOT EXISTS cache_hit BOOLEAN DEFAULT FALSE;
+        ALTER TABLE ai_call_message ADD COLUMN IF NOT EXISTS tools_offered TEXT;
+        ALTER TABLE ai_call_message ADD COLUMN IF NOT EXISTS tools_called TEXT;
+        ALTER TABLE ai_call_message ADD COLUMN IF NOT EXISTS memory_hits INT DEFAULT 0;
+        ALTER TABLE ai_call_message ADD COLUMN IF NOT EXISTS ctx_tokens INT DEFAULT 0;
+        CREATE INDEX IF NOT EXISTS idx_ai_call_msg_user ON ai_call_message(user_id, persona_id, created_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_ai_call_msg_session ON ai_call_message(call_session_id, created_at);
         CREATE TABLE IF NOT EXISTS app_setting (
             key VARCHAR(120) PRIMARY KEY,
             value TEXT,
@@ -204,6 +266,7 @@ app.Use(async (context, next) =>
     await next();
 });
 app.MapGet("/", () => Results.Ok(new { app = "Hello24", status = "running" }));
+app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapHub<CallHub>("/hubs/calls");
 
 // Telephony bidirectional media stream WebSocket endpoint (Twilio Media Streams / Exotel Audio Streams)
@@ -217,9 +280,20 @@ app.MapUserEndpoints();
 app.MapHostEndpoints();
 app.MapCallEndpoints();
 app.MapAiCallEndpoints();
+PruvaVoice.Api.Endpoints.AiCalls.AiMemoryAndReportsEndpoints.MapAiMemoryAndReportsEndpoints(app);
+PruvaVoice.Api.Endpoints.AiCalls.AiPersonasAndCampaignsEndpoints.MapAiPersonasAndCampaignsEndpoints(app);
 app.MapBillingEndpoints();
+app.MapSystemHealthEndpoints();
+app.MapKidsGreetingEndpoints();
 app.MapLearningCatalogEndpoints();
 app.MapKidsSocialEndpoints();
+PruvaVoice.Api.Endpoints.Kids.KidsSessionsEndpoints.MapKidsSessionsEndpoints(app);
+PruvaVoice.Api.Endpoints.Kids.KidsContextEndpoints.MapKidsContextEndpoints(app);
+PruvaVoice.Api.Endpoints.Kids.KidsContentEndpoints.MapKidsContentEndpoints(app);
+PruvaVoice.Api.Endpoints.Kids.KidsTaxonomyEndpoints.MapKidsTaxonomyEndpoints(app);
+PruvaVoice.Api.Endpoints.Kids.KidsStudyEndpoints.MapKidsStudyEndpoints(app);
+PruvaVoice.Api.Endpoints.Kids.KidsDrawingEndpoints.MapKidsDrawingEndpoints(app);
+PruvaVoice.Api.Endpoints.Kids.KidsProvidersEndpoints.MapKidsProvidersEndpoints(app);
 app.MapKidsRagEndpoints();
 app.MapWalletEndpoints();
 app.MapAdminEndpoints();

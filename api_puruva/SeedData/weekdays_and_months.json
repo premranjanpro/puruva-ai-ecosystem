@@ -1,0 +1,25 @@
+{
+  "weekdays": [
+    {"order": 1, "english": "Sunday", "spelling": "S-U-N-D-A-Y", "hindi": "रविवार / इतवार", "roman": "Ravivaar", "emoji": "☀️", "tip": "Holiday & Sun's day! Hafte ka pehla din."},
+    {"order": 2, "english": "Monday", "spelling": "M-O-N-D-A-Y", "hindi": "सोमवार", "roman": "Somvaar", "emoji": "📚", "tip": "School week ka pehla working day!"},
+    {"order": 3, "english": "Tuesday", "spelling": "T-U-E-S-D-A-Y", "hindi": "मंगलवार", "roman": "Mangalvaar", "emoji": "🎨", "tip": "Monday ke baad aata hai Tuesday."},
+    {"order": 4, "english": "Wednesday", "spelling": "W-E-D-N-E-S-D-A-Y", "hindi": "बुधवार", "roman": "Budhvaar", "emoji": "🧩", "tip": "Week ke bilkul beech wala day (silent D)."},
+    {"order": 5, "english": "Thursday", "spelling": "T-H-U-R-S-D-A-Y", "hindi": "गुरुवार / वीरवार", "roman": "Guruvaar", "emoji": "🌟", "tip": "Wednesday ke baad aur Friday se pehle!"},
+    {"order": 6, "english": "Friday", "spelling": "F-R-I-D-A-Y", "hindi": "शुक्रवार", "roman": "Shukravaar", "emoji": "🎵", "tip": "Fri-Yay! Kal se weekend start!"},
+    {"order": 7, "english": "Saturday", "spelling": "S-A-T-U-R-D-A-Y", "hindi": "शनिवार", "roman": "Shanivaar", "emoji": "⚽", "tip": "7th day — Khel-kood aur masti ka din!"}
+  ],
+  "months": [
+    {"order": 1, "english": "January", "hindi": "जनवरी", "days": "31", "season": "Winter ❄️", "emoji": "❄️", "tip": "1st Month • New Year & Republic Day (26 Jan)."},
+    {"order": 2, "english": "February", "hindi": "फरवरी", "days": "28/29", "season": "Spring 🌸", "emoji": "🌸", "tip": "2nd Month • Sabse chhota mahina (Leap Year mein 29 din)."},
+    {"order": 3, "english": "March", "hindi": "मार्च", "days": "31", "season": "Spring 🌷", "emoji": "🎨", "tip": "3rd Month • Holi aur rango ka mausam!"},
+    {"order": 4, "english": "April", "hindi": "अप्रैल", "days": "30", "season": "Early Summer 🌼", "emoji": "🎒", "tip": "4th Month • Nayi school class shuru hoti hai."},
+    {"order": 5, "english": "May", "hindi": "मई", "days": "31", "season": "Summer 🥭", "emoji": "🥭", "tip": "5th Month • Summer vacation aur meetha Aam!"},
+    {"order": 6, "english": "June", "hindi": "जून", "days": "30", "season": "Summer ☀️", "emoji": "☀️", "tip": "6th Month • Saal ka aadha hissa, garmi se monsoon!"},
+    {"order": 7, "english": "July", "hindi": "जुलाई", "days": "31", "season": "Monsoon 🌧️", "emoji": "🌧️", "tip": "7th Month • Baarish aur kagaz ki naav!"},
+    {"order": 8, "english": "August", "hindi": "अगस्त", "days": "31", "season": "Monsoon 🇮🇳", "emoji": "🇮🇳", "tip": "8th Month • 15 August Independence Day!"},
+    {"order": 9, "english": "September", "hindi": "सितंबर", "days": "30", "season": "Autumn 🍂", "emoji": "🍂", "tip": "9th Month • 5 Sep Teachers' Day!"},
+    {"order": 10, "english": "October", "hindi": "अक्टूबर", "days": "31", "season": "Autumn 🍁", "emoji": "🍁", "tip": "10th Month • Gandhi Jayanti & suhana mausam."},
+    {"order": 11, "english": "November", "hindi": "नवंबर", "days": "30", "season": "Pre-Winter 🪔", "emoji": "🪔", "tip": "11th Month • 14 Nov Children's Day & Diwali!"},
+    {"order": 12, "english": "December", "hindi": "दिसंबर", "days": "31", "season": "Winter 🎄", "emoji": "🎄", "tip": "12th Last Month • Thand aur Christmas!"}
+  ]
+}

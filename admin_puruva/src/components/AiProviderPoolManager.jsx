@@ -16,6 +16,7 @@ const PROVIDER_PRESETS = {
   llm: ['groq', 'gemini', 'openai'],
   tts: ['edge', 'sarvam', 'cartesia', 'elevenlabs', 'kokoro'],
   stt: ['groq', 'deepgram', 'sarvam'],
+  embedding: ['gemini'],
 };
 
 export default function AiProviderPoolManager() {
@@ -49,7 +50,7 @@ export default function AiProviderPoolManager() {
       id: '',
       service_type: svcTab,
       provider: PROVIDER_PRESETS[svcTab][0],
-      model_name: svcTab === 'llm' ? 'qwen/qwen3.8-27b' : (svcTab === 'tts' ? 'bulbul:v2' : 'nova-3'),
+      model_name: svcTab === 'llm' ? 'qwen/qwen3.8-27b' : (svcTab === 'tts' ? 'bulbul:v2' : (svcTab === 'embedding' ? 'gemini-embedding-001' : 'nova-3')),
       api_key: '',
       label: '',
       routing_mode: 'priority',
@@ -115,6 +116,7 @@ export default function AiProviderPoolManager() {
             { id: 'llm', label: '🧠 LLM Models (Groq / Gemini / OpenAI)' },
             { id: 'tts', label: '🔊 TTS Voices & Streaming (Edge / Sarvam / Cartesia)' },
             { id: 'stt', label: '🎙️ STT Engines (Whisper / Deepgram / Sarvam)' },
+            { id: 'embedding', label: '📚 RAG Embeddings (Gemini)' },
           ].map((t) => (
             <button
               key={t.id}

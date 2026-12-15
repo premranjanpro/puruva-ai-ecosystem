@@ -70,16 +70,25 @@ class _GodotAdventureScreenState extends State<GodotAdventureScreen>
   }
 
   Future<void> _launchGodot() async {
-    await Future.delayed(const Duration(milliseconds: 800));
+    await Future.delayed(const Duration(milliseconds: 500));
     if (!mounted) return;
 
-    final success = await _bridge.launchAdventure(widget.adventureId);
+    bool success = false;
+    try {
+      success = await _bridge.launchAdventure(widget.adventureId);
+    } catch (e) {
+      debugPrint('[AdventureScreen] Godot launch error: $e');
+      success = false;
+    }
     if (mounted) {
       setState(() {
         _launching = false;
         _launched  = success;
       });
       if (!success) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('3D Godot engine is not bundled on this build yet. Returning to Adventures!')),
+        );
         await Future.delayed(const Duration(seconds: 2));
         if (mounted) Navigator.of(context).pop();
       }

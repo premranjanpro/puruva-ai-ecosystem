@@ -13,6 +13,7 @@ import json
 import logging
 import os
 import sys
+import time
 import uuid
 from abc import ABC, abstractmethod
 from pathlib import Path
@@ -188,14 +189,25 @@ class ResilientMcpToolClient(ToolExecutor):
             use_stdio = os.getenv("PURUVA_MCP_TRANSPORT", "inprocess").strip().lower() == "stdio"
         self._stdio = McpStdioToolClient() if use_stdio else None
         self._local = InProcessMcpToolClient()
+        self._tools_cache: Optional[List[str]] = None
+        self._tools_cache_at: float = 0.0
 
     async def list_tools(self) -> List[str]:
+        now = time.monotonic()
+        if self._tools_cache is not None and (now - self._tools_cache_at) < 60.0:
+            return list(self._tools_cache)
         if self._stdio is not None:
             try:
-                return await self._stdio.list_tools()
+                tools = await self._stdio.list_tools()
+                self._tools_cache = list(tools)
+                self._tools_cache_at = now
+                return tools
             except Exception as exc:
                 logger.warning(f"[MCP] Stdio discovery fallback to in-process: {exc}")
-        return await self._local.list_tools()
+        tools = await self._local.list_tools()
+        self._tools_cache = list(tools)
+        self._tools_cache_at = now
+        return tools
 
     async def call_tool(
         self,

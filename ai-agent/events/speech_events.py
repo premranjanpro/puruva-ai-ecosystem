@@ -45,12 +45,24 @@ class SpeechEventHandler:
         self._disconnect_scheduled: bool = False
 
     def bind(self):
-        disconnect_regex = re.compile(
-            r'\b(call\s*disconnect|disconnect\s*call|disconnect|call\s*cut|call\s*end|'
-            r'phone\s*rakh|call\s*kaat|hang\s*up|(?:call|phone)\s*band\s*kar\s*do|(?:call|phone)\s*kaat\s*do|'
-            r'alvida|bye[\s\-]*bye(?:\s*didi|\s*call)?|bye+|ta[\s\-]*ta|good[\s\-]*bye|chal\s*bye|ok\s*bye|see\s*you)\b',
+        explicit_disconnect_re = re.compile(
+            r'\b(call\s*disconnect|disconnect\s*call|call\s*cut|call\s*end|'
+            r'phone\s*rakh|call\s*kaat|hang\s*up|(?:call|phone)\s*band\s*kar\s*do|(?:call|phone)\s*kaat\s*do)\b',
             re.IGNORECASE
         )
+        disconnect_regex = re.compile(
+            r'(?:^|\s)(call\s*disconnect|disconnect\s*call|disconnect|call\s*cut|call\s*end|'
+            r'phone\s*rakh|call\s*kaat|hang\s*up|(?:call|phone)\s*band\s*kar\s*do|(?:call|phone)\s*kaat\s*do|'
+            r'alvida|bye[\s\-]*bye(?:\s*didi|\s*call)?|bye+|ta[\s\-]*ta|good[\s\-]*bye|chal\s*bye|ok\s*bye|see\s*you|'
+            r'बाय[\s\-]*बाय|अलविदा|फ़ोन\s*रख|कॉल\s*काट)(?=\s|$|[!?,।.])',
+            re.IGNORECASE
+        )
+        def _is_disconnect_intent(text_val: str) -> bool:
+            if explicit_disconnect_re.search(text_val):
+                return True
+            if len((text_val or "").split()) <= 5 and disconnect_regex.search(text_val):
+                return True
+            return False
 
         def _schedule_room_disconnect(delay_sec: float = 1.6):
             if self._disconnect_scheduled:
@@ -111,7 +123,18 @@ class SpeechEventHandler:
             if clean_text and not clean_text.startswith("PAST USER MEMORY"):
                 # Broadcast user speech IMMEDIATELY to phone UI so words appear without delay
                 asyncio.create_task(CaptionBroadcaster.broadcast(self.room, "user", clean_text))
-                self.session.append_turn("user", clean_text)
+                self.session.append_turn(
+                    "user",
+                    clean_text,
+                    telemetry={
+                        "agent_task": "user_utterance",
+                        "tool_name": "none",
+                        "tool_reason": "Child voice transcript captured by STT.",
+                        "input_tokens": 0,
+                        "output_tokens": 0,
+                        "rag_used": False,
+                    },
+                )
                 self._extract_key_facts(clean_text)
 
                 if self.tools_ctx and hasattr(self.tools_ctx, "cancel_quiz_timer"):
@@ -119,8 +142,8 @@ class SpeechEventHandler:
 
                 user_clean = clean_text.lower().strip()
 
-                # Immediate Goodbye / Disconnect detection (bye, tata, bye-bye, disconnect)
-                if disconnect_regex.search(clean_text):
+                # Immediate Goodbye / Disconnect detection (explicit command OR <=5-word farewell)
+                if _is_disconnect_intent(clean_text):
                     logger.info(f"🛑 [SpeechEventHandler] Disconnect intent detected from caller: '{clean_text}'")
                     self.session.disconnect_pending = True
                     if self.tools_ctx is not None:
@@ -143,13 +166,13 @@ class SpeechEventHandler:
                     asyncio.create_task(_say_bye_and_end())
                     return
 
-                # Ignore fast-path activity dispatch while AI is paused (until wake word arrives)
+                # Ignore fast-path activity dispatch while AI is paused (Roman + Devanagari)
                 is_paused = bool(self.tools_ctx and getattr(self.tools_ctx, "is_paused", False))
-                wake_resume_hit = bool(re.search(r"\b(hey\s*puruva|hey\s*purva|puruva|continue|proceed|ok|okay|start|lets\s*go|chalo|resume)\b", user_clean))
+                wake_resume_hit = bool(re.search(r"(?:^|\s)(hey\s*puruva|hey\s*purva|puruva|purva|continue|proceed|ok|okay|start|lets\s*go|chalo|resume|पुरुवा|चलो|शुरू\s*करो|हाँ)(?=\s|$)", user_clean))
                 if is_paused and not wake_resume_hit:
                     logger.debug(f"⏸️ [SpeechEvents] Ignored while AI paused: '{clean_text}'")
                     return
-                if re.search(r"\b(pause|ruk\s*jao|ruko|mute|stop|stopp|chup)\b", user_clean) and len(user_clean.split()) <= 5:
+                if re.search(r"(?:^|\s)(pause|ruk\s*jao|ruko|mute|stop|stopp|chup|रुको|रुक\s*जाओ|चुप)(?=\s|$)", user_clean) and len(user_clean.split()) <= 5:
                     return
 
                 activity_dispatched = False
@@ -158,9 +181,152 @@ class SpeechEventHandler:
                     if self.tools_ctx is not None:
                         import time as _t
                         setattr(self.tools_ctx, "_suppress_llm_until", _t.time() + 1.8)
+                        setattr(self.tools_ctx, "_suppress_llm_text", user_clean)
+
+                async def _run_fast_tool(tool_name: str, coro):
+                    try:
+                        res = await coro
+                        if res and self.agent and hasattr(self.agent, "say"):
+                            if hasattr(self.session, "set_pending_telemetry"):
+                                self.session.set_pending_telemetry({
+                                    "agent_task": "fast_path_tool",
+                                    "tool_name": tool_name,
+                                    "tool_reason": f"Fast-path voice command executed '{tool_name}' directly (0 LLM tokens).",
+                                    "input_tokens": 0,
+                                    "output_tokens": 0,
+                                })
+                            await self.agent.say(res, allow_interruptions=True)
+                        elif self.agent and hasattr(self.agent, "say"):
+                            await self.agent.say("Chalo champ! Bolo hum kahani sunein ya quiz khelein?", allow_interruptions=True)
+                    except Exception as ex:
+                        logger.warning(f"⚠️ [SpeechEvents] Fast-path tool '{tool_name}' error: {ex}")
+                        if self.tools_ctx is not None:
+                            setattr(self.tools_ctx, "_suppress_llm_until", 0.0)
+                        if self.agent and hasattr(self.agent, "say"):
+                            await self.agent.say("Arey waah! Chalo ek pyara quiz ya kahani shuru karte hain!", allow_interruptions=True)
+
+                # 0. DB Keyword Route Fast-Path (< 1ms O(1) lookup from kids_keyword_route — Zero Hardcoding!)
+                kw_route = None
+                try:
+                    from mcp_server.kids_content_client import KidsContentClient
+                    kw_client = KidsContentClient.get_instance()
+                    if not kw_client._keyword_routes:
+                        asyncio.create_task(kw_client.ensure_synced())
+                    kw_route = kw_client.match_keyword_route(clean_text)
+                except Exception:
+                    kw_route = None
+
+                if kw_route and self.tools_ctx is not None:
+                    rtype = str(kw_route.get("target_type") or "").lower()
+                    tid = str(kw_route.get("target_item_id") or "")
+                    kw_str = str(kw_route.get("keyword") or clean_text)
+                    logger.info(f"🔑 [SpeechEvents] DB KeywordRoute hit: '{kw_str}' -> {rtype} ({tid})")
+                    if rtype == "drawing_sketch" and hasattr(self.tools_ctx, "open_painting_canvas"):
+                        activity_dispatched = True
+                        _mark_fast_path()
+                        asyncio.create_task(_run_fast_tool("open_painting_canvas", self.tools_ctx.open_painting_canvas(topic=tid or kw_str, outline_guide="auto_rotate")))
+                    elif rtype == "quiz" and hasattr(self.tools_ctx, "start_visual_image_quiz"):
+                        activity_dispatched = True
+                        _mark_fast_path()
+                        asyncio.create_task(_run_fast_tool("start_visual_image_quiz", self.tools_ctx.start_visual_image_quiz(topic=kw_str)))
+                    elif rtype == "story" and hasattr(self.tools_ctx, "narrate_story"):
+                        activity_dispatched = True
+                        _mark_fast_path()
+                        asyncio.create_task(_run_fast_tool("narrate_story", self.tools_ctx.narrate_story(story_name=kw_str)))
+                    elif rtype == "clock_lesson" and hasattr(self.tools_ctx, "teach_clock_time"):
+                        activity_dispatched = True
+                        _mark_fast_path()
+                        asyncio.create_task(_run_fast_tool("teach_clock_time", self.tools_ctx.teach_clock_time(stage_or_nav="concept")))
+                    elif rtype == "calendar":
+                        if "wd_" in tid and hasattr(self.tools_ctx, "teach_weekdays"):
+                            activity_dispatched = True
+                            _mark_fast_path()
+                            asyncio.create_task(_run_fast_tool("teach_weekdays", self.tools_ctx.teach_weekdays(day_or_nav=kw_str)))
+                        elif "mo_" in tid and hasattr(self.tools_ctx, "teach_months"):
+                            activity_dispatched = True
+                            _mark_fast_path()
+                            asyncio.create_task(_run_fast_tool("teach_months", self.tools_ctx.teach_months(month_or_nav=kw_str)))
+                    elif rtype == "habit" and hasattr(self.tools_ctx, "teach_good_and_bad_habit"):
+                        activity_dispatched = True
+                        _mark_fast_path()
+                        asyncio.create_task(_run_fast_tool("teach_good_and_bad_habit", self.tools_ctx.teach_good_and_bad_habit(habit_topic=kw_str)))
+
+                if not activity_dispatched:
+                    if any(w in user_clean for w in ["story", "kahani", "kissa", "कहानी"]) and hasattr(self.tools_ctx, "narrate_story"):
+                        activity_dispatched = True
+                        _mark_fast_path()
+                        asyncio.create_task(_run_fast_tool("narrate_story", self.tools_ctx.narrate_story(story_name=clean_text)))
+                    elif any(w in user_clean for w in ["clock", "ghadi", "time dekhna", "घड़ी"]) and hasattr(self.tools_ctx, "teach_clock_time"):
+                        activity_dispatched = True
+                        _mark_fast_path()
+                        asyncio.create_task(_run_fast_tool("teach_clock_time", self.tools_ctx.teach_clock_time(stage_or_nav="concept")))
+                    elif any(w in user_clean for w in ["maths", "pahada", "table", "पहाड़ा"]) and hasattr(self.tools_ctx, "teach_maths_tables"):
+                        activity_dispatched = True
+                        _mark_fast_path()
+                        asyncio.create_task(_run_fast_tool("teach_maths_tables", self.tools_ctx.teach_maths_tables(number=2)))
+                    elif any(w in user_clean for w in ["abcd", "a b c d", "alphabet", "a for apple", "एबीसीडी"]) and hasattr(self.tools_ctx, "teach_alphabet_card"):
+                        activity_dispatched = True
+                        _mark_fast_path()
+                        asyncio.create_task(_run_fast_tool("teach_alphabet_card", self.tools_ctx.teach_alphabet_card(letter="A")))
+                    elif any(w in user_clean for w in ["123", "1 2 3", "counting", "ginti", "गिनती"]) and hasattr(self.tools_ctx, "teach_counting_card"):
+                        activity_dispatched = True
+                        _mark_fast_path()
+                        asyncio.create_task(_run_fast_tool("teach_counting_card", self.tools_ctx.teach_counting_card(number=1)))
+                    elif any(w in user_clean for w in ["varnamala", "varn mala", "var mala", "swar", "vyanjan", "वर्णमाला"]) and hasattr(self.tools_ctx, "teach_hindi_varnamala"):
+                        activity_dispatched = True
+                        _mark_fast_path()
+                        asyncio.create_task(_run_fast_tool("teach_hindi_varnamala", self.tools_ctx.teach_hindi_varnamala(letter="अ")))
+                    elif any(w in user_clean for w in ["support number", "contact number", "admin contact", "helpdesk", "support details"]) and hasattr(self.tools_ctx, "show_support_contact_sheet"):
+                        activity_dispatched = True
+                        _mark_fast_path()
+                        asyncio.create_task(_run_fast_tool("show_support_contact_sheet", self.tools_ctx.show_support_contact_sheet()))
+                    elif any(w in user_clean for w in ["terms and condition", "terms & condition", "terms condition"]) and hasattr(self.tools_ctx, "show_terms_and_conditions"):
+                        activity_dispatched = True
+                        _mark_fast_path()
+                        asyncio.create_task(_run_fast_tool("show_terms_and_conditions", self.tools_ctx.show_terms_and_conditions()))
+                    elif any(w in user_clean for w in ["privacy policy", "privacy"]) and hasattr(self.tools_ctx, "show_privacy_policy"):
+                        activity_dispatched = True
+                        _mark_fast_path()
+                        asyncio.create_task(_run_fast_tool("show_privacy_policy", self.tools_ctx.show_privacy_policy()))
+                    elif any(w in user_clean for w in ["friend list", "my friends", "dost ki list"]) and hasattr(self.tools_ctx, "show_friend_list"):
+                        activity_dispatched = True
+                        _mark_fast_path()
+                        asyncio.create_task(_run_fast_tool("show_friend_list", self.tools_ctx.show_friend_list()))
+                    elif any(w in user_clean for w in ["game list", "games list", "show me game"]) and hasattr(self.tools_ctx, "show_game_list"):
+                        activity_dispatched = True
+                        _mark_fast_path()
+                        asyncio.create_task(_run_fast_tool("show_game_list", self.tools_ctx.show_game_list()))
+                    elif any(w in user_clean for w in ["drawing list", "show me drawing", "sketch list"]) and hasattr(self.tools_ctx, "show_drawing_list"):
+                        activity_dispatched = True
+                        _mark_fast_path()
+                        asyncio.create_task(_run_fast_tool("show_drawing_list", self.tools_ctx.show_drawing_list()))
+                    elif any(w in user_clean for w in ["last drawing", "my drawing"]) and hasattr(self.tools_ctx, "show_my_last_drawing"):
+                        activity_dispatched = True
+                        _mark_fast_path()
+                        asyncio.create_task(_run_fast_tool("show_my_last_drawing", self.tools_ctx.show_my_last_drawing()))
+                    elif any(w in user_clean for w in ["today uses", "today usage"]) and hasattr(self.tools_ctx, "show_usage_summary"):
+                        activity_dispatched = True
+                        _mark_fast_path()
+                        asyncio.create_task(_run_fast_tool("show_usage_summary", self.tools_ctx.show_usage_summary(period="today")))
+                    elif any(w in user_clean for w in ["week uses", "week usage"]) and hasattr(self.tools_ctx, "show_usage_summary"):
+                        activity_dispatched = True
+                        _mark_fast_path()
+                        asyncio.create_task(_run_fast_tool("show_usage_summary", self.tools_ctx.show_usage_summary(period="week")))
+                    elif any(w in user_clean for w in ["month uses", "month usage"]) and hasattr(self.tools_ctx, "show_usage_summary"):
+                        activity_dispatched = True
+                        _mark_fast_path()
+                        asyncio.create_task(_run_fast_tool("show_usage_summary", self.tools_ctx.show_usage_summary(period="month")))
+                    elif any(w in user_clean for w in ["day wise", "daywise"]) and hasattr(self.tools_ctx, "show_usage_summary"):
+                        activity_dispatched = True
+                        _mark_fast_path()
+                        asyncio.create_task(_run_fast_tool("show_usage_summary", self.tools_ctx.show_usage_summary(period="day_wise")))
+                    elif any(w in user_clean for w in ["total uses", "total usage", "my uses", "my usage"]) and hasattr(self.tools_ctx, "show_usage_summary"):
+                        activity_dispatched = True
+                        _mark_fast_path()
+                        asyncio.create_task(_run_fast_tool("show_usage_summary", self.tools_ctx.show_usage_summary(period="total")))
 
                 # Voice Intent Dispatch: Friend Audio/Video Call
-                if any(w in user_clean for w in ["friend ko call", "dost ko call", "call my friend", "dost se baat", "friends call", "friend call"]):
+                if not activity_dispatched and any(w in user_clean for w in ["friend ko call", "dost ko call", "call my friend", "dost se baat", "friends call", "friend call"]):
                     activity_dispatched = True
                     _mark_fast_path()
                     logger.info("📞 [SpeechEvents] Voice triggered Friend Call!")
@@ -182,106 +348,91 @@ class SpeechEventHandler:
                         activity_dispatched = True
                         _mark_fast_path()
                         logger.info("🎮 [SpeechEvents] Voice triggered Kids Game!")
-                        async def _launch_game():
-                            import random as _rnd
-                            choice = _rnd.choice(["tic_tac_toe", "memory"])
-                            if choice == "memory" and hasattr(self.tools_ctx, "start_photo_memory_game"):
-                                res = await self.tools_ctx.start_photo_memory_game(category="animals", num_pairs=3)
-                            else:
-                                res = await self.tools_ctx.play_tic_tac_toe(action="start")
-                            if res and self.agent and hasattr(self.agent, "say"):
-                                await self.agent.say(res, allow_interruptions=True)
-                        asyncio.create_task(_launch_game())
-                elif any(w in user_clean for w in ["drawing", "painting", "paint karna", "draw karna", "chitrakala"]):
+                        import random as _rnd
+                        choice = _rnd.choice(["tic_tac_toe", "memory"])
+                        if choice == "memory" and hasattr(self.tools_ctx, "start_photo_memory_game"):
+                            asyncio.create_task(_run_fast_tool("start_photo_memory_game", self.tools_ctx.start_photo_memory_game(category="animals", num_pairs=3)))
+                        else:
+                            asyncio.create_task(_run_fast_tool("play_tic_tac_toe", self.tools_ctx.play_tic_tac_toe(action="start")))
+                elif any(w in user_clean for w in ["drawing", "painting", "paint karna", "draw karna", "chitrakala", "color fill", "sketch"]):
                     if hasattr(self.tools_ctx, "open_painting_canvas"):
                         activity_dispatched = True
                         _mark_fast_path()
-                        logger.info("🎨 [SpeechEvents] Voice triggered Painting canvas!")
-                        async def _launch_paint():
-                            res = await self.tools_ctx.open_painting_canvas(topic="house")
-                            if res and self.agent and hasattr(self.agent, "say"):
-                                await self.agent.say(res, allow_interruptions=True)
-                        asyncio.create_task(_launch_paint())
+                        logger.info("🎨 [SpeechEvents] Voice triggered Drawing Studio!")
+                        asyncio.create_task(_run_fast_tool("open_painting_canvas", self.tools_ctx.open_painting_canvas(topic=clean_text or "house", outline_guide="auto_rotate")))
                 elif any(w in user_clean for w in ["good habit", "bad habit", "acchi aadat"]):
                     if hasattr(self.tools_ctx, "teach_good_and_bad_habit"):
                         activity_dispatched = True
                         _mark_fast_path()
                         logger.info("🌟 [SpeechEvents] Voice triggered Good Habits!")
-                        async def _launch_habit():
-                            res = await self.tools_ctx.teach_good_and_bad_habit(habit_topic="brush")
-                            if res and self.agent and hasattr(self.agent, "say"):
-                                await self.agent.say(res, allow_interruptions=True)
-                        asyncio.create_task(_launch_habit())
+                        asyncio.create_task(_run_fast_tool("teach_good_and_bad_habit", self.tools_ctx.teach_good_and_bad_habit(habit_topic="brush")))
                 elif any(w in user_clean for w in ["kahani sunao", "story sunao", "kissa sunao", "story dikhao", "kahani dikhao"]):
                     if hasattr(self.tools_ctx, "narrate_story"):
                         activity_dispatched = True
                         _mark_fast_path()
                         logger.info("📖 [SpeechEvents] Voice triggered Story narration!")
-                        async def _launch_story():
-                            res = await self.tools_ctx.narrate_story()
-                            if res and self.agent and hasattr(self.agent, "say"):
-                                await self.agent.say(res, allow_interruptions=True)
-                        asyncio.create_task(_launch_story())
+                        asyncio.create_task(_run_fast_tool("narrate_story", self.tools_ctx.narrate_story()))
                 elif any(w in user_clean for w in ["hindi sikhao", "varnamala", "swar vyanjan"]):
                     if hasattr(self.tools_ctx, "teach_hindi_varnamala"):
                         activity_dispatched = True
                         _mark_fast_path()
                         logger.info("🔤 [SpeechEvents] Voice triggered Hindi Varnamala!")
-                        async def _launch_hindi():
-                            res = await self.tools_ctx.teach_hindi_varnamala(letter="next")
-                            if res and self.agent and hasattr(self.agent, "say"):
-                                await self.agent.say(res, allow_interruptions=True)
-                        asyncio.create_task(_launch_hindi())
+                        asyncio.create_task(_run_fast_tool("teach_hindi_varnamala", self.tools_ctx.teach_hindi_varnamala(letter="next")))
                 elif any(w in user_clean for w in ["english sikhao", "phonics", "a for apple"]):
                     if hasattr(self.tools_ctx, "show_alphabet_flashcard"):
                         activity_dispatched = True
                         _mark_fast_path()
                         logger.info("🔡 [SpeechEvents] Voice triggered English Alphabet!")
-                        async def _launch_eng():
-                            res = await self.tools_ctx.show_alphabet_flashcard(letter="next")
-                            if res and self.agent and hasattr(self.agent, "say"):
-                                await self.agent.say(res, allow_interruptions=True)
-                        asyncio.create_task(_launch_eng())
+                        asyncio.create_task(_run_fast_tool("show_alphabet_flashcard", self.tools_ctx.show_alphabet_flashcard(letter="next")))
                 elif any(w in user_clean for w in ["jigsaw puzzle", "slide puzzle", "puzzle khelo", "puzzle khelna", "puzzle lagao", "puzzle"]):
                     if hasattr(self.tools_ctx, "start_jigsaw_puzzle"):
                         activity_dispatched = True
                         _mark_fast_path()
                         logger.info("🧩 [SpeechEvents] Fast-path voice triggered Puzzle!")
-                        async def _launch_puzzle():
-                            res = await self.tools_ctx.start_jigsaw_puzzle(topic="random")
-                            if res and self.agent and hasattr(self.agent, "say"):
-                                await self.agent.say(res, allow_interruptions=True)
-                        asyncio.create_task(_launch_puzzle())
+                        asyncio.create_task(_run_fast_tool("start_jigsaw_puzzle", self.tools_ctx.start_jigsaw_puzzle(topic="random")))
                 elif any(w in user_clean for w in ["quiz question", "quiz khelo", "sawaal poocho", "question poocho", "photo dikhao", "janwar pehchano", "image dikhao"]):
                     if hasattr(self.tools_ctx, "start_visual_image_quiz"):
                         activity_dispatched = True
                         _mark_fast_path()
                         logger.info("❓ [SpeechEvents] Fast-path voice triggered Visual Quiz!")
-                        async def _launch_quiz():
-                            res = await self.tools_ctx.start_visual_image_quiz(topic=clean_text)
-                            if res and self.agent and hasattr(self.agent, "say"):
-                                await self.agent.say(res, allow_interruptions=True)
-                        asyncio.create_task(_launch_quiz())
+                        asyncio.create_task(_run_fast_tool("start_visual_image_quiz", self.tools_ctx.start_visual_image_quiz(topic=clean_text)))
                 elif any(w in user_clean for w in ["memory game", "photo memory", "card match"]):
                     if hasattr(self.tools_ctx, "start_photo_memory_game"):
                         activity_dispatched = True
                         _mark_fast_path()
                         logger.info("🃏 [SpeechEvents] Fast-path voice triggered Photo Memory!")
-                        async def _launch_memory():
-                            res = await self.tools_ctx.start_photo_memory_game(category="animals")
-                            if res and self.agent and hasattr(self.agent, "say"):
-                                await self.agent.say(res, allow_interruptions=True)
-                        asyncio.create_task(_launch_memory())
+                        asyncio.create_task(_run_fast_tool("start_photo_memory_game", self.tools_ctx.start_photo_memory_game(category="animals")))
+                elif any(w in user_clean for w in ["clock puzzle", "time puzzle", "ghadi puzzle", "ghadi set", "time set"]):
+                    if hasattr(self.tools_ctx, "start_clock_puzzle"):
+                        activity_dispatched = True
+                        _mark_fast_path()
+                        logger.info("🎯 [SpeechEvents] Voice triggered Clock Puzzle!")
+                        asyncio.create_task(_run_fast_tool("start_clock_puzzle", self.tools_ctx.start_clock_puzzle(difficulty="basic")))
+                elif any(w in user_clean for w in ["ghadi", "time dekhna", "watch dekhna", "watch concept", "read clock", "clock", "kitne baje", "baje hai", "घड़ी", "टाइम"]):
+                    if hasattr(self.tools_ctx, "teach_clock_time"):
+                        activity_dispatched = True
+                        _mark_fast_path()
+                        stage = "high" if any(k in user_clean for k in ["high", "exact", "minute", "am pm"]) else ("medium" if any(k in user_clean for k in ["half", "sadhe", "quarter", "sawa", "paune", "medium"]) else ("basic" if "basic" in user_clean else "concept"))
+                        logger.info(f"⏰ [SpeechEvents] Voice triggered Clock Learning ({stage})!")
+                        asyncio.create_task(_run_fast_tool("teach_clock_time", self.tools_ctx.teach_clock_time(stage_or_nav=stage)))
+                elif any(w in user_clean for w in ["weekday", "weekdays", "sunday monday", "hafte ke din", "saptah", "din ke naam", "ravivaar", "somvaar", "सप्ताह"]):
+                    if hasattr(self.tools_ctx, "teach_weekdays"):
+                        activity_dispatched = True
+                        _mark_fast_path()
+                        logger.info("📅 [SpeechEvents] Voice triggered Weekdays!")
+                        asyncio.create_task(_run_fast_tool("teach_weekdays", self.tools_ctx.teach_weekdays(day_or_nav="Sunday")))
+                elif any(w in user_clean for w in ["months", "month name", "january february", "mahine", "mahino ke naam", "saal ke mahine", "महीने"]):
+                    if hasattr(self.tools_ctx, "teach_months"):
+                        activity_dispatched = True
+                        _mark_fast_path()
+                        logger.info("🗓️ [SpeechEvents] Voice triggered Months!")
+                        asyncio.create_task(_run_fast_tool("teach_months", self.tools_ctx.teach_months(month_or_nav="January")))
                 elif any(w in user_clean for w in ["pahada", "pahade", "maths sikhao", "ginti"]):
                     if hasattr(self.tools_ctx, "teach_maths_tables"):
                         activity_dispatched = True
                         _mark_fast_path()
                         logger.info("🔢 [SpeechEvents] Voice triggered Maths Tables!")
-                        async def _launch_maths():
-                            res = await self.tools_ctx.teach_maths_tables(number=2)
-                            if res and self.agent and hasattr(self.agent, "say"):
-                                await self.agent.say(res, allow_interruptions=True)
-                        asyncio.create_task(_launch_maths())
+                        asyncio.create_task(_run_fast_tool("teach_maths_tables", self.tools_ctx.teach_maths_tables(number=2)))
 
                 # Auto-evaluate visual quiz if child answered by voice and activity wasn't triggered
                 quiz = getattr(self.tools_ctx, "session_data", {}).get("active_visual_quiz", {})
@@ -312,6 +463,7 @@ class SpeechEventHandler:
                             matched_ans = opts[3]
 
                     if matched_ans:
+                        _mark_fast_path()
                         logger.info(f"🎯 [SpeechEvents] Auto-detected voice quiz answer from child: '{matched_ans}' (spoken: '{clean_text}')")
                         async def _evaluate_voice_quiz(ans):
                             try:
@@ -335,8 +487,8 @@ class SpeechEventHandler:
                                 logger.error(f"[SpeechEvents] Voice quiz evaluation error: {ex}")
                         asyncio.create_task(_evaluate_voice_quiz(matched_ans))
 
-                # Disconnect Intent Guard (already handled above for explicit phrases; catch any fallback)
-                if disconnect_regex.search(clean_text):
+                # Disconnect Intent Guard (only trigger if disconnect actually scheduled)
+                if _is_disconnect_intent(clean_text):
                     self.session.disconnect_pending = True
                     if self.tools_ctx:
                         self.tools_ctx.disconnect_pending = True
@@ -346,7 +498,24 @@ class SpeechEventHandler:
             text = msg.content if isinstance(msg.content, str) else str(msg.content)
             clean_text = text.strip()
             if clean_text and not clean_text.startswith("PAST USER MEMORY"):
-                self.session.append_turn("assistant", clean_text)
+                turn_tel = None
+                if hasattr(self.session, "consume_pending_telemetry"):
+                    turn_tel = self.session.consume_pending_telemetry()
+                if not turn_tel:
+                    llm_ref = getattr(self.session, "_llm_ref", None)
+                    if llm_ref is not None and getattr(llm_ref, "_last_turn_telemetry", None):
+                        turn_tel = llm_ref._last_turn_telemetry
+                        llm_ref._last_turn_telemetry = None
+                if not turn_tel:
+                    turn_tel = {
+                        "agent_task": "direct_tts",
+                        "tool_name": "none",
+                        "tool_reason": "Spoken directly via TTS without an LLM prompt.",
+                        "input_tokens": 0,
+                        "output_tokens": 0,
+                        "rag_used": False,
+                    }
+                self.session.append_turn("assistant", clean_text, telemetry=turn_tel)
                 self._turn_count += 1
                 if self.tools_ctx and hasattr(self.tools_ctx, "session_data"):
                     self.tools_ctx.session_data["last_assistant_text"] = clean_text

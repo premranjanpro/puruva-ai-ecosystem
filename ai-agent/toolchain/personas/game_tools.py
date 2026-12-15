@@ -14,18 +14,22 @@ from livekit.agents import llm
 
 logger = logging.getLogger("toolchain.personas.game")
 
-DATA_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data", "kids", "quiz_bank.json")
-
-
 def load_quiz_questions() -> List[Dict[str, Any]]:
-    """Loads quiz bank questions from local JSON file."""
-    if os.path.exists(DATA_PATH):
-        try:
-            with open(DATA_PATH, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception as e:
-            logger.error(f"[KidsGame] Error loading quiz bank: {e}")
-    return []
+    """Loads quiz bank questions live from PostgreSQL API via KidsContentClient."""
+    from mcp_server.kids_content_client import KidsContentClient, _parse_json_field
+    client = KidsContentClient.get_instance()
+    client.sync_fetch_blocking()
+    out = []
+    for q in client._questions:
+        out.append({
+            "id": q.get("id"),
+            "question": q.get("prompt_text") or q.get("title"),
+            "options": _parse_json_field(q.get("options_json"), []),
+            "correct_index": int(q.get("correct_index") or 0),
+            "explanation": q.get("explanation", ""),
+            "voice_hint": q.get("hint_text", ""),
+        })
+    return out
 
 
 class KidsGameToolsMixin:

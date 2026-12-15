@@ -17,4 +17,9 @@
   <ItemGroup>
     <Using Include="System.Security.Claims" />
   </ItemGroup>
+  <ItemGroup>
+    <Content Update="SeedData\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
 </Project>

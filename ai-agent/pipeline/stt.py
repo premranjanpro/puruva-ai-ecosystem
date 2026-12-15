@@ -17,13 +17,13 @@ from pipeline.config import STT_LANGUAGE_PROMPT
 load_dotenv()
 logger = logging.getLogger("pipeline.stt")
 
-# Whisper background noise & hallucination tokens to filter
+# Whisper background noise & hallucination tokens to filter (never drop genuine child phrases like Thank you / What? / Namaste Puruva)
 WHISPER_HALLUCINATIONS = {
-    "", "thank you", "thank you.", "subtitles by", "subtitles", 
+    "", "subtitles by", "subtitles",
     "amara.org", "[blank_audio]", "[applause]", "[music]",
-    "you", "thanks for watching",
+    "thanks for watching",
     "why not me?", "why not me", "cheers!", "cheers",
-    "what?", "hinglish for kids.", "hinglish for kids", "hvað er, sona?",
+    "hinglish for kids.", "hinglish for kids", "hvað er, sona?",
     "shhh, shhh, shhh, shhh.", "is that a little bit?",
     "he didn't wanna do it.", "weisbe sa hee, shiki.",
     "star reward", "hindi hinglish for kids."
@@ -221,8 +221,8 @@ class ResilientGroqSTT(groq.STT):
                 clean_lower = clean_text.lower()
                 if (
                     clean_lower in WHISPER_HALLUCINATIONS
-                    or clean_lower in {"namaste puruva.", "namaste puruva", "a, option d,", "a, option d"}
-                    or any(h in clean_lower for h in ["kau mavi", "kusik siyahan", "kelderamu", "tunggu", "subtitles by", "amara.org", "pehla, doosra"])
+                    or clean_lower in {"a, option d,", "a, option d"}
+                    or any(h in clean_lower for h in ["kau mavi", "kusik siyahan", "kelderamu", "tunggu", "subtitles by", "amara.org"])
                 ):
                     logger.debug(f"[ResilientGroqSTT] Filtered hallucination: '{clean_text}'")
                     ev.alternatives[0].text = ""

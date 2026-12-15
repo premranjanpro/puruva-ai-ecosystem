@@ -8,6 +8,8 @@ Exposes standardized MCP tools shared across Voice Calls (LiveKit) and Text Chat
   - get_user_memory: Fetches persistent long-term user memory from api_puruva
 """
 
+import asyncio
+import contextvars
 import json
 import logging
 import os
@@ -17,6 +19,7 @@ from typing import Any, Dict, Optional
 import aiohttp
 from mcp.server.mcpserver import MCPServer
 
+from mcp_server.tool_client import validate_godot_payload
 from rag.retriever import RagRetriever
 
 logger = logging.getLogger("mcp.puruva")
@@ -24,6 +27,18 @@ logger = logging.getLogger("mcp.puruva")
 mcp = MCPServer("puruva-ai-tools")
 
 API_BASE_URL = os.getenv("HELLO_API_URL", "http://localhost:5063").rstrip("/")
+AI_SERVICE_TOKEN = os.getenv("AI_SERVICE_TOKEN", "")
+
+# Server-bound session identity so LLM-supplied user_id cannot read another child's memory
+_BOUND_USER_ID: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar("puruva_bound_user_id", default=None)
+
+
+def set_bound_user_id(user_id: Optional[str]) -> None:
+    _BOUND_USER_ID.set(user_id.strip() if user_id else None)
+
+
+def _service_headers() -> Dict[str, str]:
+    return {"X-Service-Token": AI_SERVICE_TOKEN} if AI_SERVICE_TOKEN else {}
 
 _COMPANION_GAMES = [
     {"id": "couple_chemistry", "title": "Love Chemistry", "pitch": "Chalo Love Chemistry khelte hain, dekhte hain hamari vibe kitni match hoti hai!"},
@@ -34,10 +49,13 @@ _COMPANION_GAMES = [
 
 
 @mcp.tool()
-def search_knowledge(query: str, category: Optional[str] = None, top_k: int = 3) -> str:
+async def search_knowledge(query: str, category: Optional[str] = None, top_k: int = 3) -> str:
     """Search Puruva's RAG knowledge base (kids curriculum, stories, rhymes, romantic shayari, songs, places)."""
-    retriever = RagRetriever.get_instance()
-    matches = retriever.retrieve(query=query, category=category, top_k=top_k)
+    def _run():
+        retriever = RagRetriever.get_instance()
+        return retriever.retrieve(query=query, category=category, top_k=top_k)
+
+    matches = await asyncio.to_thread(_run)
     if not matches:
         return json.dumps({"matches": [], "message": "No direct knowledge match found."})
     cleaned = [
@@ -59,23 +77,27 @@ def emit_godot_world_command(
     emotion: str = "excited",
 ) -> str:
     """Create a structured Godot 4.3 3D command payload to control Puruva's 3D world."""
-    payload: Dict[str, Any] = {
+    raw_payload: Dict[str, Any] = {
         "type": action,
         "world": world,
         "destination": target,
         "character": "puruva",
         "emotion": emotion,
     }
-    return json.dumps(payload, ensure_ascii=False)
+    validated = validate_godot_payload(raw_payload, correlation_id="mcp")
+    return json.dumps(validated, ensure_ascii=False)
 
 
 @mcp.tool()
-def suggest_companion_activity(mood: str = "playful", preference: str = "game") -> str:
+async def suggest_companion_activity(mood: str = "playful", preference: str = "game") -> str:
     """Suggest an engaging interactive game or music/shayari prompt for flutter_calling_app users."""
     pref = (preference or "game").strip().lower()
     if pref in ("song", "music", "shayari", "poetry"):
-        retriever = RagRetriever.get_instance()
-        ctx = retriever.retrieve_context_str(query=mood or "romantic", category="romantic", top_k=2)
+        def _run():
+            retriever = RagRetriever.get_instance()
+            return retriever.retrieve_context_str(query=mood or "romantic", category="romantic", top_k=2)
+
+        ctx = await asyncio.to_thread(_run)
         return json.dumps({"type": "romantic_content", "mood": mood, "suggestion": ctx}, ensure_ascii=False)
 
     game = random.choice(_COMPANION_GAMES)
@@ -85,14 +107,23 @@ def suggest_companion_activity(mood: str = "playful", preference: str = "game") 
 @mcp.tool()
 async def get_user_memory(user_id: str, persona_id: str = "persona_role_companion") -> str:
     """Fetch persistent long-term user memory from api_puruva PostgreSQL backend."""
-    if not user_id:
+    bound_uid = _BOUND_USER_ID.get()
+    if bound_uid:
+        if user_id and user_id.strip() != bound_uid:
+            logger.warning("[MCP get_user_memory] Blocked mismatched user_id request; using bound session identity.")
+        effective_user_id = bound_uid
+    else:
+        effective_user_id = user_id
+
+    if not effective_user_id:
         return json.dumps({"memory_summary": ""})
     url = f"{API_BASE_URL}/api/ai/memory"
     try:
         async with aiohttp.ClientSession() as session:
             async with session.get(
                 url,
-                params={"userId": user_id, "personaId": persona_id},
+                params={"userId": effective_user_id, "personaId": persona_id},
+                headers=_service_headers(),
                 timeout=aiohttp.ClientTimeout(total=2.0),
             ) as resp:
                 if resp.status == 200:
@@ -158,6 +189,14 @@ async def get_learning_content(content_type: str = "quiz", topic: str = "random"
     if ctype == "story":
         return await get_kids_story(theme=topic, age=age, exclude_ids=exclude_ids)
     return await get_kids_learning_card(kind=ctype, age=age, exclude_ids=exclude_ids)
+
+
+@mcp.tool()
+async def get_kids_drawing_sketch(topic: str = "random", mode: str = "auto_rotate") -> str:
+    """Fetch an Admin-managed Drawing Sketch & interactive regions (Tap-Fill / Brush / Blank Canvas) from PostgreSQL."""
+    from mcp_server.kids_content_client import KidsContentClient
+    item = await KidsContentClient.get_instance().pick_drawing_sketch(topic=topic, mode=mode)
+    return json.dumps(item or {}, ensure_ascii=False)
 
 
 @mcp.tool()

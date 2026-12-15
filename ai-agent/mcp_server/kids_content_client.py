@@ -12,6 +12,7 @@ import json
 import logging
 import os
 import random
+import re
 import time
 from typing import Any, Dict, List, Optional, Set
 
@@ -49,6 +50,22 @@ class KidsContentClient:
         self._alphabets: List[Dict[str, Any]] = []
         self._varnamala: List[Dict[str, Any]] = []
         self._counting: List[Dict[str, Any]] = []
+        self._maths_tables: List[Dict[str, Any]] = []
+        self._weekdays: List[Dict[str, Any]] = []
+        self._months: List[Dict[str, Any]] = []
+        self._clock_time: List[Dict[str, Any]] = []
+        self._habits: List[Dict[str, Any]] = []
+        self._daily_quotes: List[Dict[str, Any]] = []
+        self._rhymes: List[Dict[str, Any]] = []
+        self._places: List[Dict[str, Any]] = []
+        self._reading_words: List[Dict[str, Any]] = []
+        self._curiosity: List[Dict[str, Any]] = []
+        self._drawing_sketches: List[Dict[str, Any]] = []
+        self._videos: List[Dict[str, Any]] = []
+        self._instruments: List[Dict[str, Any]] = []
+        self._flashcards: List[Dict[str, Any]] = []
+        self._keyword_routes: List[Dict[str, Any]] = []
+        self._raw_payload: Dict[str, Any] = {}
         self._redis = None
         try:
             import redis.asyncio as aioredis
@@ -78,35 +95,7 @@ class KidsContentClient:
                     data = await resp.json()
                     if data.get("up_to_date"):
                         return True
-                    self._version = str(data.get("version") or "")
-                    self._questions = list(data.get("questions") or [])
-                    self._puzzles = list(data.get("puzzles") or [])
-                    self._stories = list(data.get("stories") or [])
-                    self._alphabets = sorted(list(data.get("alphabets") or []), key=lambda x: int(x.get("sort_order") or 0))
-                    self._varnamala = sorted(list(data.get("varnamala") or []), key=lambda x: int(x.get("sort_order") or 0))
-                    self._counting = sorted(list(data.get("counting") or []), key=lambda x: int(x.get("sort_order") or 0))
-
-                    # Merge canonical learning_catalog_items from learning_content
-                    for item in (data.get("learning_catalog_items") or []):
-                        ctype = str(item.get("content_type") or "").lower()
-                        norm = {**item, "source": "api"}
-                        if ctype in ("quiz", "question"):
-                            self._questions.append(norm)
-                        elif ctype == "puzzle":
-                            self._puzzles.append(norm)
-                        elif ctype == "story":
-                            self._stories.append(norm)
-                        elif ctype == "alphabet":
-                            self._alphabets.append(norm)
-                        elif ctype == "varnamala":
-                            self._varnamala.append(norm)
-                        elif ctype == "counting":
-                            self._counting.append(norm)
-                    logger.info(
-                        f"🔄 [KidsContentClient] Synced Admin catalog v={self._version}: "
-                        f"{len(self._questions)} quizzes, {len(self._puzzles)} puzzles, {len(self._stories)} stories, "
-                        f"{len(self._alphabets)} ABC, {len(self._varnamala)} varnamala, {len(self._counting)} counting"
-                    )
+                    self._apply_sync_payload(data)
                     if self._redis:
                         try:
                             await self._redis.set(
@@ -118,8 +107,126 @@ class KidsContentClient:
                             pass
                     return True
         except Exception as e:
-            logger.warning(f"[KidsContentClient] API unreachable; using fallback/cached content: {e}")
-            return bool(self._questions or self._puzzles or self._stories)
+            logger.warning(f"[KidsContentClient] API unreachable; using cached content: {e}")
+            return bool(self._questions or self._puzzles or self._stories or self._drawing_sketches)
+
+    def _apply_sync_payload(self, data: Dict[str, Any]) -> None:
+        self._raw_payload = data
+        self._version = str(data.get("version") or "")
+        self._questions = list(data.get("questions") or [])
+        self._puzzles = list(data.get("puzzles") or [])
+        self._stories = list(data.get("stories") or [])
+        self._alphabets = sorted(list(data.get("alphabets") or []), key=lambda x: int(x.get("sort_order") or 0))
+        self._varnamala = sorted(list(data.get("varnamala") or []), key=lambda x: int(x.get("sort_order") or 0))
+        self._counting = sorted(list(data.get("counting") or []), key=lambda x: int(x.get("num_value") or x.get("sort_order") or 0))
+        self._maths_tables = sorted(list(data.get("maths_tables") or []), key=lambda x: int(x.get("table_number") or x.get("sort_order") or 0))
+        self._weekdays = sorted(list(data.get("weekdays") or []), key=lambda x: int(x.get("order_no") or x.get("sort_order") or 0))
+        self._months = sorted(list(data.get("months") or []), key=lambda x: int(x.get("order_no") or x.get("sort_order") or 0))
+        self._clock_time = sorted(list(data.get("clock_time") or []), key=lambda x: int(x.get("sort_order") or 0))
+        self._habits = sorted(list(data.get("habits") or []), key=lambda x: int(x.get("sort_order") or 0))
+        self._daily_quotes = sorted(list(data.get("daily_quotes") or []), key=lambda x: int(x.get("day_number") or 0))
+        self._rhymes = sorted(list(data.get("rhymes") or []), key=lambda x: int(x.get("sort_order") or 0))
+        self._places = sorted(list(data.get("places") or []), key=lambda x: int(x.get("sort_order") or 0))
+        self._reading_words = sorted(list(data.get("reading_words") or []), key=lambda x: int(x.get("sort_order") or 0))
+        self._curiosity = sorted(list(data.get("curiosity") or []), key=lambda x: int(x.get("sort_order") or 0))
+        self._drawing_sketches = sorted(list(data.get("drawing_sketches") or []), key=lambda x: int(x.get("sort_order") or 0))
+        self._videos = list(data.get("videos") or [])
+        self._instruments = list(data.get("instruments") or [])
+        self._flashcards = list(data.get("flashcards") or [])
+        self._keyword_routes = list(data.get("keyword_routes") or [])
+        logger.info(
+            f"🔄 [KidsContentClient] Synced typed API v={self._version}: "
+            f"{len(self._questions)} quizzes, {len(self._drawing_sketches)} drawings, "
+            f"{len(self._habits)} habits, {len(self._daily_quotes)} quotes, {len(self._keyword_routes)} keywords"
+        )
+
+    def sync_fetch_blocking(self, force: bool = False) -> bool:
+        """Synchronous helper for RAG indexing / CLI scripts when not in an async loop."""
+        now = time.time()
+        if not force and self._version and (now - self._last_check) < _REVALIDATE_INTERVAL_SEC:
+            return True
+        self._last_check = now
+        import urllib.request
+        url = f"{API_BASE_URL}/api/kids/content/sync"
+        for attempt in range(4):
+            try:
+                with urllib.request.urlopen(url, timeout=15) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                if isinstance(data, dict) and not data.get("up_to_date"):
+                    self._apply_sync_payload(data)
+                return True
+            except Exception as e:
+                logger.warning(f"[KidsContentClient] blocking sync attempt {attempt+1}/4 failed: {e}")
+                if attempt < 3:
+                    time.sleep(2.0)
+        return False
+
+    def match_keyword_route(self, text: str, intent_hint: str = "") -> Optional[Dict[str, Any]]:
+        """Whole-word O(1)-style keyword router backed by PostgreSQL kids_keyword_route."""
+        clean = (text or "").lower().strip()
+        if not clean or not self._keyword_routes:
+            return None
+        want_intent = (intent_hint or "").lower().strip()
+        # Infer intent hint from text keywords if caller didn't pass one
+        if not want_intent:
+            if any(w in clean for w in ("draw", "drawing", "color", "colour", "paint", "rang", "sketch", "बनाओ", "रंग")):
+                want_intent = "draw"
+            elif any(w in clean for w in ("story", "kahani", "kissa", "कहानी")):
+                want_intent = "story"
+            elif any(w in clean for w in ("pic", "photo", "image", "tasveer", "quiz", "दिखाओ")):
+                want_intent = "photo"
+
+        best: Optional[Dict[str, Any]] = None
+        best_score = -1
+        for route in self._keyword_routes:
+            kw = str(route.get("normalized_keyword") or route.get("keyword") or "").lower().strip()
+            if not kw:
+                continue
+            if not re.search(rf"(?<!\w){re.escape(kw)}(?!\w)", clean):
+                continue
+            r_intent = str(route.get("intent_hint") or "any").lower().strip()
+            pri = int(route.get("priority") or 10)
+            score = pri * 10 + len(kw)
+            if want_intent and r_intent == want_intent:
+                score += 500
+            elif want_intent and r_intent != "any":
+                score -= 100
+            if score > best_score:
+                best_score = score
+                best = route
+        return best
+
+    async def pick_drawing_sketch(
+        self,
+        topic: str = "",
+        mode: str = "",
+        exclude_ids: Optional[Set[str]] = None,
+    ) -> Optional[Dict[str, Any]]:
+        await self.ensure_synced()
+        if not self._drawing_sketches:
+            return None
+        pool = self._filter_items(self._drawing_sketches, topic=topic, exclude_ids=exclude_ids)
+        if not pool:
+            pool = list(self._drawing_sketches)
+        q = (topic or "").lower().strip()
+        chosen = None
+        if q and q not in ("random", "any", "next", "drawing", "paint", "sketch"):
+            for sk in pool:
+                if q in str(sk.get("id", "")).lower() or q in str(sk.get("title_en", "")).lower() or q in str(sk.get("title_hi", "")).lower():
+                    chosen = sk
+                    break
+        if chosen is None:
+            chosen = random.choice(pool)
+        regions = list(chosen.get("regions") or [])
+        for idx, reg in enumerate(regions):
+            geom = _parse_json_field(reg.get("geometry_json"), {})
+            reg["geometry"] = geom
+            reg["step_order"] = int(reg.get("step_order") or (idx + 1))
+        return {
+            **chosen,
+            "regions": regions,
+            "mode": mode or str(chosen.get("default_mode") or "auto_rotate"),
+        }
 
     def _filter_items(
         self,
@@ -273,7 +380,18 @@ class KidsContentClient:
         """Series-first, then Random screen-wise card picker for ABCD, Hindi Varnamala, and Counting (1-100)."""
         await self.ensure_synced()
         k = (kind or "alphabet").lower().strip()
-        source = self._alphabets if k == "alphabet" else (self._varnamala if k == "varnamala" else self._counting)
+        kind_map = {
+            "alphabet": self._alphabets,
+            "varnamala": self._varnamala,
+            "counting": self._counting,
+            "weekdays": self._weekdays,
+            "weekday": self._weekdays,
+            "months": self._months,
+            "month": self._months,
+            "clock_time": self._clock_time,
+            "clock": self._clock_time,
+        }
+        source = kind_map.get(k, self._counting)
         if not source:
             return None
         pool = source

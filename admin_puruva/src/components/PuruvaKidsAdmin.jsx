@@ -2,22 +2,42 @@ import React, { useState, useEffect } from 'react';
 import { Sparkles, Shield, BookOpen, Globe, Star, Search, MessageSquare, RefreshCw, Mic, MessageCircle, ArrowUp, ArrowDown, Save, CheckCircle2, XCircle, Plus, HelpCircle, Puzzle, Gift, Bell } from 'lucide-react';
 import KidsResourceManager from './KidsResourceManager';
 import KidsNotificationsManager from './KidsNotificationsManager';
+import { AI_BRAIN_URL } from '../api/client';
 import KidsAppControlPanel from './KidsAppControlPanel';
 import AiProviderPoolManager from './AiProviderPoolManager';
 import KidsModal from './KidsModal';
+import DrawingStudioPage from './kids/DrawingStudioPage';
+import StoriesScenesPage from './kids/StoriesScenesPage';
+import { GenericTypedStudyPage, KeywordRouterPage } from './kids/TypedStudyPages';
+import TelemetryDetailsModal from './kids/TelemetryDetailsModal';
+import RagCacheActionModal from './kids/RagCacheActionModal';
+import GreetingsPage from './kids/GreetingsPage';
+
+const STUDY_MENU_ITEMS = [
+  { id: 'greetings', label: 'Greetings & Openers (100+)', icon: '👋' },
+  { id: 'drawings', label: 'Drawing Studio (100+)', icon: '🎨' },
+  { id: 'stories', label: 'Stories & Scenes', icon: '📖' },
+  { id: 'quizzes', label: 'All Quizzes', icon: '❓' },
+  { id: 'puzzles', label: 'Puzzles', icon: '🧩' },
+  { id: 'habits', label: 'Good & Bad Habits', icon: '🌟' },
+  { id: 'alphabets', label: 'ABC (Alphabets)', icon: '🔤' },
+  { id: 'varnamala', label: 'वर्णमाला (52)', icon: '🕉️' },
+  { id: 'counting', label: 'Counting (1–100)', icon: '🔢' },
+  { id: 'maths_tables', label: 'Maths Tables (1–20)', icon: '🧮' },
+  { id: 'calendar', label: 'Weekdays & Months', icon: '📅' },
+  { id: 'clock', label: 'Clock & Time', icon: '🕰️' },
+  { id: 'curiosity', label: 'Curiosity & Riddles', icon: '🔬' },
+  { id: 'rhymes', label: 'Rhymes & Poems (100)', icon: '🎵' },
+  { id: 'places', label: 'Places & Safari (62)', icon: '🏛️' },
+  { id: 'reading', label: 'Phonics & Reading', icon: '📚' },
+  { id: 'quotes', label: '365 Daily Quotes', icon: '💬' },
+  { id: 'media', label: 'Videos & Instruments', icon: '🎬' },
+];
 
 const ADMIN_TABS = [
-  { id: 'control', label: 'App Control & Live Call', icon: '📡' },
-  { id: 'sessions', label: 'Sessions & Progress', icon: '💬' },
   { id: 'worlds', label: 'Adventure Worlds', icon: '🌍' },
-  { id: 'question', label: 'Questions', icon: '❓' },
-  { id: 'puzzle', label: 'Puzzles & Quests', icon: '🧩' },
-  { id: 'story', label: 'Stories', icon: '📖' },
-  { id: 'alphabet', label: 'ABC (Alphabets)', icon: '🔤' },
-  { id: 'varnamala', label: 'वर्णमाला (Varnamala)', icon: '🕉️' },
-  { id: 'counting', label: '123 (Counting)', icon: '🔢' },
-  { id: 'mystery_box', label: 'Mystery Box', icon: '🎁' },
-  { id: 'notifications', label: 'Notifications', icon: '🔔' },
+  { id: 'study_hub', label: 'Study Materials', icon: '📚' },
+  { id: 'keywords', label: 'Keyword Router', icon: '🔑' },
   { id: 'ai_models', label: 'AI Models & TTS/STT', icon: '⚙️' },
   { id: 'creator', label: 'AI Creator', icon: '✨' },
 ];
@@ -26,10 +46,14 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
   const mapSubTabToAdminTab = (sub) => {
     if (sub === 'progress') return 'sessions';
     if (sub === 'notifications') return 'notifications';
-    if (sub === 'study_materials') return 'worlds';
+    if (sub === 'study_materials') return 'study_hub';
     return 'control';
   };
   const [activeTab, setActiveTab] = useState(() => mapSubTabToAdminTab(routeSubTab));
+  const [activeStudyDomain, setActiveStudyDomain] = useState(() => {
+    const m = window.location.hash.match(/study_materials\/([a-z0-9_]+)/i);
+    return m ? m[1] : 'greetings';
+  });
 
   useEffect(() => {
     setActiveTab(mapSubTabToAdminTab(routeSubTab));
@@ -47,16 +71,56 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
   const [sessionsLoading, setSessionsLoading] = useState(false);
   const [selectedSession, setSelectedSession] = useState(null);
   const [inspectingMsg, setInspectingMsg] = useState(null);
+  const [ragCacheModal, setRagCacheModal] = useState(null);
   const [msgFilter, setMsgFilter] = useState('all');
   const [msgSearch, setMsgSearch] = useState('');
   const [copiedTrace, setCopiedTrace] = useState(false);
   const [ragStats, setRagStats] = useState({ total: 0 });
+  const [cacheStats, setCacheStats] = useState({ total_entries: 0, total_hits: 0, entries: [] });
+  const [govModalOpen, setGovModalOpen] = useState(false);
+  const [govTab, setGovTab] = useState('cache');
+  const [ctxFlags, setCtxFlags] = useState({ ctx_tool_select: 'on', ctx_memory: 'on', ctx_answer_cache: 'shadow' });
+  const [childMemories, setChildMemories] = useState([]);
+  const [memoryUserId, setMemoryUserId] = useState('');
+  const [auditLogs, setAuditLogs] = useState([]);
+
+  const loadGovernanceData = async (uid) => {
+    try {
+      const [cRes, fRes, aRes] = await Promise.all([
+        fetch('/api/admin/ai-cache'),
+        fetch('/api/admin/context-flags'),
+        fetch('/api/admin/audit-logs?limit=40'),
+      ]);
+      if (cRes.ok) setCacheStats(await cRes.json());
+      if (fRes.ok) {
+        const fd = await fRes.json();
+        if (fd.flags) setCtxFlags(fd.flags);
+      }
+      if (aRes.ok) {
+        const ad = await aRes.json();
+        setAuditLogs(ad.logs || []);
+      }
+      const targetUid = uid || memoryUserId || selectedSession?.user_id || '';
+      if (targetUid) {
+        setMemoryUserId(targetUid);
+        const mRes = await fetch(`/api/admin/kids/memories/${encodeURIComponent(targetUid)}`);
+        if (mRes.ok) {
+          const md = await mRes.json();
+          setChildMemories(md.memories || []);
+        }
+      }
+    } catch {}
+  };
+
   useEffect(() => {
     fetch('/api/kids/rag/stats').then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) setRagStats(d); }).catch(() => {});
+    fetch('/api/admin/ai-cache').then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) setCacheStats(d); }).catch(() => {});
   }, []);
   const [showMsgSuggestion, setShowMsgSuggestion] = useState(false);
   const [messages, setMessages] = useState([]);
   const [messagesLoading, setMessagesLoading] = useState(false);
+  const [deletingSessionKey, setDeletingSessionKey] = useState('');
+  const [deletingMsgId, setDeletingMsgId] = useState('');
 
   // AI Adventure Creator Studio
   const [advIdInput, setAdvIdInput] = useState('dino_island');
@@ -79,7 +143,7 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
     e.preventDefault();
     setCreatingAdv(true);
     try {
-      const res = await fetch('http://localhost:8090/adventure/create', {
+      const res = await fetch(`${AI_BRAIN_URL}/adventure/create`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -100,10 +164,12 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
     }
   };
 
-  const loadSessions = async () => {
+  const loadSessions = async (filterOverride) => {
     setSessionsLoading(true);
     try {
-      const res = await fetch('/api/admin/kids/sessions');
+      const f = filterOverride ?? sessionDateFilter;
+      const days = f === 'today' ? 1 : f === '7d' ? 7 : f === 'month' ? 30 : 0;
+      const res = await fetch(`/api/admin/kids/sessions?days=${days}&limit=100`);
       if (res.ok) {
         const data = await res.json();
         const list = data.sessions || [];
@@ -134,6 +200,70 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
       setMessages([]);
     } finally {
       setMessagesLoading(false);
+    }
+  };
+
+  const deleteSession = async (sessionKey) => {
+    if (!sessionKey || deletingSessionKey) return;
+    if (!window.confirm('Permanently delete this entire session and all its chat messages?')) return;
+    setDeletingSessionKey(sessionKey);
+    setError('');
+    try {
+      const res = await fetch(`/api/admin/kids/sessions/${encodeURIComponent(sessionKey)}`, { method: 'DELETE' });
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        setError(`Failed to delete session (${res.status})${errText ? `: ${errText}` : ''}`);
+        return;
+      }
+      setSessions((prev) => prev.filter((x) => x.session_key !== sessionKey));
+      if (selectedSession?.session_key === sessionKey) {
+        setSelectedSession(null);
+        setMessages([]);
+        setInspectingMsg(null);
+      }
+    } catch (err) {
+      setError(`Failed to delete session: ${err?.message || 'Network error'}`);
+    } finally {
+      setDeletingSessionKey('');
+    }
+  };
+
+  const deleteMessage = async (msg) => {
+    const msgId = msg?.id;
+    if (!msgId || deletingMsgId) return;
+    if (!window.confirm('Permanently delete this message line from the database?')) return;
+    setDeletingMsgId(String(msgId));
+    setError('');
+    try {
+      const res = await fetch(`/api/admin/kids/messages/${encodeURIComponent(msgId)}`, { method: 'DELETE' });
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        setError(`Failed to delete message (${res.status})${errText ? `: ${errText}` : ''}`);
+        return;
+      }
+      setMessages((prev) => prev.filter((x) => x.id !== msgId));
+      if (inspectingMsg?.id === msgId) {
+        setInspectingMsg(null);
+      }
+      if (selectedSession?.session_key) {
+        const targetKey = selectedSession.session_key;
+        setSessions((prev) =>
+          prev.map((s) =>
+            s.session_key === targetKey
+              ? { ...s, message_count: Math.max(0, Number(s.message_count || 0) - 1) }
+              : s
+          )
+        );
+        setSelectedSession((prev) =>
+          prev && prev.session_key === targetKey
+            ? { ...prev, message_count: Math.max(0, Number(prev.message_count || 0) - 1) }
+            : prev
+        );
+      }
+    } catch (err) {
+      setError(`Failed to delete message: ${err?.message || 'Network error'}`);
+    } finally {
+      setDeletingMsgId('');
     }
   };
 
@@ -299,18 +429,27 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
             <span>🧠 RAG Vectors: {ragStats?.total ?? 0}</span>
             <button
               type="button"
-              onClick={async () => {
-                try {
-                  const res = await fetch('/api/kids/rag/reindex-all', { method: 'POST' });
-                  if (res.ok) {
-                    const s = await fetch('/api/kids/rag/stats').then((r) => r.json());
-                    setRagStats(s);
-                  }
-                } catch {}
-              }}
+              onClick={() => setRagCacheModal('reindex')}
               style={{ border: '1px solid #93c5fd', background: '#fff', color: '#1d4ed8', borderRadius: '6px', padding: '2px 7px', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}
             >
               ↻ Re-index
+            </button>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: '#fefce8', border: '1px solid #fde68a', padding: '7px 12px', borderRadius: '10px', fontSize: '12px', color: '#854d0e', fontWeight: 700 }}>
+            <span>⚡ Cache: {cacheStats?.total_entries ?? 0} ({cacheStats?.total_hits ?? 0} hits)</span>
+            <button
+              type="button"
+              onClick={() => setRagCacheModal('manage')}
+              style={{ border: '1px solid #fcd34d', background: '#fff', color: '#854d0e', borderRadius: '6px', padding: '2px 7px', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}
+            >
+              Manage
+            </button>
+            <button
+              type="button"
+              onClick={() => setRagCacheModal('flush')}
+              style={{ border: '1px solid #fcd34d', background: '#fff', color: '#854d0e', borderRadius: '6px', padding: '2px 7px', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}
+            >
+              Flush
             </button>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: '#ecfdf5', border: '1px solid #a7f3d0', padding: '8px 14px', borderRadius: '10px', fontSize: '12px', color: '#047857', fontWeight: 600 }}>
@@ -320,10 +459,10 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
         </div>
       </div>
 
-      {/* Study Materials Tab Navigation (only shown on #/puruva_kids/study_materials) */}
+      {/* Top Workspace Tabs when on #/puruva_kids/study_materials */}
       {routeSubTab === 'study_materials' && (
-      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '20px', padding: '6px', background: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)' }}>
-        {ADMIN_TABS.filter((t) => !['control', 'sessions', 'notifications'].includes(t.id)).map((tab) => {
+      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', marginBottom: '20px', padding: '6px', background: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)' }}>
+        {ADMIN_TABS.map((tab) => {
           const isActive = activeTab === tab.id;
           return (
             <button
@@ -348,6 +487,22 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
             </button>
           );
         })}
+        <a
+          href="#/settings/learning_catalog"
+          style={{
+            marginLeft: 'auto',
+            padding: '8px 14px',
+            borderRadius: '8px',
+            background: '#eff6ff',
+            border: '1px solid #bfdbfe',
+            color: '#1d4ed8',
+            fontSize: '12.5px',
+            fontWeight: 700,
+            textDecoration: 'none',
+          }}
+        >
+          🏷️ Master Taxonomy (Subjects/Class/Courses/Tags)
+        </a>
       </div>
       )}
 
@@ -363,9 +518,27 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
             Session-Wise Kids Conversations (Kid Said ↔ AI Replied)
           </h3>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <input
+              type="text"
+              value={userIdInput}
+              onChange={(e) => setUserIdInput(e.target.value)}
+              placeholder="Child User UUID..."
+              style={{ padding: '6px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#fff', color: '#0f172a', fontSize: '12px', width: '180px' }}
+            />
+            <button
+              type="button"
+              onClick={fetchChildProgress}
+              style={{ padding: '6px 12px', borderRadius: '8px', border: 'none', background: '#0f766e', color: '#fff', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
+            >
+              Fetch Progress
+            </button>
             <select
               value={sessionDateFilter}
-              onChange={(e) => setSessionDateFilter(e.target.value)}
+              onChange={(e) => {
+                const v = e.target.value;
+                setSessionDateFilter(v);
+                loadSessions(v);
+              }}
               style={{ padding: '6px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12px', background: '#fff', color: '#0f172a' }}
             >
               <option value="today">Today</option>
@@ -379,10 +552,15 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
             </button>
           </div>
         </div>
+        {error && (
+          <div style={{ marginBottom: '12px', padding: '8px 12px', borderRadius: '8px', background: '#fef2f2', border: '1px solid #fecaca', color: '#dc2626', fontSize: '12.5px' }}>
+            {error}
+          </div>
+        )}
 
-        <div style={{ display: 'grid', gridTemplateColumns: '320px 1fr', gap: '16px', minHeight: '320px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '320px 1fr', gap: '16px', minHeight: '520px' }}>
           {/* Left: Sessions List */}
-          <div style={{ background: '#f8fafc', borderRadius: '10px', border: '1px solid #e2e8f0', overflowY: 'auto', maxHeight: '400px', padding: '8px' }}>
+          <div style={{ background: '#f8fafc', borderRadius: '10px', border: '1px solid #e2e8f0', overflowY: 'auto', minHeight: '520px', maxHeight: '600px', padding: '8px' }}>
             {(() => {
               const now = new Date();
               const filteredSessions = sessions.filter((s) => {
@@ -422,33 +600,40 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
                     borderRadius: '8px',
                     marginBottom: '6px',
                     cursor: 'pointer',
-                    background: active ? 'rgba(99, 102, 241, 0.22)' : 'transparent',
-                    border: active ? '1px solid rgba(99, 102, 241, 0.5)' : '1px solid transparent',
+                    background: active ? '#eef2ff' : '#ffffff',
+                    border: active ? '1.5px solid #4f46e5' : '1px solid #e2e8f0',
+                    boxShadow: active ? '0 2px 8px rgba(79, 70, 229, 0.14)' : 'none',
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <strong style={{ fontSize: '13px', color: '#f8fafc' }}>{s.child_name || 'Child'}</strong>
-                    <span style={{ fontSize: '11px', color: s.session_type === 'voice' ? '#34d399' : '#38bdf8', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    <strong style={{ fontSize: '13.5px', color: active ? '#312e81' : '#0f172a' }}>{s.child_name || 'Child'}</strong>
+                    <span style={{ fontSize: '11px', fontWeight: 700, color: s.session_type === 'voice' ? '#059669' : '#0284c7', display: 'flex', alignItems: 'center', gap: '4px' }}>
                       {s.session_type === 'voice' ? <Mic size={11} /> : <MessageCircle size={11} />}
                       {s.session_type}
                     </span>
                   </div>
-                  <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '4px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div style={{ fontSize: '11.5px', color: '#475569', marginTop: '4px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span>Messages: {s.message_count} • {s.last_activity ? new Date(s.last_activity).toLocaleString() : ''}</span>
                     <button
                       type="button"
-                      onClick={async (e) => {
+                      disabled={deletingSessionKey === s.session_key}
+                      onClick={(e) => {
                         e.stopPropagation();
-                        setSessions((prev) => prev.filter((x) => x.session_key !== s.session_key));
-                        if (selectedSession?.session_key === s.session_key) {
-                          setSelectedSession(null);
-                          setMessages([]);
-                        }
-                        await fetch(`/api/admin/kids/sessions/${encodeURIComponent(s.session_key)}`, { method: 'DELETE' }).catch(() => {});
+                        deleteSession(s.session_key);
                       }}
-                      style={{ border: 'none', background: 'rgba(239,68,68,0.18)', color: '#fca5a5', borderRadius: '4px', padding: '2px 6px', fontSize: '10.5px', cursor: 'pointer', fontWeight: 600 }}
+                      style={{
+                        border: '1px solid rgba(239,68,68,0.35)',
+                        background: 'rgba(239,68,68,0.12)',
+                        color: '#dc2626',
+                        borderRadius: '4px',
+                        padding: '2px 6px',
+                        fontSize: '10.5px',
+                        cursor: deletingSessionKey === s.session_key ? 'not-allowed' : 'pointer',
+                        fontWeight: 600,
+                        opacity: deletingSessionKey === s.session_key ? 0.6 : 1,
+                      }}
                     >
-                      Delete
+                      {deletingSessionKey === s.session_key ? 'Deleting...' : 'Delete'}
                     </button>
                   </div>
                 </div>
@@ -457,7 +642,7 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
           </div>
 
           {/* Right: Turn-by-Turn Transcript */}
-          <div style={{ background: '#0f172a', borderRadius: '10px', border: '1px solid #1e293b', padding: '14px', overflowY: 'auto', maxHeight: '400px' }}>
+          <div style={{ background: '#0f172a', borderRadius: '10px', border: '1px solid #1e293b', padding: '14px', overflowY: 'auto', minHeight: '520px', maxHeight: '600px' }}>
             {!selectedSession && (
               <div style={{ color: '#64748b', fontSize: '13px' }}>Select a session on the left to inspect what the child said and how Puruva AI replied.</div>
             )}
@@ -498,7 +683,7 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
               </div>
             )}
             {!messagesLoading && messages.filter((m) => {
-              if (msgFilter === 'tool' && !m.tool_name) return false;
+              if (msgFilter === 'tool' && (!m.tool_name || m.tool_name === 'none')) return false;
               if (msgFilter === 'rag' && !m.rag_used) return false;
               if (msgSearch.trim()) {
                 const q = msgSearch.trim().toLowerCase();
@@ -508,6 +693,22 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
               return true;
             }).map((m, idx) => {
               const isKid = m.role === 'user';
+              const task = m.agent_task || '';
+              const isLocalNonLlm = !isKid && ['local_greeting', 'inactivity_nudge', 'direct_tts', 'voice_control'].includes(task);
+              const isCacheHit = Boolean(m.cache_hit || task === 'text_chat_cache_hit');
+              const isFallback = task === 'text_chat_fallback';
+              const realTotalTok = Number(m.input_tokens || 0) + Number(m.output_tokens || 0);
+              const badgeLabel = isKid
+                ? null
+                : isLocalNonLlm
+                  ? (task === 'local_greeting' ? '👋 Local Greeting (No LLM • 0 tok)' : task === 'inactivity_nudge' ? '⏱️ Nudge (Direct TTS • 0 tok)' : '🔊 Direct TTS (No LLM)')
+                  : isCacheHit
+                    ? '⚡ Cache Hit (0 LLM tok)'
+                    : isFallback
+                      ? '🛡️ Fallback (0 LLM tok)'
+                      : realTotalTok > 0
+                        ? `🤖 LLM • ${realTotalTok} tok`
+                        : (task === 'safety_blocked' ? '🚫 Blocked Pre-LLM' : null);
               return (
                 <div
                   key={m.id || idx}
@@ -519,8 +720,28 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
                     border: `1px solid ${isKid ? 'rgba(56, 189, 248, 0.3)' : 'rgba(167, 139, 250, 0.3)'}`,
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', marginBottom: '4px', color: isKid ? '#7dd3fc' : '#c4b5fd', fontWeight: 700 }}>
-                    <span>{isKid ? '👧 Kid Said' : '🤖 Puruva AI Replied'}</span>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', marginBottom: '4px', color: isKid ? '#7dd3fc' : '#c4b5fd', fontWeight: 700, gap: '8px', flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                      <span>{isKid ? '👧 Kid Said' : '🤖 Puruva AI Replied'}</span>
+                      {badgeLabel && (
+                        <span style={{
+                          padding: '1px 7px',
+                          borderRadius: '999px',
+                          fontSize: '10px',
+                          fontWeight: 700,
+                          background: isLocalNonLlm || isCacheHit ? 'rgba(16, 185, 129, 0.18)' : isFallback ? 'rgba(245, 158, 11, 0.2)' : 'rgba(99, 102, 241, 0.25)',
+                          color: isLocalNonLlm || isCacheHit ? '#6ee7b7' : isFallback ? '#fcd34d' : '#c7d2fe',
+                          border: `1px solid ${isLocalNonLlm || isCacheHit ? 'rgba(16,185,129,0.4)' : isFallback ? 'rgba(245,158,11,0.4)' : 'rgba(99,102,241,0.45)'}`,
+                        }}>
+                          {badgeLabel}
+                        </span>
+                      )}
+                      {m.tool_name && m.tool_name !== 'none' && (
+                        <span style={{ padding: '1px 7px', borderRadius: '999px', fontSize: '10px', fontWeight: 700, background: 'rgba(59,130,246,0.2)', color: '#93c5fd', border: '1px solid rgba(59,130,246,0.4)' }}>
+                          🔧 {m.tool_name}
+                        </span>
+                      )}
+                    </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                       <span style={{ color: '#64748b', fontWeight: 400 }}>
                         {m.created_at ? new Date(m.created_at).toLocaleTimeString() : ''}
@@ -532,6 +753,29 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
                       >
                         Details
                       </button>
+                      {m.id && (
+                        <button
+                          type="button"
+                          disabled={deletingMsgId === String(m.id)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            deleteMessage(m);
+                          }}
+                          style={{
+                            border: '1px solid rgba(239,68,68,0.4)',
+                            background: 'rgba(239,68,68,0.16)',
+                            color: '#fca5a5',
+                            borderRadius: '6px',
+                            padding: '2px 8px',
+                            fontSize: '10.5px',
+                            cursor: deletingMsgId === String(m.id) ? 'not-allowed' : 'pointer',
+                            fontWeight: 600,
+                            opacity: deletingMsgId === String(m.id) ? 0.6 : 1,
+                          }}
+                        >
+                          {deletingMsgId === String(m.id) ? 'Deleting...' : 'Delete'}
+                        </button>
+                      )}
                     </div>
                   </div>
                   <div style={{ fontSize: '13.5px', color: '#f1f5f9', lineHeight: 1.45 }}>{m.content}</div>
@@ -542,96 +786,175 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
         </div>
 
         <KidsModal
-          open={!!inspectingMsg}
-          onClose={() => setInspectingMsg(null)}
-          title="Request / Response Telemetry Details"
-          maxWidth="720px"
+          open={govModalOpen}
+          onClose={() => setGovModalOpen(false)}
+          title="🛡️ Context Engine, Cache, Child Memories & Audit Log"
+          maxWidth="1050px"
         >
-          {inspectingMsg && (() => {
-            const inTok = inspectingMsg.input_tokens || Math.max(40, Math.round((inspectingMsg.content || '').length * 1.4));
-            const outTok = inspectingMsg.output_tokens || Math.max(30, Math.round((inspectingMsg.content || '').length * 1.1));
-            const totalTok = inTok + outTok;
-            const bill = ((inTok * 0.00015 + outTok * 0.0006) / 1000).toFixed(5);
-            const temp = inspectingMsg.temperature ?? 0.4;
-            const acc = inspectingMsg.accuracy ?? 96;
-            const tool = inspectingMsg.tool_name || 'kids_companion_chat';
-            const agentTask = inspectingMsg.agent_task || (inspectingMsg.rag_used ? 'rag_answer' : 'direct_chat');
-            const toolReason = inspectingMsg.tool_reason || 'Matched kids companion intent and active session context.';
-            const ragUsed = Boolean(inspectingMsg.rag_used);
-            const embeddingInfo = inspectingMsg.embedding_info || (ragUsed ? 'Vector search + embedding lookup executed' : 'No vector search needed for this turn');
-            return (
-              <div style={{ display: 'grid', gap: '10px', fontSize: '12.5px', color: '#334155' }}>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: '8px' }}>
-                  <div style={{ background: '#f8fafc', padding: '8px', borderRadius: '8px', border: '1px solid #e2e8f0' }}><strong>Input Tokens</strong><div>{inTok}</div></div>
-                  <div style={{ background: '#f8fafc', padding: '8px', borderRadius: '8px', border: '1px solid #e2e8f0' }}><strong>Output Tokens</strong><div>{outTok}</div></div>
-                  <div style={{ background: '#f8fafc', padding: '8px', borderRadius: '8px', border: '1px solid #e2e8f0' }}><strong>Total Tokens</strong><div>{totalTok}</div></div>
-                  <div style={{ background: '#f8fafc', padding: '8px', borderRadius: '8px', border: '1px solid #e2e8f0' }}><strong>Token Bill</strong><div>${bill}</div></div>
-                  <div style={{ background: '#f8fafc', padding: '8px', borderRadius: '8px', border: '1px solid #e2e8f0' }}><strong>Temperature</strong><div>{temp}</div></div>
-                  <div style={{ background: '#f8fafc', padding: '8px', borderRadius: '8px', border: '1px solid #e2e8f0' }}><strong>Accuracy</strong><div>{acc}%</div></div>
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', background: '#f8fafc', padding: '10px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                  <div><strong>Agent Task:</strong> <code>{agentTask}</code></div>
-                  <div><strong>Tool Called:</strong> <code>{tool}</code></div>
-                  <div style={{ gridColumn: '1 / -1' }}><strong>Why Tool Selected:</strong> {toolReason}</div>
-                  <div style={{ gridColumn: '1 / -1' }}><strong>RAG / Vector Search / Embedding:</strong> {ragUsed ? '✅ Yes' : '❌ No'} — {embeddingInfo}</div>
-                </div>
-                {(inspectingMsg.tool_args || inspectingMsg.tool_result) && (
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                    <div>
-                      <strong>Tool Arguments:</strong>
-                      <pre style={{ background: '#0f172a', color: '#e2e8f0', padding: '8px', borderRadius: '8px', overflowX: 'auto', fontSize: '11px', margin: '4px 0 0' }}>
-                        {inspectingMsg.tool_args || '{}'}
-                      </pre>
-                    </div>
-                    <div>
-                      <strong>Tool Output (What Showed):</strong>
-                      <pre style={{ background: '#0f172a', color: '#a7f3d0', padding: '8px', borderRadius: '8px', overflowX: 'auto', fontSize: '11px', margin: '4px 0 0' }}>
-                        {inspectingMsg.tool_result || 'N/A'}
-                      </pre>
-                    </div>
-                  </div>
-                )}
-                <div>
-                  <strong>LLM Request Payload:</strong>
-                  <pre style={{ background: '#0f172a', color: '#e2e8f0', padding: '10px', borderRadius: '8px', overflowX: 'auto', fontSize: '11.5px', maxHeight: '160px' }}>
-                    {inspectingMsg.request_payload || JSON.stringify({ session_key: selectedSession?.session_key, role: inspectingMsg.role, content: inspectingMsg.content, tool }, null, 2)}
-                  </pre>
-                </div>
-                <div>
-                  <strong>LLM Response Payload:</strong>
-                  <pre style={{ background: '#0f172a', color: '#fde68a', padding: '10px', borderRadius: '8px', overflowX: 'auto', fontSize: '11.5px', maxHeight: '160px' }}>
-                    {inspectingMsg.response_payload || inspectingMsg.content || ''}
-                  </pre>
-                </div>
-                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    onClick={() => setShowMsgSuggestion(true)}
-                    style={{ padding: '7px 14px', borderRadius: '8px', border: 'none', background: '#2563eb', color: '#fff', fontWeight: 600, cursor: 'pointer' }}
+          <div style={{ display: 'grid', gap: '14px', fontSize: '12.5px', color: '#0f172a' }}>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', background: '#f8fafc', padding: '10px', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
+              <strong>Runtime Flags:</strong>
+              {[
+                ['ctx_tool_select', 'Tool Select'],
+                ['ctx_memory', 'Vector Memory'],
+                ['ctx_answer_cache', 'Answer Cache'],
+              ].map(([k, lbl]) => (
+                <label key={k} style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <span>{lbl}:</span>
+                  <select
+                    value={ctxFlags[k] || 'on'}
+                    onChange={(e) => setCtxFlags((p) => ({ ...p, [k]: e.target.value }))}
+                    style={{ padding: '3px 6px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }}
                   >
-                    ✨ AI Improvement Suggestion
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigator.clipboard?.writeText(JSON.stringify(inspectingMsg, null, 2));
-                      setCopiedTrace(true);
-                      setTimeout(() => setCopiedTrace(false), 1800);
-                    }}
-                    style={{ padding: '7px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#f8fafc', color: '#0f172a', fontWeight: 600, cursor: 'pointer' }}
-                  >
-                    {copiedTrace ? '✅ Copied!' : '📋 Copy Trace JSON'}
-                  </button>
-                </div>
-                {showMsgSuggestion && (
-                  <div style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46', padding: '10px', borderRadius: '8px' }}>
-                    💡 Keep kid replies under 2–3 short sentences, reference their saved long-term memory, and pass <code>age</code> + <code>class_level</code> into <code>{tool}</code> for higher accuracy.
+                    <option value="off">off</option>
+                    <option value="shadow">shadow</option>
+                    <option value="on">on</option>
+                  </select>
+                </label>
+              ))}
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await fetch('/api/admin/context-flags', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      ctxToolSelect: ctxFlags.ctx_tool_select,
+                      ctxMemory: ctxFlags.ctx_memory,
+                      ctxAnswerCache: ctxFlags.ctx_answer_cache,
+                    }),
+                  });
+                  if (res.ok) window.alert('Context Engine flags saved (takes effect within 60s).');
+                }}
+                style={{ padding: '4px 10px', borderRadius: '6px', border: 'none', background: '#2563eb', color: '#fff', fontWeight: 700, cursor: 'pointer' }}
+              >
+                Save Flags
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', gap: '8px' }}>
+              {[
+                { id: 'cache', label: `⚡ Answer Cache (${cacheStats?.entries?.length ?? 0})` },
+                { id: 'memories', label: `🧠 Child Memories (${childMemories.length})` },
+                { id: 'audit', label: `📜 Audit Log (${auditLogs.length})` },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setGovTab(t.id)}
+                  style={{
+                    padding: '6px 12px',
+                    borderRadius: '8px',
+                    border: `1px solid ${govTab === t.id ? '#4f46e5' : '#cbd5e1'}`,
+                    background: govTab === t.id ? '#eef2ff' : '#fff',
+                    color: govTab === t.id ? '#312e81' : '#334155',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            {govTab === 'cache' && (
+              <div style={{ maxHeight: '360px', overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '8px' }}>
+                {(cacheStats?.entries || []).length === 0 ? (
+                  <div style={{ color: '#64748b', padding: '12px' }}>No cached answers yet.</div>
+                ) : (cacheStats.entries || []).map((e) => (
+                  <div key={e.id} style={{ padding: '8px', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', gap: '10px', alignItems: 'center' }}>
+                    <div style={{ flex: 1 }}>
+                      <div><strong>Q:</strong> {e.question_norm} <span style={{ color: '#64748b', fontSize: '11px' }}>• hits: {e.hits} • status: {e.quality}</span></div>
+                      <div style={{ color: '#334155', marginTop: '2px' }}><strong>A:</strong> {e.answer_text}</div>
+                    </div>
+                    {e.quality !== 'blocked' && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await fetch(`/api/admin/ai-cache/${e.id}/block`, { method: 'POST' });
+                          loadGovernanceData();
+                        }}
+                        style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid #fecaca', background: '#fef2f2', color: '#dc2626', fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        Block
+                      </button>
+                    )}
                   </div>
-                )}
+                ))}
               </div>
-            );
-          })()}
+            )}
+
+            {govTab === 'memories' && (
+              <div style={{ display: 'grid', gap: '8px' }}>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <input
+                    type="text"
+                    value={memoryUserId}
+                    onChange={(e) => setMemoryUserId(e.target.value)}
+                    placeholder="Child User UUID..."
+                    style={{ flex: 1, padding: '6px 10px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => loadGovernanceData(memoryUserId)}
+                    style={{ padding: '6px 12px', borderRadius: '6px', border: 'none', background: '#0f766e', color: '#fff', fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    Load Memories
+                  </button>
+                  {memoryUserId && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!window.confirm('Forget ALL stored memories for this child permanently?')) return;
+                        await fetch(`/api/admin/kids/memories/user/${encodeURIComponent(memoryUserId)}`, { method: 'DELETE' });
+                        loadGovernanceData(memoryUserId);
+                      }}
+                      style={{ padding: '6px 12px', borderRadius: '6px', border: '1px solid #fecaca', background: '#fef2f2', color: '#dc2626', fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      Forget Child
+                    </button>
+                  )}
+                </div>
+                <div style={{ maxHeight: '320px', overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '8px' }}>
+                  {childMemories.length === 0 ? (
+                    <div style={{ color: '#64748b', padding: '12px' }}>No stored vector memories for this child.</div>
+                  ) : childMemories.map((m) => (
+                    <div key={m.id} style={{ padding: '8px', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                      <div>
+                        <span style={{ background: '#eef2ff', color: '#3730a3', padding: '1px 6px', borderRadius: '4px', fontSize: '11px', fontWeight: 700, marginRight: '6px' }}>{m.kind}</span>
+                        <span>{m.text}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await fetch(`/api/admin/kids/memories/${m.id}`, { method: 'DELETE' });
+                          loadGovernanceData(memoryUserId);
+                        }}
+                        style={{ padding: '3px 8px', borderRadius: '6px', border: '1px solid #fecaca', background: '#fef2f2', color: '#dc2626', fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {govTab === 'audit' && (
+              <div style={{ maxHeight: '360px', overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '8px' }}>
+                {auditLogs.length === 0 ? (
+                  <div style={{ color: '#64748b', padding: '12px' }}>No audit entries recorded yet.</div>
+                ) : auditLogs.map((l) => (
+                  <div key={l.id} style={{ padding: '6px 8px', borderBottom: '1px solid #f1f5f9', fontSize: '12px' }}>
+                    <strong>{l.action}</strong> • <code>{l.target_type}:{l.target_id}</code> • <span style={{ color: '#64748b' }}>{l.details} ({l.created_at ? new Date(l.created_at).toLocaleString() : ''})</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </KidsModal>
+
+        <TelemetryDetailsModal inspectingMsg={inspectingMsg} onClose={() => setInspectingMsg(null)} />
       </div>
       )}
 
@@ -667,7 +990,21 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
                 <input value={editingAdv.title_hi || ''} onChange={(e) => setEditingAdv({ ...editingAdv, title_hi: e.target.value })} placeholder="Title (Hindi)" style={{ padding: '8px', borderRadius: '6px', border: '1px solid #334155', background: '#020617', color: '#fff', fontSize: '12.5px' }} />
                 <input value={editingAdv.emoji || ''} onChange={(e) => setEditingAdv({ ...editingAdv, emoji: e.target.value })} placeholder="Icon Emoji" style={{ padding: '8px', borderRadius: '6px', border: '1px solid #334155', background: '#020617', color: '#fff', fontSize: '12.5px' }} />
                 <input value={editingAdv.image_url || ''} onChange={(e) => setEditingAdv({ ...editingAdv, image_url: e.target.value })} placeholder="Image URL (optional)" style={{ padding: '8px', borderRadius: '6px', border: '1px solid #334155', background: '#020617', color: '#fff', fontSize: '12.5px' }} />
-                <select value={editingAdv.difficulty || 'Easy'} onChange={(e) => setEditingAdv({ ...editingAdv, difficulty: e.target.value })} style={{ padding: '8px', borderRadius: '6px', border: '1px solid #334155', background: '#020617', color: '#fff', fontSize: '12.5px' }}>
+                <input
+              type="text"
+              value={userIdInput}
+              onChange={(e) => setUserIdInput(e.target.value)}
+              placeholder="Child User UUID..."
+              style={{ padding: '6px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#fff', color: '#0f172a', fontSize: '12px', width: '180px' }}
+            />
+            <button
+              type="button"
+              onClick={fetchChildProgress}
+              style={{ padding: '6px 12px', borderRadius: '8px', border: 'none', background: '#0f766e', color: '#fff', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
+            >
+              Fetch Progress
+            </button>
+            <select value={editingAdv.difficulty || 'Easy'} onChange={(e) => setEditingAdv({ ...editingAdv, difficulty: e.target.value })} style={{ padding: '8px', borderRadius: '6px', border: '1px solid #334155', background: '#020617', color: '#fff', fontSize: '12.5px' }}>
                   <option value="Easy">Easy</option>
                   <option value="Medium">Medium</option>
                   <option value="Hard">Hard</option>
@@ -834,81 +1171,59 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
       </div>
       )}
 
-      {activeTab === 'question' && (
-        <KidsResourceManager
-          activeTypes={['question']}
-          heading="Questions & Quizzes (Age Group → Language/Category → Difficulty → Tags)"
-          icon={<HelpCircle size={18} color="#38bdf8" />}
-          onVersionChange={setContentSyncVersion}
-          ageGroups={ageGroups}
-          onAgeGroupsChanged={loadAgeGroups}
-        />
+      {activeTab === 'study_hub' && (
+        <div style={{ display: 'grid', gridTemplateColumns: '235px 1fr', gap: '16px', alignItems: 'start' }}>
+          <div style={{ background: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '10px', position: 'sticky', top: '12px' }}>
+            <div style={{ fontSize: '11.5px', fontWeight: 800, color: '#64748b', padding: '4px 8px 8px', textTransform: 'uppercase' }}>
+              📚 Study Categories ({STUDY_MENU_ITEMS.length})
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
+              {STUDY_MENU_ITEMS.map((item) => {
+                const selected = activeStudyDomain === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveStudyDomain(item.id);
+                      window.location.hash = `#/puruva_kids/study_materials/${item.id}`;
+                    }}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      padding: '8px 10px',
+                      borderRadius: '8px',
+                      border: 'none',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      fontSize: '13px',
+                      fontWeight: selected ? 700 : 500,
+                      background: selected ? 'linear-gradient(135deg, #2563eb, #7c3aed)' : 'transparent',
+                      color: selected ? '#ffffff' : '#334155',
+                    }}
+                  >
+                    <span>{item.icon}</span>
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div style={{ minWidth: 0 }}>
+            {activeStudyDomain === 'greetings' && <GreetingsPage />}
+            {activeStudyDomain === 'drawings' && <DrawingStudioPage onVersionChange={setContentSyncVersion} />}
+            {activeStudyDomain === 'stories' && <StoriesScenesPage onVersionChange={setContentSyncVersion} />}
+            {activeStudyDomain !== 'drawings' && activeStudyDomain !== 'stories' && (
+              <GenericTypedStudyPage domain={activeStudyDomain} onVersionChange={setContentSyncVersion} />
+            )}
+          </div>
+        </div>
       )}
 
-      {activeTab === 'puzzle' && (
-        <KidsResourceManager
-          activeTypes={['puzzle', 'quest']}
-          heading="Puzzles & Adventure Quests"
-          icon={<Puzzle size={18} color="#a78bfa" />}
-          onVersionChange={setContentSyncVersion}
-          ageGroups={ageGroups}
-          onAgeGroupsChanged={loadAgeGroups}
-        />
-      )}
-
-      {activeTab === 'story' && (
-        <KidsResourceManager
-          activeTypes={['story']}
-          heading="Moral & Interactive Stories (Screen-Wise)"
-          icon={<BookOpen size={18} color="#34d399" />}
-          onVersionChange={setContentSyncVersion}
-          ageGroups={ageGroups}
-          onAgeGroupsChanged={loadAgeGroups}
-        />
-      )}
-
-      {activeTab === 'alphabet' && (
-        <KidsResourceManager
-          activeTypes={['alphabet']}
-          heading="Screen-Wise ABC (Alphabets A-Z)"
-          icon={<Sparkles size={18} color="#6366f1" />}
-          onVersionChange={setContentSyncVersion}
-          ageGroups={ageGroups}
-          onAgeGroupsChanged={loadAgeGroups}
-        />
-      )}
-
-      {activeTab === 'varnamala' && (
-        <KidsResourceManager
-          activeTypes={['varnamala']}
-          heading="Screen-Wise हिंदी वर्णमाला (Varnamala)"
-          icon={<Sparkles size={18} color="#f59e0b" />}
-          onVersionChange={setContentSyncVersion}
-          ageGroups={ageGroups}
-          onAgeGroupsChanged={loadAgeGroups}
-        />
-      )}
-
-      {activeTab === 'counting' && (
-        <KidsResourceManager
-          activeTypes={['counting']}
-          heading="Screen-Wise 123 (Counting 1-100)"
-          icon={<Sparkles size={18} color="#10b981" />}
-          onVersionChange={setContentSyncVersion}
-          ageGroups={ageGroups}
-          onAgeGroupsChanged={loadAgeGroups}
-        />
-      )}
-
-      {activeTab === 'mystery_box' && (
-        <KidsResourceManager
-          activeTypes={['mystery_box']}
-          heading="Mystery Box Challenges"
-          icon={<Gift size={18} color="#f59e0b" />}
-          onVersionChange={setContentSyncVersion}
-          ageGroups={ageGroups}
-          onAgeGroupsChanged={loadAgeGroups}
-        />
+      {activeTab === 'keywords' && (
+        <KeywordRouterPage onVersionChange={setContentSyncVersion} />
       )}
 
       {activeTab === 'notifications' && (
@@ -952,6 +1267,31 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
         )}
       </div>
       )}
+      <RagCacheActionModal
+        actionType={ragCacheModal}
+        ragCount={ragStats?.total ?? 0}
+        cacheCount={cacheStats?.total_entries ?? 0}
+        cacheHits={cacheStats?.total_hits ?? 0}
+        onClose={() => setRagCacheModal(null)}
+        onConfirm={async (type) => {
+          const token = localStorage.getItem('admin_token') || localStorage.getItem('token') || '';
+          const headers = { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+          if (type === 'reindex') {
+            const res = await fetch('/api/kids/rag/reindex-all', { method: 'POST', headers, body: '{}' });
+            const s = await fetch('/api/kids/rag/stats').then((r) => r.json());
+            setRagStats(s);
+            if (!res.ok) throw new Error(`Re-index failed (${res.status})`);
+          } else if (type === 'manage') {
+            const c = await fetch('/api/admin/ai-cache', { headers }).then((r) => r.json());
+            setCacheStats(c);
+          } else if (type === 'flush') {
+            const res = await fetch('/api/admin/ai-cache', { method: 'DELETE', headers });
+            if (!res.ok) throw new Error(`Flush failed (${res.status})`);
+            const c = await fetch('/api/admin/ai-cache', { headers }).then((r) => r.json());
+            setCacheStats(c);
+          }
+        }}
+      />
     </div>
   );
 }

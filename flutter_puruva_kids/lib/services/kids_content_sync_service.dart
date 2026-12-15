@@ -27,6 +27,20 @@ class KidsContentSyncService extends ChangeNotifier {
   List<Map<String, dynamic>> _alphabets = [];
   List<Map<String, dynamic>> _varnamala = [];
   List<Map<String, dynamic>> _counting = [];
+  List<Map<String, dynamic>> _weekdays = [];
+  List<Map<String, dynamic>> _months = [];
+  List<Map<String, dynamic>> _clockTime = [];
+  List<Map<String, dynamic>> _drawingSketches = [];
+  List<Map<String, dynamic>> _habits = [];
+  List<Map<String, dynamic>> _rhymes = [];
+  List<Map<String, dynamic>> _places = [];
+  List<Map<String, dynamic>> _dailyQuotes = [];
+  List<Map<String, dynamic>> _mathsTables = [];
+  List<Map<String, dynamic>> _curiosity = [];
+  List<Map<String, dynamic>> _readingWords = [];
+  List<Map<String, dynamic>> _videos = [];
+  List<Map<String, dynamic>> _instruments = [];
+  List<Map<String, dynamic>> _flashcards = [];
   List<Map<String, dynamic>> _learningCatalogItems = [];
   List<Map<String, dynamic>> _notifications = [];
 
@@ -35,11 +49,25 @@ class KidsContentSyncService extends ChangeNotifier {
   List<Map<String, dynamic>> get questions => _questions;
   List<Map<String, dynamic>> get puzzles => _puzzles;
   List<Map<String, dynamic>> get quests => _quests;
+  List<Map<String, dynamic>> get mathsTables => _mathsTables;
+  List<Map<String, dynamic>> get curiosity => _curiosity;
+  List<Map<String, dynamic>> get readingWords => _readingWords;
+  List<Map<String, dynamic>> get videos => _videos;
+  List<Map<String, dynamic>> get instruments => _instruments;
+  List<Map<String, dynamic>> get flashcards => _flashcards;
   List<Map<String, dynamic>> get stories => _stories;
   List<Map<String, dynamic>> get mysteryBoxes => _mysteryBoxes;
   List<Map<String, dynamic>> get alphabets => _alphabets;
   List<Map<String, dynamic>> get varnamala => _varnamala;
   List<Map<String, dynamic>> get counting => _counting;
+  List<Map<String, dynamic>> get weekdays => _weekdays;
+  List<Map<String, dynamic>> get months => _months;
+  List<Map<String, dynamic>> get clockTime => _clockTime;
+  List<Map<String, dynamic>> get drawingSketches => _drawingSketches;
+  List<Map<String, dynamic>> get habits => _habits;
+  List<Map<String, dynamic>> get rhymes => _rhymes;
+  List<Map<String, dynamic>> get places => _places;
+  List<Map<String, dynamic>> get dailyQuotes => _dailyQuotes;
   List<Map<String, dynamic>> get learningCatalogItems => _learningCatalogItems;
   List<Map<String, dynamic>> get notifications => _notifications;
 
@@ -104,6 +132,20 @@ class KidsContentSyncService extends ChangeNotifier {
     _alphabets = _toList(data['alphabets']);
     _varnamala = _toList(data['varnamala']);
     _counting = _toList(data['counting']);
+    _weekdays = _toList(data['weekdays']);
+    _months = _toList(data['months']);
+    _clockTime = _toList(data['clock_time']);
+    _drawingSketches = _toList(data['drawing_sketches']);
+    _habits = _toList(data['habits']);
+    _rhymes = _toList(data['rhymes']);
+    _places = _toList(data['places']);
+    _dailyQuotes = _toList(data['daily_quotes']);
+    _mathsTables = _toList(data['maths_tables']);
+    _curiosity = _toList(data['curiosity']);
+    _readingWords = _toList(data['reading_words']);
+    _videos = _toList(data['videos']);
+    _instruments = _toList(data['instruments']);
+    _flashcards = _toList(data['flashcards']);
     _learningCatalogItems = _toList(data['learning_catalog_items']);
     _notifications = _toList(data['notifications']);
   }

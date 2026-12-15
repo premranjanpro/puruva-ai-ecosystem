@@ -8,7 +8,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-pruva}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_this_password}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - puruva_pg:/var/lib/postgresql/data
       - ./database/create_phase2_vector_memory.sql:/docker-entrypoint-initdb.d/01_phase2_vector_memory.sql:ro
@@ -23,7 +23,7 @@ services:
     container_name: puruva_redis
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -59,6 +59,7 @@ services:
       Otp__Provider: Mock
       Redis__Configuration: redis:6379
       AI_AGENT_HTTP_URL: http://ai-brain:8090
+      AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:-puruva_internal_service_token_change_me}
     depends_on:
       postgres:
         condition: service_healthy
@@ -78,12 +79,17 @@ services:
     command: ["python", "text_chat_server.py"]
     environment:
       HELLO_API_URL: http://api:8080
+      AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:-puruva_internal_service_token_change_me}
       AI_TEXT_CHAT_PORT: "8090"
       REDIS_URL: redis://redis:6379/0
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       GROQ_MODEL: ${GROQ_MODEL:-qwen/qwen3.8-27b}
-      OMP_NUM_THREADS: "1"
-      ORT_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "2"
+      ORT_NUM_THREADS: "2"
+      USE_DENSE_EMBEDDINGS: "true"
+      EMBEDDING_MODEL: "intfloat/multilingual-e5-small"
+    volumes:
+      - C:/Users/pc/.cache/huggingface:/root/.cache/huggingface
     depends_on:
       - api
       - redis
@@ -102,11 +108,16 @@ services:
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-devkey}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-devsecretkeyshouldbe48characterslongforsecurity!}
       HELLO_API_URL: http://api:8080
+      AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:-puruva_internal_service_token_change_me}
       REDIS_URL: redis://redis:6379/0
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       GROQ_MODEL: ${GROQ_MODEL:-qwen/qwen3.8-27b}
-      OMP_NUM_THREADS: "1"
-      ORT_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "2"
+      ORT_NUM_THREADS: "2"
+      USE_DENSE_EMBEDDINGS: "true"
+      EMBEDDING_MODEL: "intfloat/multilingual-e5-small"
+    volumes:
+      - C:/Users/pc/.cache/huggingface:/root/.cache/huggingface
     depends_on:
       - livekit
       - api

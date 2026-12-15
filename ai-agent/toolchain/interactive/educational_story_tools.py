@@ -13,40 +13,17 @@ Supports:
 4. Smart Activity History & Anti-Repetition Engine.
 """
 
-import os
 import json
 import random
 import logging
 from typing import Annotated, Dict, Any, List, Optional
 from livekit.agents import llm
+from mcp_server.kids_content_client import KidsContentClient, _parse_json_field
 
 logger = logging.getLogger("toolchain.interactive.educational")
-
-DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data")
-KIDS_DATA_DIR = os.path.join(DATA_DIR, "kids")
-
-def _load_json(primary_file: str, fallback_file: str) -> List[Dict[str, Any]]:
-    # Check kids directory first, then root data directory
-    p1 = os.path.join(KIDS_DATA_DIR, primary_file)
-    if os.path.exists(p1):
-        try:
-            with open(p1, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception as e:
-            logger.warning(f"Failed to load {p1}: {e}")
-
-    p2 = os.path.join(DATA_DIR, fallback_file)
-    if os.path.exists(p2):
-        try:
-            with open(p2, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception as e:
-            logger.error(f"Failed to load {p2}: {e}")
-    return []
-
-LEARNING_CARDS = _load_json("learning_cards.json", "learning_cards_bank.json")
-RHYMES = _load_json("rhymes.json", "rhymes_bank.json")
-STORIES = _load_json("stories.json", "stories_bank.json")
+LEARNING_CARDS: List[Dict[str, Any]] = []
+RHYMES: List[Dict[str, Any]] = []
+STORIES: List[Dict[str, Any]] = []
 
 
 class EducationalStoryToolsMixin:
@@ -91,17 +68,26 @@ class EducationalStoryToolsMixin:
         clean_item = item_name.lower().strip()
         clean_cat = category.lower().strip()
 
+        client = KidsContentClient.get_instance()
+        await client.ensure_synced()
+        cards_pool = [
+            {**_parse_json_field(c.get("config_json"), {}), "id": c.get("id"), "english_name": c.get("title")}
+            for c in client._flashcards
+        ] or LEARNING_CARDS
+        if not cards_pool:
+            return "Chalo aaj kuch naya seekhte hain — Lion, Mango, ya Train ke baare mein poochho!"
+
         matched = None
         if clean_item:
-            for card in LEARNING_CARDS:
-                if clean_item in card.get("english_name", "").lower() or clean_item in card.get("hindi_name", "").lower():
+            for card in cards_pool:
+                if clean_item in str(card.get("english_name", "")).lower() or clean_item in str(card.get("hindi_name", "")).lower():
                     matched = card
                     break
 
         if not matched:
-            pool = [c for c in LEARNING_CARDS if clean_cat in ["any", "", "all"] or c.get("category", "").lower() == clean_cat or clean_cat in c.get("category", "").lower()]
+            pool = [c for c in cards_pool if clean_cat in ["any", "", "all"] or clean_cat in str(c.get("category", "")).lower()]
             if not pool:
-                pool = LEARNING_CARDS
+                pool = cards_pool
             seen = self.session_data["activity_history"]["seen_ids"]
             available = [c for c in pool if c.get("id") not in seen]
             matched = random.choice(available if available else pool)
@@ -216,19 +202,8 @@ class EducationalStoryToolsMixin:
         except Exception:
             matched = None
 
-        if not matched and clean_name:
-            for s in STORIES:
-                if clean_name in s.get("title", "").lower() or clean_name in s.get("hindi_title", "").lower():
-                    matched = s
-                    break
-
         if not matched:
-            pool = [s for s in STORIES if clean_cat in ["any", "", "all"] or clean_cat in s.get("category", "").lower()]
-            if not pool:
-                pool = STORIES
-            seen = self.session_data["activity_history"]["seen_ids"]
-            available = [s for s in pool if s.get("id") not in seen]
-            matched = random.choice(available if available else pool)
+            return "Ek jungle mein ek pyara sher aur nanha chuha rehte the — chalo milkar aage ki kahani banate hain!"
 
         self.session_data["activity_history"]["seen_ids"].append(matched.get("id", ""))
         self.session_data["activity_history"]["last_type"] = "story"
@@ -428,17 +403,33 @@ class EducationalStoryToolsMixin:
         clean_name = rhyme_name.lower().strip()
         clean_lang = language.lower().strip()
 
+        client = KidsContentClient.get_instance()
+        await client.ensure_synced()
+        rhymes_pool = [
+            {
+                "id": r.get("id"),
+                "title": r.get("title", ""),
+                "language": r.get("language_tag", "hindi"),
+                "lyrics": _parse_json_field(r.get("lyrics_lines_json"), []),
+                "speech": r.get("tune_hint", ""),
+                "image_url": "",
+            }
+            for r in client._rhymes
+        ] or RHYMES
+        if not rhymes_pool:
+            return "Twinkle twinkle little star, how I wonder what you are!"
+
         matched = None
         if clean_name:
-            for r in RHYMES:
-                if clean_name in r.get("title", "").lower():
+            for r in rhymes_pool:
+                if clean_name in str(r.get("title", "")).lower():
                     matched = r
                     break
 
         if not matched:
-            pool = [r for r in RHYMES if clean_lang in ["any", "", "all"] or r.get("language", "").lower() == clean_lang]
+            pool = [r for r in rhymes_pool if clean_lang in ["any", "", "all"] or str(r.get("language", "")).lower() == clean_lang]
             if not pool:
-                pool = RHYMES
+                pool = rhymes_pool
             seen = self.session_data["activity_history"]["seen_ids"]
             available = [r for r in pool if r.get("id") not in seen]
             matched = random.choice(available if available else pool)

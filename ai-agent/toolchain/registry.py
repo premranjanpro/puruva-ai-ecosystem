@@ -53,6 +53,9 @@ _PERSONA_TOOL_MIXINS: Dict[str, Type] = {
 }
 
 
+_COMPOSITE_TYPE_CACHE: Dict[str, Type] = {}
+
+
 class ToolRegistry:
     """
     Factory that dynamically creates a tailored LiveKit FunctionContext
@@ -134,8 +137,11 @@ class ToolRegistry:
         # Deduplicate bases preserving insertion order
         unique_bases = list(dict.fromkeys(bases))
 
-        # Create composite class type
-        composite_type = type(class_name, tuple(unique_bases), {})
+        # Cache composite class type per class_name (avoids recreating classes per call)
+        composite_type = _COMPOSITE_TYPE_CACHE.get(class_name)
+        if composite_type is None:
+            composite_type = type(class_name, tuple(unique_bases), {})
+            _COMPOSITE_TYPE_CACHE[class_name] = composite_type
 
         # Instantiate with session parameters
         instance = composite_type(

@@ -6,6 +6,7 @@ Runs a deterministic multi-step graph for both:
   2. calling_adult -> Lovable Companion AI (Empathetic chat, Mood awareness, Games, Music/Shayari)
 """
 
+import asyncio
 import json
 import logging
 import os
@@ -16,6 +17,11 @@ from typing import Any, Dict, List, Optional, Tuple, TypedDict
 from langgraph.graph import END, StateGraph
 from openai import AsyncOpenAI
 
+from context_engine.answer_cache import build_scope_hash, is_eligible_for_cache, lookup_cache, store_cache_async
+from context_engine.context_builder import assemble_context_blocks
+from context_engine.flags import refresh_flags_from_api
+from context_engine.memory_store import record_memory_async, search_memories
+from context_engine.turn_embedder import embed_turn_once
 from mcp_server.tool_client import get_default_tool_client
 from orchestrator.kids_memory_service import KidsMemoryService
 from personas.registry import get_persona
@@ -45,7 +51,12 @@ class CompanionState(TypedDict, total=False):
     correlation_id: str
     rag_context: str
     mcp_action: Optional[Dict[str, Any]]
+    turn_embedding: Optional[List[float]]
+    vector_memories: List[Dict[str, Any]]
+    cache_hit: bool
+    cache_shadow_hit: bool
     reply: str
+    telemetry: Dict[str, Any]
 
 
 _HINGLISH_MARKERS = frozenset({
@@ -67,16 +78,29 @@ def _detect_child_language(text: str, fallback: str = "hinglish") -> str:
     return fallback or "hinglish"
 
 
+_SAFE_KIDS_PLAY_PHRASES = ("water bomb", "balloon bomb", "color bomb", "bath bomb")
+
 def safety_guard(state: CompanionState) -> CompanionState:
     msg_lower = (state.get("message") or "").lower()
     app_type = (state.get("app_type") or "calling_adult").lower()
 
     if app_type == "puruva_kids":
-        if any(term in msg_lower for term in _KIDS_BLOCKED_TERMS):
+        cleaned_for_check = msg_lower
+        for benign in _SAFE_KIDS_PLAY_PHRASES:
+            cleaned_for_check = cleaned_for_check.replace(benign, " ")
+        if any(re.search(rf"\b{re.escape(term)}\b", cleaned_for_check) for term in _KIDS_BLOCKED_TERMS):
             return {
                 "safety_flagged": True,
                 "mode": "safe_redirect",
                 "reply": "Arre champ! Chalo iske bajaye hum Zoo me Sher dekhne chalein ya ek mazedaar quiz khelein?",
+                "telemetry": {
+                    "agent_task": "safety_blocked",
+                    "tool_name": "safety_guard",
+                    "tool_reason": "Blocked by kids safety term filter prior to RAG/LLM.",
+                    "input_tokens": 0,
+                    "output_tokens": 0,
+                    "rag_used": False,
+                },
             }
     else:
         if any(term in msg_lower for term in _ADULT_UNSAFE_TERMS):
@@ -84,40 +108,55 @@ def safety_guard(state: CompanionState) -> CompanionState:
                 "safety_flagged": True,
                 "mode": "safe_redirect",
                 "reply": "Main chahti hoon aap safe aur theek rahein. Agar aap mushkil waqt se guzar rahe hain to please kisi trusted friend, family member, ya helpline se baat karein.",
+                "telemetry": {
+                    "agent_task": "safety_blocked",
+                    "tool_name": "safety_guard",
+                    "tool_reason": "Blocked by safety term filter prior to RAG/LLM.",
+                    "input_tokens": 0,
+                    "output_tokens": 0,
+                    "rag_used": False,
+                },
             }
 
     return {"safety_flagged": False}
 
 
 _WORLD_RULES: List[Tuple[str, Tuple[str, ...], str]] = [
-    ("zoo", ("zoo", "chidiya ghar", "chidiyaghar", "lion", "sher", "babbar", "hathi", "haathi", "elephant", "giraffe", "deer", "hiran", "animal"), "lion_area"),
-    ("jungle", ("jungle", "forest", "van", "treasure", "khazana", "footprint"), "jungle_trail"),
-    ("space", ("space", "antariksh", "rocket", "planet", "moon", "chand", "star", "taare", "mars"), "rocket_pad"),
-    ("science", ("science", "vigyan", "experiment", "lab", "chemical", "magnet"), "science_lab"),
-    ("museum", ("museum", "sangrahalaya", "dinosaur", "dino", "fossil", "kankal"), "dino_hall"),
-    ("water_park", ("water park", "waterpark", "jal udyan", "slide", "pool", "paani", "swim"), "wave_pool"),
-    ("india", ("india", "bharat", "taj mahal", "lal qila", "india gate", "red fort"), "taj_mahal"),
-    ("school", ("school", "kaksha", "classroom", "blackboard"), "classroom"),
-    ("park", ("park", "bagicha", "garden", "duck", "batakh", "pond", "tree", "ped"), "duck_pond"),
-    ("city", ("city", "shahar", "traffic", "signal", "car", "road"), "traffic_plaza"),
-    ("hill_station", ("hill", "pahad", "mountain", "toy train", "baraf", "snow"), "toy_train"),
+    ("zoo", ("zoo", "chidiya ghar", "chidiyaghar", "lion", "sher", "babbar", "hathi", "haathi", "elephant", "giraffe", "deer", "hiran", "animal", "चिड़ियाघर", "शेर", "हाथी"), "lion_area"),
+    ("jungle", ("jungle", "forest", "van", "treasure", "khazana", "footprint", "जंगल", "खजाना"), "jungle_trail"),
+    ("space", ("space", "antariksh", "rocket", "planet", "moon", "chand", "star", "taare", "mars", "अंतरिक्ष", "चांद", "चाँद", "तारे"), "rocket_pad"),
+    ("science", ("science", "vigyan", "experiment", "lab", "chemical", "magnet", "विज्ञान"), "science_lab"),
+    ("museum", ("museum", "sangrahalaya", "dinosaur", "dino", "fossil", "kankal", "डायनासोर"), "dino_hall"),
+    ("water_park", ("water park", "waterpark", "jal udyan", "slide", "pool", "paani", "swim", "वाटर पार्क", "पानी"), "wave_pool"),
+    ("india", ("india", "bharat", "taj mahal", "lal qila", "india gate", "red fort", "भारत", "ताजमहल"), "taj_mahal"),
+    ("school", ("school", "kaksha", "classroom", "blackboard", "स्कूल", "कक्षा"), "classroom"),
+    ("park", ("park", "bagicha", "garden", "duck", "batakh", "pond", "tree", "ped", "पार्क", "बगीचा", "बत्तख"), "duck_pond"),
+    ("city", ("city", "shahar", "traffic", "signal", "car", "road", "शहर"), "traffic_plaza"),
+    ("hill_station", ("hill", "pahad", "mountain", "toy train", "baraf", "snow", "पहाड़", "बर्फ"), "toy_train"),
 ]
+
+
+def _contains_kw(msg: str, kw: str) -> bool:
+    """Whole-word/phrase match (ASCII word boundaries + Unicode Devanagari boundary support)."""
+    if kw.isascii():
+        return bool(re.search(rf"\b{re.escape(kw)}\b", msg))
+    return bool(re.search(rf"(?:^|\s){re.escape(kw)}(?=\s|$|[!?,।.])", msg))
 
 
 def _resolve_kids_world_and_target(msg: str, last_world: Optional[str]) -> Tuple[Optional[str], Optional[str], bool]:
     """Return (world, destination, clarification_needed) from Hindi/English/Hinglish text."""
     for world_id, keywords, default_target in _WORLD_RULES:
-        if any(kw in msg for kw in keywords):
+        if any(_contains_kw(msg, kw) for kw in keywords):
             target = default_target
             if world_id == "zoo":
-                if any(k in msg for k in ("elephant", "hathi", "haathi")):
+                if any(_contains_kw(msg, k) for k in ("elephant", "hathi", "haathi")):
                     target = "elephant_zone"
-                elif any(k in msg for k in ("deer", "hiran")):
+                elif any(_contains_kw(msg, k) for k in ("deer", "hiran")):
                     target = "deer_zone"
             return world_id, target, False
 
-    if any(k in msg for k in ("wahan", "other place", "somewhere", "kahin", "chalo", "ghumne", "3d", "world", "adventure")):
-        if last_world and any(k in msg for k in ("wapas", "again", "same", "whi", "wahin")):
+    if any(_contains_kw(msg, k) for k in ("wahan", "other place", "somewhere", "kahin", "chalo", "ghumne", "3d", "world", "adventure")):
+        if last_world and any(_contains_kw(msg, k) for k in ("wapas", "again", "same", "whi", "wahin")):
             return last_world, "main_plaza", False
         return None, None, True
 
@@ -137,18 +176,20 @@ async def route_mode_and_intent(state: CompanionState) -> CompanionState:
 
     if app_type == "puruva_kids":
         short_mem = await KidsMemoryService.get_short_term_async(state.get("user_id") or "")
-        last_world = short_mem.get("last_world") if isinstance(short_mem, dict) else None
+        last_world = (short_mem.get("last_world") or short_mem.get("world")) if isinstance(short_mem, dict) else None
         world_slot, target_slot, needs_clarification = _resolve_kids_world_and_target(msg, last_world)
 
-        if any(w in msg for w in ("mystery box", "hint", "paheli", "riddle")):
+        if any(w in msg for w in ("mystery box", "hint", "paheli", "riddle", "पहेली")):
             mode = "game"
         elif world_slot is not None or needs_clarification:
             mode = "explorer"
-        elif any(w in msg for w in ("game", "quiz", "puzzle", "khel", "tic tac", "memory")):
+        elif any(w in msg for w in ("game", "quiz", "puzzle", "khel", "tic tac", "memory", "खेल", "क्विज", "पज़ल")):
             mode = "game"
-        elif any(w in msg for w in ("abc", "alphabet", "hindi", "varnamala", "math", "count", "ginti", "table", "science", "habit", "kyun", "kaise", "kahan")):
+        elif any(w in msg for w in ("abc", "alphabet", "hindi", "varnamala", "math", "count", "ginti", "pahada", "table", "science", "habit", "kyun", "kaise", "kahan", "weekday", "sunday", "monday", "month", "january", "february", "clock", "watch", "time dekh", "ghadi", "saptah", "mahine", "पहाड़ा", "गिनती", "वर्णमाला", "क्यों", "कैसे", "सप्ताह", "महीने", "घड़ी", "रविवार", "सोमवार", "जनवरी")):
             mode = "teacher"
-        elif any(w in msg for w in ("story", "kahani", "rhyme", "poem", "song", "gana", "draw", "paint")):
+        elif any(w in msg for w in ("draw", "drawing", "sketch", "paint", "color fill", "rang bharo", "ड्राइंग", "चित्र", "पेंट")):
+            mode = "creative"
+        elif any(w in msg for w in ("story", "kahani", "rhyme", "poem", "song", "gana", "कहानी", "कविता", "गाना")):
             mode = "creative"
         else:
             mode = "talk"
@@ -181,11 +222,59 @@ async def enrich_with_rag_and_mcp(state: CompanionState) -> CompanionState:
     msg = state.get("message") or ""
     app_type = (state.get("app_type") or "calling_adult").lower()
     mode = state.get("mode") or "talk"
+    user_id = state.get("user_id") or ""
+    persona_id = state.get("persona_id") or "persona_role_companion"
+    language = state.get("language") or "hinglish"
     cid = state.get("correlation_id") or uuid.uuid4().hex[:12]
 
-    retriever = RagRetriever.get_instance()
-    rag_category = "kids" if app_type == "puruva_kids" else ("romantic" if mode == "music_shayari" else None)
-    rag_context = retriever.retrieve_context_str(query=msg, category=rag_category, top_k=2)
+    # Refresh runtime flags (60s TTL) & compute single per-turn embedding
+    await refresh_flags_from_api()
+    turn_vec = await embed_turn_once(msg) if app_type == "puruva_kids" else None
+    scope_hash = build_scope_hash(persona_id, language)
+
+    async def _rag_task() -> str:
+        retriever = RagRetriever.get_instance()
+        rag_category = "kids" if app_type == "puruva_kids" else ("romantic" if mode == "music_shayari" else None)
+        return await asyncio.to_thread(retriever.retrieve_context_str, msg, rag_category, 2)
+
+    async def _cache_task() -> Dict[str, Any]:
+        if app_type == "puruva_kids":
+            return await lookup_cache(scope_hash, msg, turn_vec, mode)
+        return {"hit": False, "serve": False}
+
+    async def _mem_task() -> List[Dict[str, Any]]:
+        if app_type == "puruva_kids" and user_id and turn_vec:
+            return await search_memories(user_id, turn_vec, top_k=3)
+        return []
+
+    rag_context, cache_res, vector_memories = await asyncio.gather(
+        _rag_task(),
+        _cache_task(),
+        _mem_task(),
+    )
+
+    if cache_res.get("serve") and cache_res.get("reply"):
+        return {
+            "rag_context": rag_context,
+            "mcp_action": None,
+            "turn_embedding": turn_vec,
+            "vector_memories": vector_memories,
+            "cache_hit": True,
+            "cache_shadow_hit": False,
+            "reply": cache_res["reply"],
+            "telemetry": {
+                "agent_task": "text_chat_cache_hit",
+                "tool_name": "semantic_answer_cache",
+                "tool_reason": f"Semantic Answer Cache hit in scope '{scope_hash}' — 0 LLM tokens consumed.",
+                "input_tokens": 0,
+                "output_tokens": 0,
+                "cache_hit": True,
+                "rag_used": bool(rag_context),
+                "memory_hits": len(vector_memories),
+                "request_payload": json.dumps({"mode": mode, "cache_scope": scope_hash, "user_message": msg}, ensure_ascii=False),
+                "response_payload": json.dumps({"cache_hit": True, "reply": cache_res["reply"]}, ensure_ascii=False),
+            },
+        }
 
     mcp_action: Optional[Dict[str, Any]] = None
     tool_client = get_default_tool_client()
@@ -212,8 +301,40 @@ async def enrich_with_rag_and_mcp(state: CompanionState) -> CompanionState:
                 "world": world_slot or "zoo",
                 "hint_only": "hint" in msg.lower(),
             }
+        elif mode in ("game", "teacher", "creative"):
+            msg_low = msg.lower()
+            try:
+                if "puzzle" in msg_low or "पज़ल" in msg_low:
+                    res_tool = await tool_client.call_tool("get_kids_puzzle", {"topic": "random", "age": 6}, correlation_id=cid, timeout_sec=3.0)
+                    mcp_action = {"schema_version": "1.0", "correlation_id": cid, "type": "interactive_activity", "tool": "get_kids_puzzle", "title": "Kids Puzzle", "payload": res_tool}
+                elif mode == "game" or any(k in msg_low for k in ("quiz", "riddle", "paheli", "क्विज", "पहेली", "game", "खेल")):
+                    res_tool = await tool_client.call_tool("get_kids_quiz", {"topic": "random", "age": 6}, correlation_id=cid, timeout_sec=3.0)
+                    mcp_action = {"schema_version": "1.0", "correlation_id": cid, "type": "interactive_activity", "tool": "get_kids_quiz", "title": "Kids Fun Quiz", "payload": res_tool}
+                elif any(k in msg_low for k in ("draw", "drawing", "sketch", "paint", "color", "rang", "चित्र", "ड्राइंग")):
+                    res_tool = await tool_client.call_tool("get_kids_drawing_sketch", {"topic": msg_low, "mode": "auto_rotate"}, correlation_id=cid, timeout_sec=3.0)
+                    mcp_action = {"schema_version": "1.0", "correlation_id": cid, "type": "interactive_activity", "tool": "get_kids_drawing_sketch", "title": "Drawing & Coloring Studio", "payload": res_tool}
+                elif any(k in msg_low for k in ("story", "kahani", "कहानी")):
+                    res_tool = await tool_client.call_tool("get_kids_story", {"theme": "", "age": 6}, correlation_id=cid, timeout_sec=3.0)
+                    mcp_action = {"schema_version": "1.0", "correlation_id": cid, "type": "interactive_activity", "tool": "get_kids_story", "title": "Illustrated Story", "payload": res_tool}
+                elif mode == "teacher":
+                    if any(k in msg_low for k in ("weekday", "sunday", "monday", "tuesday", "saptah", "hafta", "ravivaar", "somvaar", "सप्ताह", "रविवार", "सोमवार")):
+                        kind = "weekdays"
+                    elif any(k in msg_low for k in ("month", "january", "february", "mahine", "mahino", "महीने", "जनवरी", "फरवरी")):
+                        kind = "months"
+                    elif any(k in msg_low for k in ("clock", "watch", "ghadi", "time dekh", "baje", "hour", "minute", "घड़ी")):
+                        kind = "clock_time"
+                    elif any(k in msg_low for k in ("hindi", "varnamala", "वर्णमाला")):
+                        kind = "varnamala"
+                    elif any(k in msg_low for k in ("math", "pahada", "count", "ginti", "table", "पहाड़ा", "गिनती")):
+                        kind = "maths"
+                    else:
+                        kind = "alphabet"
+                    res_tool = await tool_client.call_tool("get_kids_learning_card", {"kind": kind, "mode": "series", "age": 6}, correlation_id=cid, timeout_sec=3.0)
+                    mcp_action = {"schema_version": "1.0", "correlation_id": cid, "type": "interactive_activity", "tool": "get_kids_learning_card", "title": f"Learning Card ({kind})", "payload": res_tool}
+            except Exception as exc:
+                logger.debug(f"[Workflow MCP] Kids activity tool skipped gracefully: {exc}")
         await KidsMemoryService.update_short_term_async(
-            user_id=state.get("user_id") or "",
+            user_id=user_id,
             world=world_slot,
             last_topic=mode,
         )
@@ -225,54 +346,99 @@ async def enrich_with_rag_and_mcp(state: CompanionState) -> CompanionState:
             correlation_id=cid,
         )
 
-    return {"rag_context": rag_context, "mcp_action": mcp_action}
+    return {
+        "rag_context": rag_context,
+        "mcp_action": mcp_action,
+        "turn_embedding": turn_vec,
+        "vector_memories": vector_memories,
+        "cache_hit": False,
+        "cache_shadow_hit": bool(cache_res.get("shadow")),
+    }
 
 
 async def generate_reply(state: CompanionState) -> CompanionState:
-    if state.get("safety_flagged") and state.get("reply"):
+    if (state.get("safety_flagged") or state.get("cache_hit")) and state.get("reply"):
         return {}
 
     persona_id = state.get("persona_id") or "persona_role_companion"
     persona = get_persona(persona_id)
     language = state.get("language") or "hinglish"
     mode = state.get("mode") or "talk"
+    app_type = (state.get("app_type") or "calling_adult").lower()
+    user_id = state.get("user_id") or ""
+    msg = state.get("message") or ""
     rag_context = state.get("rag_context") or ""
     memory_summary = state.get("memory_summary") or ""
-    if state.get("app_type") == "puruva_kids" and state.get("user_id"):
+    vector_memories = state.get("vector_memories") or []
+    turn_vec = state.get("turn_embedding")
+    if app_type == "puruva_kids" and user_id:
         memory_summary = await KidsMemoryService.build_memory_context(
-            user_id=state.get("user_id") or "",
+            user_id=user_id,
             base_memory_summary=memory_summary,
         )
     mcp_action = state.get("mcp_action")
 
-    system_parts = [
-        persona.get_system_prompt(language=language),
-        f"CURRENT WORKFLOW MODE: {mode}.",
-        "Keep responses warm, natural, conversational (2-4 concise sentences), and interactive.",
-    ]
-    if memory_summary:
-        system_parts.append(f"USER LONG-TERM MEMORY:\n{memory_summary}")
-    if state.get("app_type") == "puruva_kids":
+    adventure_ctx = ""
+    if app_type == "puruva_kids":
         active_world = state.get("world_slot") or (mcp_action.get("world") if isinstance(mcp_action, dict) else None)
         if active_world:
-            story_ctx = AdventureDirector.build_story_context(str(active_world))
-            if story_ctx:
-                system_parts.append(f"ADVENTURE BRAIN CONTEXT:\n{story_ctx}")
-    if rag_context:
-        system_parts.append(f"RELEVANT KNOWLEDGE (RAG):\n{rag_context}")
-    if mcp_action:
-        system_parts.append(f"SUGGESTED INTERACTIVE ACTION (MCP):\n{json.dumps(mcp_action, ensure_ascii=False)}")
+            adventure_ctx = AdventureDirector.build_story_context(str(active_world)) or ""
 
-    messages: List[Dict[str, str]] = [{"role": "system", "content": "\n\n".join(system_parts)}]
-    for turn in (state.get("history") or [])[-8:]:
+    system_content = assemble_context_blocks(
+        persona_prompt=persona.get_system_prompt(language=language),
+        mode=mode,
+        memory_summary=memory_summary,
+        vector_memories=vector_memories,
+        adventure_context=adventure_ctx,
+        rag_context=rag_context,
+        mcp_action_json=json.dumps(mcp_action, ensure_ascii=False) if mcp_action else "",
+    )
+
+    messages: List[Dict[str, str]] = [{"role": "system", "content": system_content}]
+    for turn in (state.get("history") or [])[-6:]:
         role = turn.get("role", "user")
         content = turn.get("content", "")
         if role in ("user", "assistant") and content:
             messages.append({"role": role, "content": content})
-    messages.append({"role": "user", "content": state.get("message") or ""})
+    messages.append({"role": "user", "content": msg})
 
     groq_key = os.getenv("GROQ_API_KEY", "").strip()
     model = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+    reply_text = ""
+    in_tokens = 0
+    out_tokens = 0
+    llm_error = ""
+
+    # Derive tool trace from enrich_rag_mcp
+    mcp_tool_name = "none"
+    mcp_tool_args = ""
+    if isinstance(mcp_action, dict):
+        if mcp_action.get("type") == "open_mystery_box":
+            mcp_tool_name = "open_mystery_box"
+            mcp_tool_args = json.dumps({"world": mcp_action.get("world"), "hint_only": mcp_action.get("hint_only")}, ensure_ascii=False)
+        elif mcp_action.get("type") == "interactive_activity":
+            mcp_tool_name = str(mcp_action.get("tool") or "kids_activity_tool")
+            mcp_tool_args = json.dumps({"mode": mode, "title": mcp_action.get("title")}, ensure_ascii=False)
+        elif mcp_action.get("world"):
+            mcp_tool_name = "emit_godot_world_command"
+            mcp_tool_args = json.dumps({"world": mcp_action.get("world"), "destination": mcp_action.get("destination"), "emotion": mcp_action.get("emotion")}, ensure_ascii=False)
+        else:
+            mcp_tool_name = "suggest_companion_activity"
+            mcp_tool_args = json.dumps({"mode": mode}, ensure_ascii=False)
+
+    mcp_tool_result = json.dumps(mcp_action, ensure_ascii=False) if mcp_action else ""
+    ctx_tokens_est = max(0, len(system_content) // 4)
+    compact_req_msgs = [
+        {
+            "role": m["role"],
+            "content": (m["content"][:400] + f"... [+{len(m['content'])-400} chars]") if m["role"] == "system" and len(m["content"]) > 400 else m["content"],
+        }
+        for m in messages
+    ]
+    req_payload_json = json.dumps(
+        {"model": model, "temperature": persona.temperature, "mode": mode, "messages": compact_req_msgs},
+        ensure_ascii=False,
+    )
 
     if groq_key and not groq_key.startswith("gsk_your"):
         try:
@@ -283,29 +449,94 @@ async def generate_reply(state: CompanionState) -> CompanionState:
                 temperature=persona.temperature,
                 max_tokens=220,
             )
-            reply = (completion.choices[0].message.content or "").strip()
-            if reply:
-                return {"reply": reply}
+            reply_text = (completion.choices[0].message.content or "").strip()
+            usage = getattr(completion, "usage", None)
+            if usage is not None:
+                in_tokens = int(getattr(usage, "prompt_tokens", 0) or 0)
+                out_tokens = int(getattr(usage, "completion_tokens", 0) or 0)
         except Exception as exc:
+            llm_error = str(exc)
             logger.warning(f"[Workflow LLM] Groq call failed, using grounded fallback: {exc}")
 
+    if reply_text:
+        if app_type == "puruva_kids":
+            if user_id:
+                asyncio.create_task(record_memory_async(user_id, persona_id, msg, query_embedding=turn_vec, session_key=f"text_{user_id}"))
+            if is_eligible_for_cache(app_type, mode, mcp_action, msg, reply_text, rag_context=rag_context):
+                asyncio.create_task(store_cache_async(build_scope_hash(persona_id, language), msg, turn_vec, reply_text, model=model))
+        agent_task = "text_chat_rag_mcp" if (rag_context or mcp_action) else "text_chat_llm"
+        resp_payload_json = json.dumps(
+            {
+                "model": model,
+                "mode": mode,
+                "usage": {"input_tokens": in_tokens, "output_tokens": out_tokens},
+                "mcp_action": mcp_action,
+                "reply": reply_text,
+            },
+            ensure_ascii=False,
+        )
+        return {
+            "reply": reply_text,
+            "telemetry": {
+                "agent_task": agent_task,
+                "input_tokens": in_tokens,
+                "output_tokens": out_tokens,
+                "temperature": persona.temperature,
+                "tool_name": mcp_tool_name,
+                "tool_args": mcp_tool_args or None,
+                "tool_result": mcp_tool_result or None,
+                "tool_reason": f"LangGraph mode='{mode}' routed to FastMCP tool '{mcp_tool_name}'." if mcp_tool_name != "none" else f"LangGraph mode='{mode}' direct text reply.",
+                "tools_offered": mcp_tool_name if mcp_tool_name != "none" else None,
+                "tools_called": mcp_tool_name if mcp_tool_name != "none" else None,
+                "rag_used": bool(rag_context),
+                "embedding_info": f"RagRetriever returned {len(rag_context)} chars" if rag_context else "No RAG chunks needed for this turn",
+                "cache_hit": False,
+                "memory_hits": len(vector_memories),
+                "ctx_tokens": ctx_tokens_est,
+                "request_payload": req_payload_json,
+                "response_payload": resp_payload_json,
+            },
+        }
+
     # Grounded deterministic fallback if API key is missing/offline
+    fallback_reply = ""
     if state.get("app_type") == "puruva_kids":
         if state.get("clarification_needed"):
-            return {"reply": "Arre wah! Chalo ghumne chalte hain — batao 3D Zoo, Space Adventure, Jungle Mystery ya Puruva School mein se kahan chalein?"}
-        if mcp_action and mcp_action.get("type") == "open_mystery_box":
-            return {"reply": "Chalo aaj ka Mystery Box kholte hain! Main tumhe ek chhota sa hint dungi, jawab tum soch kar batana!"}
-        if mcp_action and mcp_action.get("world"):
-            return {"reply": f"Yay! Chalo {mcp_action['world']} chalte hain! Puruva tumhare saath ready hai — batao wahan sabse pehle kya dekhna hai?"}
-        if rag_context:
+            fallback_reply = "Arre wah! Chalo ghumne chalte hain — batao 3D Zoo, Space Adventure, Jungle Mystery ya Puruva School mein se kahan chalein?"
+        elif mcp_action and mcp_action.get("type") == "open_mystery_box":
+            fallback_reply = "Chalo aaj ka Mystery Box kholte hain! Main tumhe ek chhota sa hint dungi, jawab tum soch kar batana!"
+        elif mcp_action and mcp_action.get("world"):
+            fallback_reply = f"Yay! Chalo {mcp_action['world']} chalte hain! Puruva tumhare saath ready hai — batao wahan sabse pehle kya dekhna hai?"
+        elif rag_context:
             snippet = rag_context.splitlines()[0].split(":", 1)[-1].strip()
-            return {"reply": f"Waah champ! Dekho maine kya dhoonda: {snippet[:160]} — kya tum ispar ek chhota sa quiz khelna chahoge?"}
-        return {"reply": "Yaaay! Main hoon aapki Puruva! Aaj hum Zoo ghoomein, kahani sunein, ya ek fun quiz khelein?"}
-
-    if mcp_action and mcp_action.get("type") == "game_invite":
+            fallback_reply = f"Waah champ! Dekho maine kya dhoonda: {snippet[:160]} — kya tum ispar ek chhota sa quiz khelna chahoge?"
+        else:
+            fallback_reply = "Yaaay! Main hoon aapki Puruva! Aaj hum Zoo ghoomein, kahani sunein, ya ek fun quiz khelein?"
+    elif mcp_action and mcp_action.get("type") == "game_invite":
         game = mcp_action.get("game", {})
-        return {"reply": game.get("pitch", "Chalo ek fun game khelte hain! Kya kehte ho?")}
-    return {"reply": f"Hey! Main {persona.name} hoon, tumhari baat sun rahi hoon. Batao aaj kaisa mood hai — kuch fun game khelein ya voice call par baat karein?"}
+        fallback_reply = game.get("pitch", "Chalo ek fun game khelte hain! Kya kehte ho?")
+    else:
+        fallback_reply = f"Hey! Main {persona.name} hoon, tumhari baat sun rahi hoon. Batao aaj kaisa mood hai — kuch fun game khelein ya voice call par baat karein?"
+
+    return {
+        "reply": fallback_reply,
+        "telemetry": {
+            "agent_task": "text_chat_fallback",
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "tool_name": mcp_tool_name,
+            "tool_args": mcp_tool_args or None,
+            "tool_result": mcp_tool_result or None,
+            "tool_reason": f"LLM skipped/failed ({llm_error or 'API key missing'}); returned grounded deterministic fallback (0 LLM tokens).",
+            "rag_used": bool(rag_context),
+            "embedding_info": f"RagRetriever returned {len(rag_context)} chars (grounded fallback)" if rag_context else "Deterministic fallback (no LLM call)",
+            "cache_hit": False,
+            "memory_hits": len(vector_memories),
+            "ctx_tokens": ctx_tokens_est,
+            "request_payload": json.dumps({"mode": mode, "fallback_reason": llm_error or "api_key_unavailable", "user_message": msg}, ensure_ascii=False),
+            "response_payload": json.dumps({"agent_task": "text_chat_fallback", "mode": mode, "mcp_action": mcp_action, "reply": fallback_reply}, ensure_ascii=False),
+        },
+    }
 
 
 def build_companion_graph():
@@ -352,4 +583,8 @@ async def run_companion_workflow(
         "mcp_action": result.get("mcp_action"),
         "correlation_id": result.get("correlation_id", ""),
         "safety_flagged": bool(result.get("safety_flagged", False)),
+        "cache_hit": bool(result.get("cache_hit", False)),
+        "cache_shadow_hit": bool(result.get("cache_shadow_hit", False)),
+        "memory_hits": len(result.get("vector_memories") or []),
+        "telemetry": result.get("telemetry") or {},
     }

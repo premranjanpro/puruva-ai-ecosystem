@@ -1,0 +1,12 @@
+Cab Booking & Service FAQ (Knowledge Base)
+
+1. Company Name: FastRide Cabs.
+2. Available Vehicle Types:
+   - Bike: Rs. 8 per km (Best for 1 person, fast in traffic).
+   - Auto: Rs. 12 per km (Good for short city rides, up to 3 people).
+   - Sedan: Rs. 18 per km (AC car, comfortable for up to 4 people).
+   - SUV: Rs. 25 per km (Large AC car, up to 6 people with luggage).
+3. Service Hours: FastRide Cabs operates 24/7 across Mumbai, Delhi, and Bangalore.
+4. Cancellation Policy: Free cancellation within 5 minutes of booking. After 5 minutes, a Rs. 50 cancellation fee applies.
+5. Customer Support: Call 1800-123-4567 or email support@fastride.example.com.
+6. Payment Methods: Cash, UPI, Credit/Debit Card, and FastRide Wallet are accepted.

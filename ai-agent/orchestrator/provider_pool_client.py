@@ -12,6 +12,11 @@ import aiohttp
 
 logger = logging.getLogger("orchestrator.provider_pool")
 API_BASE_URL = os.getenv("HELLO_API_URL", "http://api:8080").rstrip("/")
+AI_SERVICE_TOKEN = os.getenv("AI_SERVICE_TOKEN", "")
+
+
+def _service_headers() -> Dict[str, str]:
+    return {"X-Service-Token": AI_SERVICE_TOKEN} if AI_SERVICE_TOKEN else {}
 
 
 class ProviderPoolClient:
@@ -24,6 +29,7 @@ class ProviderPoolClient:
                 async with session.get(
                     f"{API_BASE_URL}/api/ai/providers/resolve",
                     params={"service_type": service_type},
+                    headers=_service_headers(),
                     timeout=aiohttp.ClientTimeout(total=3.0),
                 ) as resp:
                     if resp.status == 200:

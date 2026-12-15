@@ -1,25 +1,11 @@
-import os
 import json
 import logging
 from typing import Annotated, Dict, Any
 from livekit.agents import llm
+from mcp_server.kids_content_client import KidsContentClient
 
 logger = logging.getLogger("toolchain.interactive.alphabet")
-
-KIDS_DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data", "kids")
-ALPHABET_JSON_PATH = os.path.join(KIDS_DATA_DIR, "alphabet_a_to_z_full.json")
-
-def _load_alphabet_bank() -> Dict[str, Dict[str, Any]]:
-    if os.path.exists(ALPHABET_JSON_PATH):
-        try:
-            with open(ALPHABET_JSON_PATH, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception as e:
-            logger.warning(f"Failed to load {ALPHABET_JSON_PATH}: {e}")
-    return {}
-
-ALPHABET_FLASHCARDS: Dict[str, Dict[str, Any]] = _load_alphabet_bank()
-ALL_LETTERS = list(ALPHABET_FLASHCARDS.keys()) if ALPHABET_FLASHCARDS else [chr(c) for c in range(ord('A'), ord('Z')+1)]
+ALL_LETTERS = [chr(c) for c in range(ord("A"), ord("Z") + 1)]
 
 
 class InteractiveAlphabetToolsMixin:
@@ -41,36 +27,46 @@ class InteractiveAlphabetToolsMixin:
         self.record_tool_invocation("show_alphabet_flashcard", {"letter": letter, "word": word})
         self._ensure_alphabet_state()
 
+        client = KidsContentClient.get_instance()
+        await client.ensure_synced()
+        alpha_rows = client._alphabets
+        alpha_map = {str(r.get("letter") or "").upper(): {
+            "letter": str(r.get("letter") or ""),
+            "char": str(r.get("letter") or ""),
+            "word": str(r.get("word_en") or ""),
+            "hindi_meaning": str(r.get("word_hi") or ""),
+            "phonics": str(r.get("phonics_sound") or ""),
+            "image_url": str(r.get("image_url") or ""),
+            "fun_fact": str(r.get("explanation") or ""),
+            "emoji": str(r.get("emoji") or "🔤"),
+            "speech": str(r.get("explanation") or f"{r.get('letter')} for {r.get('word_en')}!"),
+        } for r in alpha_rows if r.get("letter")}
+        letters = list(alpha_map.keys()) or ALL_LETTERS
+
         clean_letter = letter.strip().upper()
         if clean_letter == "NEXT":
-            current = self.session_data.get("last_alphabet", "A")
-            letters = ALL_LETTERS
-            next_idx = (letters.index(current) + 1) if current in letters else 0
-            if next_idx >= len(letters):
-                next_idx = 0
+            current = self.session_data.get("last_alphabet", letters[0])
+            next_idx = (letters.index(current) + 1) % len(letters) if current in letters else 0
             clean_letter = letters[next_idx]
 
         # Match by word if letter not directly found
-        if clean_letter not in ALPHABET_FLASHCARDS and word:
+        if clean_letter not in alpha_map and word:
             w_clean = word.strip().lower()
-            for k, val in ALPHABET_FLASHCARDS.items():
+            for k, val in alpha_map.items():
                 if val.get("word", "").lower().startswith(w_clean):
                     clean_letter = k
                     break
 
         if clean_letter == "PREV":
-            current = self.session_data.get("last_alphabet", "A")
-            letters = ALL_LETTERS
-            prev_idx = (letters.index(current) - 1) if current in letters else 0
-            if prev_idx < 0:
-                prev_idx = len(letters) - 1
+            current = self.session_data.get("last_alphabet", letters[0])
+            prev_idx = (letters.index(current) - 1) % len(letters) if current in letters else 0
             clean_letter = letters[prev_idx]
 
-        if clean_letter not in ALPHABET_FLASHCARDS:
-            clean_letter = "A"
+        if clean_letter not in alpha_map:
+            clean_letter = letters[0] if letters else "A"
 
         self.session_data["last_alphabet"] = clean_letter
-        card = ALPHABET_FLASHCARDS[clean_letter]
+        card = alpha_map.get(clean_letter) or {"letter": clean_letter, "word": "Apple", "speech": f"{clean_letter} for Apple!"}
 
         sheet_payload = {
             "action": "open",
