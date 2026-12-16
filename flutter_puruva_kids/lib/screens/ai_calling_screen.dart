@@ -217,7 +217,7 @@ class _AiCallingScreenState extends State<AiCallingScreen> with SingleTickerProv
           final data = jsonDecode(raw);
           if (data is Map) {
             final type = data['type']?.toString();
-            if (type == 'caption') {
+            if (type == 'caption' || type == 'live_caption') {
               final text = data['text']?.toString() ?? '';
               if (text.isNotEmpty) {
                 setState(() {

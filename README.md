@@ -127,3 +127,12 @@ adb install -r build\app\outputs\flutter-apk\app-debug.apk
 - **Admin UI (`admin_puruva/src/components/PuruvaKidsAdmin.jsx`) & Inspector (`chatsample/index.html`)**:
   - `#/puruva_kids/progress`: Turn filters (`All`, `Tool Used`, `RAG Used`), keyword search, **Details** telemetry modal, and **📋 Copy Trace JSON**
   - Header **🧠 RAG Vectors** badge with one-click **↻ Re-index**
+
+
+---
+
+## 📊 Study Cache, Observability & Evaluation
+
+- **Study Cache (`kids_user_study_cache`):** Dual-path caching for both manual Flutter taps (`study_item_opened`) and AI tool calls (`show_learning_card`), tracking `times_opened` and `last_used_at` with Admin reporting, filtering (`7d`, `week`, `month`, `all`), inline editing, and deletion (`#/puruva_kids/study_cache`).
+- **Centralized Observability (`system_error_logs`):** Non-blocking `SystemLogHandler` in `ai-agent/core/observability.py` + `/api/admin/system-logs` endpoints for centralized `WARNING`/`ERROR`/`CRITICAL` tracking across services.
+- **Session Evaluation (`ai_session_evaluations`):** Per-session accuracy, STT score, tool-sync score, P95 latency, and mismatch tracking persisted via `/api/admin/evaluations`.

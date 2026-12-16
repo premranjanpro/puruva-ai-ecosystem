@@ -231,7 +231,7 @@ extension _SheetStoriesAndGamesExt on _DynamicInteractiveBottomSheetState {
                     ],
                   ),
                 ),
-              if (moral.isNotEmpty)
+              if (isMoralScreen && moral.isNotEmpty)
                 Positioned(
                   bottom: 0,
                   left: 0,
@@ -270,8 +270,8 @@ extension _SheetStoriesAndGamesExt on _DynamicInteractiveBottomSheetState {
         ),
         const SizedBox(height: 12),
 
-        // Moral Banner
-        if (moral.isNotEmpty) ...[
+        // Moral Banner (only after story ends / on moral screen)
+        if (isMoralScreen && moral.isNotEmpty) ...[
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(

@@ -10,6 +10,8 @@ import PuruvaKidsHome from './pages/puruva-kids/PuruvaKidsHome';
 import UsersPage from './pages/puruva-kids/UsersPage';
 import LiveCallPage from './pages/puruva-kids/LiveCallPage';
 import ProgressPage from './pages/puruva-kids/ProgressPage';
+import KidsStudyCachePanel from './components/KidsStudyCachePanel';
+import KidsStudyUsageReportsPanel from './components/KidsStudyUsageReportsPanel';
 import StudyMaterialsPage from './pages/puruva-kids/StudyMaterialsPage';
 import AppControlPage from './pages/puruva-kids/AppControlPage';
 import CallingAppControlPage from './pages/calling-app/CallingAppControlPage';
@@ -1830,6 +1832,8 @@ function App() {
                   { label: '👥 Users', hash: '#/puruva_kids/users', active: tab === 'puruva_kids' && kidsSubTab === 'users', action: () => { setTab('puruva_kids'); setKidsSubTab('users'); } },
                   { label: '📞 Live Call', hash: '#/puruva_kids/live_call', active: tab === 'puruva_kids' && kidsSubTab === 'live_call', action: () => { setTab('puruva_kids'); setKidsSubTab('live_call'); } },
                   { label: '📊 Session Progress', hash: '#/puruva_kids/progress', active: tab === 'puruva_kids' && kidsSubTab === 'progress', action: () => { setTab('puruva_kids'); setKidsSubTab('progress'); } },
+                  { label: '⚡ Study Cache & Reporting', hash: '#/puruva_kids/study_cache', active: tab === 'puruva_kids' && kidsSubTab === 'study_cache', action: () => { setTab('puruva_kids'); setKidsSubTab('study_cache'); } },
+                  { label: '📈 Study Usage Reports', hash: '#/puruva_kids/study_usage_reports', active: tab === 'puruva_kids' && kidsSubTab === 'study_usage_reports', action: () => { setTab('puruva_kids'); setKidsSubTab('study_usage_reports'); } },
                   { label: '📚 Study Materials', hash: '#/puruva_kids/study_materials', active: tab === 'puruva_kids' && kidsSubTab === 'study_materials', action: () => { setTab('puruva_kids'); setKidsSubTab('study_materials'); } },
                   { label: '🏷️ Learning Catalog & Taxonomy', hash: '#/settings/learning_catalog', active: tab === 'settings' && settingsSubTab === 'learning_catalog', action: () => { setTab('settings'); setSettingsSubTab('learning_catalog'); } },
                   { label: '🔔 Notifications', hash: '#/puruva_kids/notifications', active: tab === 'puruva_kids' && kidsSubTab === 'notifications', action: () => { setTab('puruva_kids'); setKidsSubTab('notifications'); } },
@@ -3409,6 +3413,8 @@ function App() {
           kidsSubTab === 'users' ? <UsersPage /> :
           kidsSubTab === 'live_call' ? <LiveCallPage /> :
           kidsSubTab === 'progress' ? <ProgressPage /> :
+          kidsSubTab === 'study_cache' ? <KidsStudyCachePanel /> :
+          kidsSubTab === 'study_usage_reports' ? <KidsStudyUsageReportsPanel /> :
           kidsSubTab === 'study_materials' ? <StudyMaterialsPage /> :
           kidsSubTab === 'app_control' ? <AppControlPage /> :
           kidsSubTab === 'notifications' ? <NotificationsPage /> :

@@ -152,7 +152,33 @@ class EducationalStoryToolsMixin:
         elif hasattr(self, "_emit_sheet_payload"):
             await self._emit_sheet_payload(sheet_payload)
 
-        return matched.get("speech", f"Ye dekhiye screen par {matched.get('english_name')}! {matched.get('interactive_question')}")
+        speech_text = matched.get("speech", f"Ye dekhiye screen par {matched.get('english_name')}! {matched.get('interactive_question')}")
+        try:
+            import os
+            from core.live_captions import lookup_or_save_study_cache
+            item_id = str(matched.get("id") or matched.get("english_name") or "").strip()
+            user_id = str(getattr(self, "user_id", "") or self.session_data.get("user_id") or "guest").strip()
+            lang = str(getattr(self, "language", "") or "hinglish").strip()
+            api_url = os.getenv("PRUVA_API_URL", "http://api:8080")
+            if item_id:
+                import asyncio
+                from core.observability import log_study_usage
+                asyncio.create_task(log_study_usage(
+                    item_id=item_id,
+                    user_id=user_id,
+                    trigger_source="user_voice" if item_name else "ai_suggested",
+                    item_type="learning_card",
+                    domain=str(matched.get("category") or ""),
+                    question_or_prompt=item_name or matched.get("english_name"),
+                    api_base_url=api_url,
+                ))
+                res = await lookup_or_save_study_cache(api_url, user_id, item_id, lang)
+                if res.get("hit") and res.get("aiResponseText"):
+                    return res["aiResponseText"]
+                await lookup_or_save_study_cache(api_url, user_id, item_id, lang, speech_text)
+        except Exception as ex:
+            logger.warning(f"[EduTool] study_cache notice: {ex}")
+        return speech_text
 
     @llm.ai_callable(description="Narrate a rich moral story (Panchatantra, Akbar Birbal, Jataka Tales) with dynamic scene-by-scene image switching. Call whenever the child asks for a story, kahani, katha, or tale.")
     async def narrate_story(

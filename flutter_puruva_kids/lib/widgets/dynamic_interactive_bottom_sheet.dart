@@ -896,15 +896,35 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
     ),
         if (!widget.isEmbedded)
           Positioned(
-            top: -48,
+            top: -42,
             left: 12,
             child: Material(
-              color: Colors.black54,
-              shape: const CircleBorder(),
-              child: IconButton(
-                icon: const Icon(Icons.arrow_back_ios_new, size: 18, color: Colors.white),
-                onPressed: () => Navigator.of(context).maybePop(),
-                tooltip: 'Back',
+              color: const Color(0xFF1E1B4B),
+              shape: StadiumBorder(
+                side: BorderSide(color: Colors.white.withOpacity(0.18), width: 1),
+              ),
+              elevation: 4,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () => Navigator.of(context).maybePop(),
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.arrow_back_ios_new, size: 14, color: Colors.white),
+                      SizedBox(width: 4),
+                      Text(
+                        'Back',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),

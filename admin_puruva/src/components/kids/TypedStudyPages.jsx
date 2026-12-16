@@ -3,6 +3,7 @@ import { Edit3, Trash2, Save, KeyRound } from 'lucide-react';
 import { apiJson } from '../../api/client';
 import KidsModal from '../KidsModal';
 import MobileStudyPreviewModal from './MobileStudyPreviewModal';
+import StudyItemUsageModal from './StudyItemUsageModal';
 import PaginationBar from './PaginationBar';
 import { CommonClassificationFields, StudyPageShell, useKidsTaxonomy } from './StudyTaxonomyFields';
 
@@ -218,6 +219,7 @@ export function GenericTypedStudyPage({ domain, onVersionChange }) {
   const [loading, setLoading] = useState(false);
   const [editing, setEditing] = useState(null);
   const [previewItem, setPreviewItem] = useState(null);
+  const [usageItem, setUsageItem] = useState(null);
 
   const loadItems = async () => {
     setLoading(true);
@@ -411,6 +413,7 @@ export function GenericTypedStudyPage({ domain, onVersionChange }) {
                         </td>
                         <td style={{ padding: '8px 12px', textAlign: 'right', whiteSpace: 'nowrap' }}>
                           <button type="button" onClick={() => setPreviewItem(it)} style={{ padding: '6px 10px', borderRadius: 7, border: 'none', background: '#ede9fe', color: '#5b21b6', fontWeight: 700, fontSize: 12, cursor: 'pointer', marginRight: 6 }}>📱 View</button>
+                          <button type="button" onClick={() => setUsageItem({ id: it.id, title: it.title_en || it.title_hi || it.title || it.id })} style={{ padding: '6px 10px', borderRadius: 7, border: 'none', background: '#eef2ff', color: '#4338ca', fontWeight: 700, fontSize: 12, cursor: 'pointer', marginRight: 6 }}>📊 Logs</button>
                           <button type="button" onClick={() => setEditing(normalizeForEdit(it))} style={{ padding: '6px 11px', borderRadius: 7, border: 'none', background: '#e0f2fe', color: '#0369a1', fontWeight: 700, fontSize: 12, cursor: 'pointer', marginRight: 6 }}><Edit3 size={12} style={{ verticalAlign: 'middle' }} /> Edit</button>
                           <button type="button" onClick={() => deleteItem(it.id)} style={{ padding: '6px 9px', borderRadius: 7, border: 'none', background: '#fee2e2', color: '#b91c1c', cursor: 'pointer' }}><Trash2 size={12} style={{ verticalAlign: 'middle' }} /></button>
                         </td>
@@ -431,6 +434,7 @@ export function GenericTypedStudyPage({ domain, onVersionChange }) {
         ))}
       </StudyPageShell>
 
+      <StudyItemUsageModal item={usageItem} onClose={() => setUsageItem(null)} />
       {previewItem && (
         <MobileStudyPreviewModal item={previewItem} itemType={domain} onClose={() => setPreviewItem(null)} />
       )}
@@ -438,16 +442,7 @@ export function GenericTypedStudyPage({ domain, onVersionChange }) {
         <KidsModal open={true} title={editing.id ? `✏️ Edit: ${editing.title_en}` : `+ Add ${domain}`} onClose={() => setEditing(null)} maxWidth="820px">
           <form onSubmit={saveItem}>
             <CommonClassificationFields form={editing} setForm={setEditing} taxonomy={taxonomy} />
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 10 }}>
-              <div>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#475569', marginBottom: 4 }}>🔑 Trigger Keywords (comma-separated)</label>
-                <input
-                  placeholder="e.g. 1 ka pahada, table of 1"
-                  value={editing.trigger_keywords || ''}
-                  onChange={(e) => setEditing({ ...editing, trigger_keywords: e.target.value })}
-                  style={{ width: '100%', padding: '7px 10px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 12.5 }}
-                />
-              </div>
+            <div style={{ marginBottom: 10 }}>
               <div>
                 <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#475569', marginBottom: 4 }}>🤖 AI Micro-Persona Hint</label>
                 <input

@@ -63,6 +63,18 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
   const [editing, setEditing] = useState(null);
   const [draggedId, setDraggedId] = useState(null);
   const [viewing, setViewing] = useState(null);
+  const [usageModal, setUsageModal] = useState(null);
+
+  const openUsageModal = async (item) => {
+    setUsageModal({ item, loading: true, counts: null, recent: [] });
+    try {
+      const res = await fetch(`/api/kids/study-usage/item/${encodeURIComponent(item.id)}`);
+      const data = await res.json();
+      setUsageModal({ item, loading: false, counts: data.counts || {}, recent: data.recent || [] });
+    } catch {
+      setUsageModal({ item, loading: false, counts: {}, recent: [] });
+    }
+  };
   const [showAgeModal, setShowAgeModal] = useState(false);
   const [newAge, setNewAge] = useState({ label: '', classLabel: '', ageMin: 3, ageMax: 6 });
 
@@ -479,6 +491,9 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
                 <td style={{ padding: '10px 6px', whiteSpace: 'nowrap' }}>
                   <button onClick={() => setViewing(item)} title="View Details" style={{ ...inputStyle, padding: '4px 8px', marginRight: '5px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                     <Eye size={12} /> View
+                  </button>
+                  <button onClick={() => openUsageModal(item)} title="Usage Logs (Last 20)" style={{ ...inputStyle, padding: '4px 8px', marginRight: '5px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#4f46e5', fontWeight: 600 }}>
+                    📊 Logs
                   </button>
                   <button onClick={() => startEdit(item)} title="Edit" style={{ ...inputStyle, padding: '4px 8px', marginRight: '5px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                     <Edit3 size={12} /> Edit
@@ -983,6 +998,72 @@ export default function KidsResourceManager({ activeTypes, heading, icon, onVers
           ))}
         </div>
       </KidsModal>
+
+      {usageModal && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100, padding: '16px' }}>
+          <div style={{ background: '#fff', borderRadius: '12px', maxWidth: '760px', width: '100%', maxHeight: '85vh', overflowY: 'auto', padding: '20px', boxShadow: '0 20px 40px rgba(0,0,0,0.2)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+              <h3 style={{ margin: 0, fontSize: '17px' }}>📊 Usage Logs — {usageModal.item?.title || usageModal.item?.id} (Last 20)</h3>
+              <button onClick={() => setUsageModal(null)} style={{ border: 'none', background: 'transparent', fontSize: '18px', cursor: 'pointer' }}>✖</button>
+            </div>
+            {usageModal.loading ? (
+              <div style={{ padding: '20px', textAlign: 'center', color: '#64748b' }}>Loading usage logs...</div>
+            ) : (
+              <>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px', marginBottom: '14px' }}>
+                  <div style={{ background: '#ede9fe', padding: '10px', borderRadius: '8px' }}>
+                    <div style={{ fontSize: '11px', color: '#5b21b6' }}>🤖 AI Suggested</div>
+                    <div style={{ fontSize: '20px', fontWeight: 700, color: '#5b21b6' }}>{usageModal.counts?.aiSuggestedCount || 0}</div>
+                  </div>
+                  <div style={{ background: '#e0f2fe', padding: '10px', borderRadius: '8px' }}>
+                    <div style={{ fontSize: '11px', color: '#0369a1' }}>👆 User Manual</div>
+                    <div style={{ fontSize: '20px', fontWeight: 700, color: '#0369a1' }}>{usageModal.counts?.userManualCount || 0}</div>
+                  </div>
+                  <div style={{ background: '#dcfce7', padding: '10px', borderRadius: '8px' }}>
+                    <div style={{ fontSize: '11px', color: '#166534' }}>🎤 User Voice</div>
+                    <div style={{ fontSize: '20px', fontWeight: 700, color: '#166534' }}>{usageModal.counts?.userVoiceCount || 0}</div>
+                  </div>
+                  <div style={{ background: '#f1f5f9', padding: '10px', borderRadius: '8px' }}>
+                    <div style={{ fontSize: '11px', color: '#334155' }}>⏱️ Total Time</div>
+                    <div style={{ fontSize: '20px', fontWeight: 700, color: '#0f172a' }}>{usageModal.counts?.totalDurationSeconds || 0}s</div>
+                  </div>
+                </div>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px' }}>
+                  <thead>
+                    <tr style={{ background: '#f8fafc', textAlign: 'left', borderBottom: '1px solid #e2e8f0' }}>
+                      <th style={{ padding: '8px' }}>User</th>
+                      <th style={{ padding: '8px' }}>Source</th>
+                      <th style={{ padding: '8px' }}>Question / Prompt</th>
+                      <th style={{ padding: '8px' }}>Time</th>
+                      <th style={{ padding: '8px' }}>When</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {usageModal.recent.length === 0 ? (
+                      <tr><td colSpan={5} style={{ padding: '16px', textAlign: 'center', color: '#64748b' }}>No usage logs yet for this item.</td></tr>
+                    ) : (
+                      usageModal.recent.map((r) => (
+                        <tr key={r.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                          <td style={{ padding: '8px', fontWeight: 600 }}>{r.userId}</td>
+                          <td style={{ padding: '8px' }}>{r.triggerSource}</td>
+                          <td style={{ padding: '8px' }}>{r.questionOrPrompt || '—'}</td>
+                          <td style={{ padding: '8px' }}>{r.durationSeconds}s</td>
+                          <td style={{ padding: '8px', color: '#64748b' }}>{new Date(r.createdAt).toLocaleString()}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+                <div style={{ marginTop: '14px', textAlign: 'right' }}>
+                  <a href="#/puruva_kids/study_usage_reports" onClick={() => setUsageModal(null)} style={{ color: '#4f46e5', fontWeight: 600, textDecoration: 'none', fontSize: '13px' }}>
+                    View Full Report (50 / Page) →
+                  </a>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

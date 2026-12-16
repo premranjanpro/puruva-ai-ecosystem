@@ -3,6 +3,7 @@ import { BookOpen, Edit3, Trash2, Plus, Save } from 'lucide-react';
 import { apiJson } from '../../api/client';
 import KidsModal from '../KidsModal';
 import MobileStudyPreviewModal from './MobileStudyPreviewModal';
+import StudyItemUsageModal from './StudyItemUsageModal';
 import { CommonClassificationFields, StudyPageShell, useKidsTaxonomy } from './StudyTaxonomyFields';
 
 export default function StoriesScenesPage({ onVersionChange }) {
@@ -13,6 +14,7 @@ export default function StoriesScenesPage({ onVersionChange }) {
   const [loading, setLoading] = useState(false);
   const [editing, setEditing] = useState(null);
   const [previewItem, setPreviewItem] = useState(null);
+  const [usageItem, setUsageItem] = useState(null);
 
   const loadStories = async () => {
     setLoading(true);
@@ -167,6 +169,9 @@ export default function StoriesScenesPage({ onVersionChange }) {
                     <button type="button" onClick={() => setPreviewItem(st)} style={{ padding: '6px 10px', borderRadius: 7, border: 'none', background: '#ede9fe', color: '#5b21b6', fontWeight: 700, fontSize: 12, cursor: 'pointer', marginRight: 6 }}>
                       📱 View
                     </button>
+                    <button type="button" onClick={() => setUsageItem({ id: st.id, title: st.title_en || st.title_hi || st.id })} style={{ padding: '6px 10px', borderRadius: 7, border: 'none', background: '#eef2ff', color: '#4338ca', fontWeight: 700, fontSize: 12, cursor: 'pointer', marginRight: 6 }}>
+                      📊 Logs
+                    </button>
                     <button type="button" onClick={() => setEditing({ ...st, scenes: st.scenes || [] })} style={{ padding: '6px 11px', borderRadius: 7, border: 'none', background: '#e0f2fe', color: '#0369a1', fontWeight: 700, fontSize: 12, cursor: 'pointer', marginRight: 6 }}>
                       <Edit3 size={12} style={{ verticalAlign: 'middle' }} /> Edit
                     </button>
@@ -180,6 +185,8 @@ export default function StoriesScenesPage({ onVersionChange }) {
           </table>
         </div>
       </StudyPageShell>
+
+      <StudyItemUsageModal item={usageItem} onClose={() => setUsageItem(null)} />
 
       {previewItem && (
         <MobileStudyPreviewModal item={previewItem} itemType="story" onClose={() => setPreviewItem(null)} />

@@ -575,6 +575,7 @@ class KidsVisualQuizGamesMixin:
                     return
 
                 # Gently pause instead of auto-closing the screen while child is thinking or AI is talking
+                opt_str = ", ".join(str(o) for o in options) if options else "screen par diye gaye options"
                 prompt_speech = random.choice([
                     f"Soch rahe ho? Options hain: {opt_str}.",
                     f"Ek chhota hint — screen par {opt_str} hain.",

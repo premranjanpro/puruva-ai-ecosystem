@@ -851,6 +851,18 @@ async def entrypoint(ctx: JobContext):
             except Exception as e:
                 logger.warning(f"Error parsing custom questions: {e}")
 
+    if is_kids:
+        system_prompt += (
+            "\n\nSTRICT VISUAL & TOOL ROUTING RULES (NEVER VIOLATE):\n"
+            "1. Call AT MOST ONE visual/bottom-sheet tool per turn. NEVER chain multiple visual tools in one turn.\n"
+            "2. Only describe the exact item returned by the tool you called — never talk about a different animal/object.\n"
+            "3. When the child asks for 'support', 'customer support', or 'admin support', IMMEDIATELY call `show_support_contact_sheet` (do NOT refuse phone numbers).\n"
+            "4. When the child asks for 'report', 'mera report', 'mera reports', 'last 7 days reports', or 'my weekly reports', IMMEDIATELY call the report/progress tool without asking 'kya main dikhaun?'.\n"
+            "5. When the child asks for 'star', 'stars', or 'rewards', IMMEDIATELY call the rewards/stars tool.\n"
+            "6. When the child asks about a place or landmark (e.g. 'taj mahal kahan hai', 'taj mahal dikhao') or says '<item> ka image dikhao', call `show_learning_card(item_name=...)` (NEVER open a puzzle or quiz).\n"
+            "7. Once a game/puzzle/quiz ends or the child closes the bottom sheet, STOP talking about that game immediately and move on."
+        )
+
     latency_tracker.mark("persona_load")
 
     # Fetch Caller Long-Term Memory

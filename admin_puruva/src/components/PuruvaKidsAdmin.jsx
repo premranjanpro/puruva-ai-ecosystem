@@ -67,6 +67,21 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
 
   // Session-wise Kids Conversations (Kid Said <-> AI Replied)
   const [sessions, setSessions] = useState([]);
+  const [evalMap, setEvalMap] = useState({});
+  useEffect(() => {
+    fetch('/api/admin/evaluations?range=all')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d && Array.isArray(d.items)) {
+          const m = {};
+          for (const it of d.items) {
+            if (it.callSessionId) m[it.callSessionId] = it;
+          }
+          setEvalMap(m);
+        }
+      })
+      .catch(() => {});
+  }, []);
   const [sessionDateFilter, setSessionDateFilter] = useState('7d');
   const [sessionsLoading, setSessionsLoading] = useState(false);
   const [selectedSession, setSelectedSession] = useState(null);
@@ -613,7 +628,23 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
                     </span>
                   </div>
                   <div style={{ fontSize: '11.5px', color: '#475569', marginTop: '4px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span>Messages: {s.message_count} • {s.last_activity ? new Date(s.last_activity).toLocaleString() : ''}</span>
+                    <span>
+                      Messages: {s.message_count} • {s.last_activity ? new Date(s.last_activity).toLocaleString() : ''}
+                      {(() => {
+                        const ev = evalMap[s.session_id || s.id];
+                        if (!ev) return null;
+                        const bg = ev.overallScore >= 85 ? '#dcfce7' : ev.overallScore >= 60 ? '#fef3c7' : '#fee2e2';
+                        const fg = ev.overallScore >= 85 ? '#166534' : ev.overallScore >= 60 ? '#92400e' : '#991b1b';
+                        return (
+                          <span
+                            title={`STT: ${ev.sttScore}% | ToolSync: ${ev.toolSyncScore}% | P95: ${ev.latencyP95Ms}ms | Mismatches: ${ev.mismatchCount}`}
+                            style={{ marginLeft: '6px', padding: '1px 6px', borderRadius: '999px', background: bg, color: fg, fontWeight: 700, fontSize: '10.5px' }}
+                          >
+                            Eval: {ev.overallScore}%
+                          </span>
+                        );
+                      })()}
+                    </span>
                     <button
                       type="button"
                       disabled={deletingSessionKey === s.session_key}

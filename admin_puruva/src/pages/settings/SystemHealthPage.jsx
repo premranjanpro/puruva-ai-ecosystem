@@ -6,13 +6,20 @@ export default function SystemHealthPage() {
   const [fixingId, setFixingId] = useState(null);
   const [fixMsg, setFixMsg] = useState("");
   const [bottomTab, setBottomTab] = useState("tables");
+  const [logs, setLogs] = useState([]);
+  const [selectedLog, setSelectedLog] = useState(null);
 
   const loadHealth = async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/admin/system-health");
-      if (res.ok) {
-        setData(await res.json());
+      const [hRes, lRes] = await Promise.all([
+        fetch("/api/admin/system-health"),
+        fetch("/api/admin/system-logs"),
+      ]);
+      if (hRes.ok) setData(await hRes.json());
+      if (lRes.ok) {
+        const lData = await lRes.json();
+        setLogs(lData.logs || []);
       }
     } catch {
       // ignore
@@ -271,30 +278,95 @@ export default function SystemHealthPage() {
             </table>
           </div>
         ) : (
-          <pre
-            style={{
-              background: "#0f172a",
-              color: "#e2e8f0",
-              padding: 14,
-              borderRadius: 8,
-              fontSize: 12,
-              maxHeight: 360,
-              overflowY: "auto",
-              margin: 0,
-              whiteSpace: "pre-wrap",
-            }}
-          >
-            {[
-              `[${data?.checked_at || new Date().toISOString()}] System Health Probe Completed`,
-              ...(data?.services || []).map(
-                (s) =>
-                  `[${s.status}] ${s.name} • ${s.latency_ms}ms${s.overload ? " [OVERLOAD]" : ""}${s.issue ? ` • Issue: ${s.issue}` : ""}`
-              ),
-              ...(data?.suggestions || []).map((sg) => `[SUGGESTION] ${sg.title}: ${sg.description}`),
-            ].join("\n")}
-          </pre>
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <span style={{ fontSize: 12.5, color: "#475569" }}>
+                Showing <strong>{logs.length}</strong> warning &amp; error logs across <code>api</code>, <code>ai_brain</code>, <code>ai_voice_agent</code>, and <code>admin</code>.
+              </span>
+              {logs.length > 0 && (
+                <button
+                  onClick={async () => {
+                    if (!window.confirm("Clear all system logs?")) return;
+                    await fetch("/api/admin/system-logs", { method: "DELETE" });
+                    setLogs([]);
+                  }}
+                  style={{ padding: "5px 12px", borderRadius: 7, border: "none", background: "#fee2e2", color: "#b91c1c", fontWeight: 700, fontSize: 12, cursor: "pointer" }}
+                >
+                  🗑️ Clear All Logs
+                </button>
+              )}
+            </div>
+            {logs.length === 0 ? (
+              <div style={{ padding: 20, textAlign: "center", color: "#64748b", fontSize: 13 }}>
+                ✅ No warning or error logs recorded.
+              </div>
+            ) : (
+              <div style={{ overflowX: "auto" }}>
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
+                  <thead>
+                    <tr style={{ background: "#f1f5f9", textAlign: "left" }}>
+                      <th style={th}>Service</th>
+                      <th style={th}>Level</th>
+                      <th style={th}>Message</th>
+                      <th style={th}>Time</th>
+                      <th style={th}>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {logs.map((lg) => (
+                      <tr key={lg.id} style={{ borderBottom: "1px solid #e2e8f0" }}>
+                        <td style={td}><code>{lg.service}</code></td>
+                        <td style={td}>
+                          <span style={{ padding: "2px 8px", borderRadius: 999, fontSize: 11, fontWeight: 800, background: lg.level === "ERROR" ? "#fee2e2" : "#fef3c7", color: lg.level === "ERROR" ? "#b91c1c" : "#92400e" }}>
+                            {lg.level}
+                          </span>
+                        </td>
+                        <td style={{ ...td, maxWidth: 420, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{lg.message}</td>
+                        <td style={td}>{new Date(lg.created_at).toLocaleString()}</td>
+                        <td style={{ ...td, whiteSpace: "nowrap" }}>
+                          <button onClick={() => setSelectedLog(lg)} style={{ padding: "4px 9px", borderRadius: 6, border: "none", background: "#ede9fe", color: "#5b21b6", fontWeight: 700, fontSize: 11.5, cursor: "pointer", marginRight: 6 }}>
+                            👁️ View
+                          </button>
+                          <button
+                            onClick={async () => {
+                              await fetch(`/api/admin/system-logs/${lg.id}`, { method: "DELETE" });
+                              setLogs((prev) => prev.filter((x) => x.id !== lg.id));
+                            }}
+                            style={{ padding: "4px 8px", borderRadius: 6, border: "none", background: "#fee2e2", color: "#b91c1c", cursor: "pointer", fontSize: 11.5 }}
+                          >
+                            🗑️
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
         )}
       </div>
+
+      {selectedLog && (
+        <div
+          style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.65)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, padding: 16 }}
+          onClick={() => setSelectedLog(null)}
+        >
+          <div style={{ background: "#fff", borderRadius: 12, width: "100%", maxWidth: 680, padding: 20, boxShadow: "0 20px 50px rgba(0,0,0,0.25)" }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+              <strong style={{ fontSize: 16 }}>📜 Log Details (#{selectedLog.id})</strong>
+              <button onClick={() => setSelectedLog(null)} style={{ border: "1px solid #cbd5e1", background: "#fff", borderRadius: 6, padding: "4px 10px", cursor: "pointer" }}>✕</button>
+            </div>
+            <div style={{ fontSize: 13, marginBottom: 10 }}>
+              <strong>Service:</strong> <code>{selectedLog.service}</code> • <strong>Level:</strong> {selectedLog.level} • <strong>Time:</strong> {new Date(selectedLog.created_at).toLocaleString()}
+            </div>
+            <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>{selectedLog.message}</div>
+            <pre style={{ background: "#0f172a", color: "#e2e8f0", padding: 12, borderRadius: 8, fontSize: 12, maxHeight: 300, overflow: "auto", margin: 0, whiteSpace: "pre-wrap" }}>
+              {selectedLog.details || "No additional stack trace / details."}
+            </pre>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

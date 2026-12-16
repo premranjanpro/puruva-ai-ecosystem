@@ -207,6 +207,73 @@ public static class SystemHealthEndpoints
 
             return Results.Ok(new { ok = true, message = "Action completed." });
         });
+
+        // Centralized Error & Warning Logs
+        app.MapGet("/api/admin/system-logs", async (IConfiguration config) =>
+        {
+            var connStr = config.GetConnectionString("Postgres")
+                ?? config.GetConnectionString("DefaultConnection")
+                ?? "Host=postgres;Port=5432;Database=pruva_voice;Username=pruva;Password=change_this_password";
+            await using var conn = new NpgsqlConnection(connStr);
+            await conn.OpenAsync();
+            var logs = new List<object>();
+            await using var cmd = new NpgsqlCommand("SELECT id, service, level, message, details, created_at FROM system_error_log ORDER BY id DESC LIMIT 100;", conn);
+            await using var r = await cmd.ExecuteReaderAsync();
+            while (await r.ReadAsync())
+            {
+                logs.Add(new
+                {
+                    id = r.GetInt32(0),
+                    service = r.GetString(1),
+                    level = r.GetString(2),
+                    message = r.GetString(3),
+                    details = r.IsDBNull(4) ? "" : r.GetString(4),
+                    created_at = r.GetDateTime(5).ToString("o")
+                });
+            }
+            return Results.Ok(new { logs });
+        });
+
+        app.MapPost("/api/admin/system-logs", async (IConfiguration config, SystemLogCreateDto dto) =>
+        {
+            var connStr = config.GetConnectionString("Postgres")
+                ?? config.GetConnectionString("DefaultConnection")
+                ?? "Host=postgres;Port=5432;Database=pruva_voice;Username=pruva;Password=change_this_password";
+            await using var conn = new NpgsqlConnection(connStr);
+            await conn.OpenAsync();
+            await using var cmd = new NpgsqlCommand("INSERT INTO system_error_log (service, level, message, details) VALUES (@svc, @lvl, @msg, @det) RETURNING id;", conn);
+            cmd.Parameters.AddWithValue("svc", dto.Service ?? "unknown");
+            cmd.Parameters.AddWithValue("lvl", (dto.Level ?? "ERROR").ToUpperInvariant());
+            cmd.Parameters.AddWithValue("msg", dto.Message ?? "");
+            cmd.Parameters.AddWithValue("det", dto.Details ?? "");
+            var id = Convert.ToInt32(await cmd.ExecuteScalarAsync());
+            return Results.Ok(new { ok = true, id });
+        });
+
+        app.MapDelete("/api/admin/system-logs/{id:int}", async (int id, IConfiguration config) =>
+        {
+            var connStr = config.GetConnectionString("Postgres")
+                ?? config.GetConnectionString("DefaultConnection")
+                ?? "Host=postgres;Port=5432;Database=pruva_voice;Username=pruva;Password=change_this_password";
+            await using var conn = new NpgsqlConnection(connStr);
+            await conn.OpenAsync();
+            await using var cmd = new NpgsqlCommand("DELETE FROM system_error_log WHERE id=@id;", conn);
+            cmd.Parameters.AddWithValue("id", id);
+            await cmd.ExecuteNonQueryAsync();
+            return Results.Ok(new { ok = true });
+        });
+
+        app.MapDelete("/api/admin/system-logs", async (IConfiguration config) =>
+        {
+            var connStr = config.GetConnectionString("Postgres")
+                ?? config.GetConnectionString("DefaultConnection")
+                ?? "Host=postgres;Port=5432;Database=pruva_voice;Username=pruva;Password=change_this_password";
+            await using var conn = new NpgsqlConnection(connStr);
+            await conn.OpenAsync();
+            await using var cmd = new NpgsqlCommand("TRUNCATE TABLE system_error_log RESTART IDENTITY;", conn);
+            await cmd.ExecuteNonQueryAsync();
+            return Results.Ok(new { ok = true });
+        });
     }
 
     private static async Task<object> CheckTcpServiceAsync(string name, string host, int port)
@@ -291,4 +358,5 @@ public static class SystemHealthEndpoints
     }
 
     public record SystemFixRequest(string ActionType, string? Target);
+    public record SystemLogCreateDto(string? Service, string? Level, string? Message, string? Details);
 }

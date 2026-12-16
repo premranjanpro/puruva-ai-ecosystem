@@ -119,6 +119,44 @@ class CallLifecycleHandler:
                         logger.info(f"🌐 [CallLifecycle] Updated live profile & language to '{new_lang}' (name={payload.get('name', '')}, age={payload.get('age', '')})")
                     except Exception as ex:
                         logger.warning(f"[CallLifecycle] Profile update notice: {ex}")
+                elif p_type == "study_item_opened":
+                    async def _handle_study_open():
+                        try:
+                            import os
+                            from core.live_captions import lookup_or_save_study_cache
+                            item_id = str(payload.get("item_id") or payload.get("id") or "").strip()
+                            title = str(payload.get("title") or item_id or "Study Item").strip()
+                            micro_prompt = str(payload.get("micro_prompt") or "").strip()
+                            user_id = str(getattr(self.tools_ctx, "user_id", "") or payload.get("user_id") or "guest").strip()
+                            lang = str(getattr(self.tools_ctx, "language", "") or payload.get("language") or "hinglish").strip()
+                            api_url = os.getenv("PRUVA_API_URL", "http://api:8080")
+                            if item_id:
+                                from core.observability import log_study_usage
+                                item_type = str(payload.get("item_type") or payload.get("domain") or "study").strip()
+                                duration_sec = int(payload.get("duration_seconds") or 0)
+                                asyncio.create_task(log_study_usage(
+                                    item_id=item_id,
+                                    user_id=user_id,
+                                    trigger_source="user_manual",
+                                    item_type=item_type,
+                                    domain=payload.get("domain"),
+                                    question_or_prompt=title,
+                                    duration_seconds=duration_sec,
+                                    api_base_url=api_url,
+                                ))
+                                res = await lookup_or_save_study_cache(api_url, user_id, item_id, lang)
+                                if res.get("hit") and res.get("aiResponseText"):
+                                    speak_text = res["aiResponseText"]
+                                    if self.agent and hasattr(self.agent, "say"):
+                                        await self.agent.say(speak_text, allow_interruptions=True)
+                                    return
+                                fallback_text = micro_prompt or f"Chalo {title} dekhte hain! Dhyan se dekho aur bolo."
+                                if self.agent and hasattr(self.agent, "say"):
+                                    await self.agent.say(fallback_text, allow_interruptions=True)
+                                await lookup_or_save_study_cache(api_url, user_id, item_id, lang, fallback_text)
+                        except Exception as ex:
+                            logger.warning(f"[CallLifecycle] study_item_opened error: {ex}")
+                    asyncio.create_task(_handle_study_open())
                 elif p_type == "ai_pause_control":
                     paused = bool(payload.get("paused", False))
                     if self.tools_ctx is not None:
