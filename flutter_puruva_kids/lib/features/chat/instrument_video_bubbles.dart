@@ -1,3 +1,6 @@
+import 'dart:math';
+import 'dart:typed_data';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
@@ -18,6 +21,90 @@ class InstrumentPadBubble extends StatefulWidget {
 
 class _InstrumentPadBubbleState extends State<InstrumentPadBubble> {
   String? _activePad;
+  final AudioPlayer _tonePlayer = AudioPlayer();
+
+  @override
+  void dispose() {
+    _tonePlayer.dispose();
+    super.dispose();
+  }
+
+  double _freqForPad(String label) {
+    switch (label) {
+      case 'Sa':
+        return 261.63;
+      case 'Re':
+        return 293.66;
+      case 'Ga':
+        return 329.63;
+      case 'Ma':
+        return 349.23;
+      case 'Pa':
+        return 392.00;
+      case 'Dha':
+        return 440.00;
+      case 'Ni':
+        return 493.88;
+      case '🥁 Bass':
+        return 85.0;
+      case '🪘 Snare':
+        return 185.0;
+      case '🎶 Tom':
+        return 130.0;
+      case '✨ Cymbal':
+        return 680.0;
+      case '🦁 Roar!':
+        return 110.0;
+      case '🐘 Trumpet!':
+        return 523.25;
+      case '🐦 Chirp!':
+        return 880.0;
+      case '🐶 Woof!':
+        return 220.0;
+      default:
+        return 330.0;
+    }
+  }
+
+  Uint8List _buildWavTone(double freqHz, {int durationMs = 260}) {
+    const sampleRate = 16000;
+    final numSamples = (sampleRate * durationMs) ~/ 1000;
+    final dataSize = numSamples * 2;
+    final bytes = ByteData(44 + dataSize);
+
+    // RIFF header
+    bytes.setUint32(0, 0x52494646, Endian.big); // "RIFF"
+    bytes.setUint32(4, 36 + dataSize, Endian.little);
+    bytes.setUint32(8, 0x57415645, Endian.big); // "WAVE"
+    bytes.setUint32(12, 0x666D7420, Endian.big); // "fmt "
+    bytes.setUint32(16, 16, Endian.little); // PCM
+    bytes.setUint16(20, 1, Endian.little); // Linear PCM
+    bytes.setUint16(22, 1, Endian.little); // Mono
+    bytes.setUint32(24, sampleRate, Endian.little);
+    bytes.setUint32(28, sampleRate * 2, Endian.little);
+    bytes.setUint16(32, 2, Endian.little);
+    bytes.setUint16(34, 16, Endian.little);
+    bytes.setUint32(36, 0x64617461, Endian.big); // "data"
+    bytes.setUint32(40, dataSize, Endian.little);
+
+    for (var i = 0; i < numSamples; i++) {
+      final t = i / sampleRate;
+      final env = exp(-4.5 * t);
+      final sample = (sin(2 * pi * freqHz * t) * env * 22000).round().clamp(-32767, 32767);
+      bytes.setInt16(44 + i * 2, sample, Endian.little);
+    }
+    return bytes.buffer.asUint8List();
+  }
+
+  Future<void> _playTone(String label) async {
+    try {
+      final wav = _buildWavTone(_freqForPad(label));
+      await _tonePlayer.stop();
+      await _tonePlayer.play(BytesSource(wav));
+    } catch (_) {
+      widget.onPlayNote(label);
+    }
+  }
 
   List<(String, Color)> get _pads {
     final id = (widget.item['id'] ?? '').toString();
@@ -60,7 +147,7 @@ class _InstrumentPadBubbleState extends State<InstrumentPadBubble> {
           onTap: () {
             HapticFeedback.lightImpact();
             setState(() => _activePad = label);
-            widget.onPlayNote(label);
+            _playTone(label);
             Future.delayed(const Duration(milliseconds: 220), () {
               if (mounted && _activePad == label) {
                 setState(() => _activePad = null);

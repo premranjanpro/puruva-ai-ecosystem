@@ -409,6 +409,43 @@ public static class KidsStudyHydrator
                 };
             }
 
+            case "video":
+            {
+                var vUrl = id switch
+                {
+                    "vid_abc_song" => "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4",
+                    "vid_counting_1_10" => "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoy.mp4",
+                    "vid_animals_safari" => "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4",
+                    "vid_solar_system" => "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
+                    _ => "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerMeltdowns.mp4"
+                };
+                return new
+                {
+                    id, category = itemType, bubbleType = "video_player", emoji,
+                    title = titleEn,
+                    subtitle = titleHi,
+                    imageUrl = "",
+                    videoUrl = vUrl,
+                    rewardStars = stars,
+                    voiceText = $"Chalo {titleEn} dekhte hain!",
+                    microPersona
+                };
+            }
+
+            case "instrument":
+            {
+                return new
+                {
+                    id, category = itemType, bubbleType = "instrument_pad", emoji,
+                    title = titleEn,
+                    subtitle = titleHi,
+                    imageUrl = "",
+                    rewardStars = stars,
+                    voiceText = $"Chalo {titleEn} bajate hain!",
+                    microPersona
+                };
+            }
+
             default:
             {
                 return new
