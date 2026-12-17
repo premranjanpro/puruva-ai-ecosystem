@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'fireworks_overlay.dart';
 import 'friend_quiz_widgets.dart';
+import 'instrument_video_bubbles.dart';
 import 'scratch_mystery_box_bubble.dart';
 
 class KidsChatRoomScreen extends StatefulWidget {
@@ -574,7 +575,37 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> {
                 ),
               ),
             ),
-          if (renderType == 'story_scene')
+          if ((item['category'] ?? '').toString() == 'instrument') ...[
+            InstrumentPadBubble(
+              item: item,
+              onPlayNote: (note) => _speakNeural(note),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton(
+              onPressed: () {
+                _triggerFireworks(rewardStars);
+                _loadNextItem();
+              },
+              child: Text('Done Playing (+$rewardStars ⭐) 👉'),
+            ),
+          ] else if ((item['category'] ?? '').toString() == 'video')
+            VideoPlayerBubble(
+              videoUrl: (item['videoUrl'] ??
+                      'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4')
+                  .toString(),
+              onVideoStarted: () {
+                _audioPlayer.stop();
+                _tts.stop();
+              },
+              onVideoCompleted: () {
+                _triggerFireworks(3);
+                _speakAndAppend('Wah Champ! Video kaisa laga? +3 ⭐ mile!');
+                Future.delayed(const Duration(seconds: 2), () {
+                  if (mounted) _loadNextItem();
+                });
+              },
+            )
+          else if (renderType == 'story_scene')
             _buildStoryScenes(idx, msg, item)
           else if (renderType == 'yes_no_card')
             Row(
