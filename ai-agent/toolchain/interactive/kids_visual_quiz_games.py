@@ -583,6 +583,8 @@ class KidsVisualQuizGamesMixin:
                 ])
 
                 agent = getattr(self, "agent", None)
+                if getattr(self, "is_paused", False):
+                    return
                 if agent and hasattr(agent, "say"):
                     await agent.say(prompt_speech, allow_interruptions=True)
 

@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import '../services/api_client.dart';
+import '../features/chat/kids_chat_list_screen.dart';
 import 'package:flutter/services.dart';
 import 'package:livekit_client/livekit_client.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -753,6 +755,36 @@ class _AiCallingScreenState extends State<AiCallingScreen> with SingleTickerProv
       body: SafeArea(
         child: Stack(
           children: [
+            Positioned(
+              top: 14,
+              right: 92,
+              child: GestureDetector(
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => KidsChatListScreen(
+                      apiBaseUrl: ApiClient.baseUrl,
+                      userId: ApiClient.user?['id']?.toString() ?? 'guest',
+                    ),
+                  ),
+                ),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF4F46E5),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.chat_bubble_rounded, color: Colors.white, size: 14),
+                      SizedBox(width: 4),
+                      Text('Chat', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
             Column(
               children: [
                 // Top Bar

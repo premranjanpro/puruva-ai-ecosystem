@@ -1222,6 +1222,31 @@ async def entrypoint(ctx: JobContext):
             has_active_puzzle=has_active_puzzle,
         )
 
+    # Attach non-blocking centralized error/warning log sink once
+    try:
+        from core.observability import SystemLogHandler, fetch_voice_settings
+        root_lg = logging.getLogger()
+        if not any(isinstance(h, SystemLogHandler) for h in root_lg.handlers):
+            root_lg.addHandler(SystemLogHandler(service_name="ai_voice_agent", api_base_url=HELLO_API_URL))
+        _voice_cfg = await fetch_voice_settings(HELLO_API_URL)
+    except Exception as _obs_err:
+        logger.debug(f"[Observability] Voice settings/log sink skipped: {_obs_err}")
+        _voice_cfg = {}
+
+    from pipeline.config import CallingPipelineConfig
+    _pipe_cfg = CallingPipelineConfig(
+        vad_threshold=float(_voice_cfg.get("vadThreshold", 0.28) or 0.28),
+        vad_min_speech_duration=float(_voice_cfg.get("minSpeechDuration", 0.10) or 0.10),
+        vad_min_endpointing_delay=float(_voice_cfg.get("minEndpointingDelay", 0.80) or 0.80),
+        interrupt_speech_duration=float(_voice_cfg.get("minInterruptionDuration", 0.25) or 0.25),
+        allow_interruptions=bool(_voice_cfg.get("allowInterruptions", True)),
+    )
+    _tts_speed = float(_voice_cfg.get("ttsSpeed", 1.0) or 1.0)
+    if abs(_tts_speed - 1.0) >= 0.01:
+        _pct = int(round((_tts_speed - 1.0) * 100))
+        active_rate = f"{'+' if _pct >= 0 else ''}{_pct}%"
+    _turn_det_on = bool(_voice_cfg.get("turnDetectorEnabled", False))
+
     agent = VoicePipelineBuilder.build(
         llm_instance=llm_instance,
         chat_ctx=initial_chat_ctx,
@@ -1232,8 +1257,26 @@ async def entrypoint(ctx: JobContext):
         rate=active_rate,
         language=language,
         gender=gender,
+        config=_pipe_cfg,
         before_llm_cb=_before_llm_cb,
+        turn_detector_enabled=_turn_det_on,
     )
+
+    # Publish live_caption packets immediately on user & AI speech events
+    try:
+        from core.live_captions import build_live_caption_payload
+        def _emit_live_caption(speaker: str, msg_obj, is_final: bool = True):
+            txt = getattr(msg_obj, "content", None) if not isinstance(msg_obj, str) else msg_obj
+            if isinstance(txt, list):
+                txt = " ".join(str(x) for x in txt if x)
+            txt_s = str(txt or "").strip()
+            if txt_s and ctx.room and ctx.room.local_participant:
+                pkt = build_live_caption_payload(speaker, txt_s, is_final=is_final)
+                asyncio.create_task(ctx.room.local_participant.publish_data(pkt, reliable=False))
+        agent.on("user_speech_committed", lambda m: _emit_live_caption("user", m, True))
+        agent.on("agent_speech_committed", lambda m: _emit_live_caption("ai", m, True))
+    except Exception as _cap_err:
+        logger.debug(f"[LiveCaptions] Hook skipped: {_cap_err}")
 
     # Log exact LLM / TTS / STT model attribution for this session in Admin
     try:

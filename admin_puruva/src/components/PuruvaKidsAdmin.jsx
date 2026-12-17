@@ -8,6 +8,7 @@ import AiProviderPoolManager from './AiProviderPoolManager';
 import KidsModal from './KidsModal';
 import DrawingStudioPage from './kids/DrawingStudioPage';
 import StoriesScenesPage from './kids/StoriesScenesPage';
+import MysteryBoxesPage from './kids/MysteryBoxesPage';
 import { GenericTypedStudyPage, KeywordRouterPage } from './kids/TypedStudyPages';
 import TelemetryDetailsModal from './kids/TelemetryDetailsModal';
 import RagCacheActionModal from './kids/RagCacheActionModal';
@@ -15,6 +16,7 @@ import GreetingsPage from './kids/GreetingsPage';
 
 const STUDY_MENU_ITEMS = [
   { id: 'greetings', label: 'Greetings & Openers (100+)', icon: '👋' },
+  { id: 'mystery_box', label: 'Mystery Box', icon: '🎁' },
   { id: 'drawings', label: 'Drawing Studio (100+)', icon: '🎨' },
   { id: 'stories', label: 'Stories & Scenes', icon: '📖' },
   { id: 'quizzes', label: 'All Quizzes', icon: '❓' },
@@ -1246,6 +1248,7 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
             {activeStudyDomain === 'greetings' && <GreetingsPage />}
             {activeStudyDomain === 'drawings' && <DrawingStudioPage onVersionChange={setContentSyncVersion} />}
             {activeStudyDomain === 'stories' && <StoriesScenesPage onVersionChange={setContentSyncVersion} />}
+            {activeStudyDomain === 'mystery_box' && <MysteryBoxesPage />}
             {activeStudyDomain !== 'drawings' && activeStudyDomain !== 'stories' && (
               <GenericTypedStudyPage domain={activeStudyDomain} onVersionChange={setContentSyncVersion} />
             )}

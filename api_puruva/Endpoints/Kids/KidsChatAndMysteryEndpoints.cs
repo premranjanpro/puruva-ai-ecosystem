@@ -1,0 +1,363 @@
+using System.Data;
+using Dapper;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+
+namespace PruvaVoice.Api.Endpoints.Kids;
+
+public static class KidsChatAndMysteryEndpoints
+{
+    public sealed record MysteryBoxUpsertRequest(
+        string Title,
+        int RewardStars,
+        string? BadgeEmoji,
+        string? ImageUrl,
+        string SurpriseMessage,
+        bool IsActive = true,
+        int AgeMin = 3,
+        int AgeMax = 12,
+        string? BoxType = "scratch_card",
+        string? OutcomeType = "stars"
+    );
+
+    public sealed record ClaimMysteryBoxRequest(string UserId, int MysteryBoxId);
+
+    public sealed record ChatAnswerRequest(
+        string UserId,
+        string ItemId,
+        string? Domain,
+        string? AnswerText,
+        bool IsCorrect,
+        int RewardStars = 2
+    );
+
+    public sealed record FriendRequestCreate(string FromUserId, string FriendCode);
+    public sealed record FriendRequestRespond(int RequestId, bool Accept);
+
+    public sealed record ChatMessageCreateRequest(
+        string UserId,
+        string? PeerId,
+        string Sender,
+        string? MsgType,
+        string Content,
+        string? PayloadJson,
+        int StarsDelta = 0
+    );
+
+    public static void MapKidsChatAndMysteryEndpoints(this WebApplication app)
+    {
+        var mystery = app.MapGroup("/api/kids/mystery-boxes").WithTags("KidsMysteryBox");
+
+        mystery.MapGet("/", async (IDbConnection db) =>
+        {
+            var items = await db.QueryAsync(
+                @"SELECT id, title,
+                         reward_stars AS ""rewardStars"",
+                         badge_emoji AS ""badgeEmoji"",
+                         image_url AS ""imageUrl"",
+                         surprise_message AS ""surpriseMessage"",
+                         is_active AS ""isActive"",
+                         age_min AS ""ageMin"",
+                         age_max AS ""ageMax"",
+                         box_type AS ""boxType"",
+                         outcome_type AS ""outcomeType"",
+                         created_at AS ""createdAt""
+                  FROM kids_mystery_boxes
+                  ORDER BY id ASC");
+            return Results.Ok(new { items });
+        });
+
+        mystery.MapPost("/", async ([FromBody] MysteryBoxUpsertRequest req, IDbConnection db) =>
+        {
+            if (string.IsNullOrWhiteSpace(req.Title) || string.IsNullOrWhiteSpace(req.SurpriseMessage))
+                return Results.BadRequest(new { error = "title and surpriseMessage are required" });
+
+            var id = await db.QuerySingleAsync<int>(
+                @"INSERT INTO kids_mystery_boxes (title, reward_stars, badge_emoji, image_url, surprise_message, is_active, age_min, age_max, box_type, outcome_type)
+                  VALUES (@Title, @RewardStars, @BadgeEmoji, @ImageUrl, @SurpriseMessage, @IsActive, @AgeMin, @AgeMax, @BoxType, @OutcomeType)
+                  RETURNING id",
+                new
+                {
+                    Title = req.Title.Trim(),
+                    RewardStars = Math.Max(0, req.RewardStars),
+                    BadgeEmoji = string.IsNullOrWhiteSpace(req.BadgeEmoji) ? "🎁" : req.BadgeEmoji.Trim(),
+                    req.ImageUrl,
+                    SurpriseMessage = req.SurpriseMessage.Trim(),
+                    req.IsActive,
+                    AgeMin = Math.Clamp(req.AgeMin, 3, 12),
+                    AgeMax = Math.Clamp(req.AgeMax, 3, 12),
+                    BoxType = string.IsNullOrWhiteSpace(req.BoxType) ? "scratch_card" : req.BoxType.Trim(),
+                    OutcomeType = string.IsNullOrWhiteSpace(req.OutcomeType) ? "stars" : req.OutcomeType.Trim()
+                });
+
+            return Results.Ok(new { ok = true, id });
+        });
+
+        mystery.MapPut("/{id:int}", async (int id, [FromBody] MysteryBoxUpsertRequest req, IDbConnection db) =>
+        {
+            var updated = await db.ExecuteAsync(
+                @"UPDATE kids_mystery_boxes
+                  SET title = @Title,
+                      reward_stars = @RewardStars,
+                      badge_emoji = @BadgeEmoji,
+                      image_url = @ImageUrl,
+                      surprise_message = @SurpriseMessage,
+                      is_active = @IsActive
+                  WHERE id = @Id",
+                new
+                {
+                    Id = id,
+                    Title = req.Title.Trim(),
+                    RewardStars = Math.Max(1, req.RewardStars),
+                    BadgeEmoji = string.IsNullOrWhiteSpace(req.BadgeEmoji) ? "🎁" : req.BadgeEmoji.Trim(),
+                    req.ImageUrl,
+                    SurpriseMessage = req.SurpriseMessage.Trim(),
+                    req.IsActive
+                });
+
+            return updated > 0 ? Results.Ok(new { ok = true, id }) : Results.NotFound();
+        });
+
+        mystery.MapDelete("/{id:int}", async (int id, IDbConnection db) =>
+        {
+            var deleted = await db.ExecuteAsync("DELETE FROM kids_mystery_boxes WHERE id = @Id", new { Id = id });
+            return deleted > 0 ? Results.Ok(new { ok = true, id }) : Results.NotFound();
+        });
+
+        mystery.MapGet("/next", async (string userId, int? age, IDbConnection db) =>
+        {
+            if (string.IsNullOrWhiteSpace(userId))
+                return Results.BadRequest(new { error = "userId is required" });
+
+            var userAge = Math.Clamp(age ?? 6, 3, 12);
+            var box = await db.QuerySingleOrDefaultAsync(
+                @"SELECT b.id, b.title,
+                         b.reward_stars AS ""rewardStars"",
+                         b.badge_emoji AS ""badgeEmoji"",
+                         b.image_url AS ""imageUrl"",
+                         b.surprise_message AS ""surpriseMessage"",
+                         b.box_type AS ""boxType"",
+                         b.outcome_type AS ""outcomeType""
+                  FROM kids_mystery_boxes b
+                  WHERE b.is_active = TRUE
+                    AND @Age BETWEEN b.age_min AND b.age_max
+                    AND NOT EXISTS (
+                        SELECT 1 FROM kids_user_mystery_claims c
+                        WHERE c.user_id = @UserId AND c.mystery_box_id = b.id
+                    )
+                  ORDER BY b.id ASC
+                  LIMIT 1",
+                new { UserId = userId.Trim(), Age = userAge });
+
+            return box is null ? Results.Ok(new { available = false }) : Results.Ok(new { available = true, box });
+        });
+
+        mystery.MapPost("/claim", async ([FromBody] ClaimMysteryBoxRequest req, IDbConnection db) =>
+        {
+            if (string.IsNullOrWhiteSpace(req.UserId))
+                return Results.BadRequest(new { error = "userId is required" });
+
+            var inserted = await db.ExecuteAsync(
+                @"INSERT INTO kids_user_mystery_claims (user_id, mystery_box_id)
+                  VALUES (@UserId, @MysteryBoxId)
+                  ON CONFLICT (user_id, mystery_box_id) DO NOTHING",
+                new { UserId = req.UserId.Trim(), req.MysteryBoxId });
+
+            var box = await db.QuerySingleOrDefaultAsync(
+                @"SELECT id, title, reward_stars AS ""rewardStars"", badge_emoji AS ""badgeEmoji"", surprise_message AS ""surpriseMessage""
+                  FROM kids_mystery_boxes WHERE id = @Id",
+                new { Id = req.MysteryBoxId });
+
+            return Results.Ok(new { ok = true, newlyClaimed = inserted > 0, box });
+        });
+
+        var chat = app.MapGroup("/api/kids/chat").WithTags("KidsChat");
+
+        chat.MapGet("/next-item", async (string? userId, IDbConnection db) =>
+        {
+            var item = await db.QuerySingleOrDefaultAsync(
+                @"SELECT id,
+                         item_type AS ""domain"",
+                         COALESCE(NULLIF(title_en, ''), title_hi, id) AS ""title"",
+                         COALESCE(NULLIF(title_hi, ''), title_en, '') AS ""promptText"",
+                         NULL::text AS ""imageUrl"",
+                         emoji
+                  FROM kids_study_item
+                  WHERE is_active = TRUE AND item_type <> 'greetings'
+                  ORDER BY RANDOM()
+                  LIMIT 1");
+
+            return item is null ? Results.NotFound(new { error = "No study items available" }) : Results.Ok(item);
+        });
+
+        chat.MapGet("/search", async (string q, IDbConnection db) =>
+        {
+            var term = $"%{(q ?? "").Trim()}%";
+            var item = await db.QuerySingleOrDefaultAsync(
+                @"SELECT id,
+                         item_type AS ""domain"",
+                         COALESCE(NULLIF(title_en, ''), title_hi, id) AS ""title"",
+                         COALESCE(NULLIF(title_hi, ''), title_en, '') AS ""promptText"",
+                         NULL::text AS ""imageUrl"",
+                         emoji
+                  FROM kids_study_item
+                  WHERE is_active = TRUE
+                    AND item_type <> 'greetings'
+                    AND (COALESCE(title_en,'') ILIKE @Term OR COALESCE(title_hi,'') ILIKE @Term OR id ILIKE @Term)
+                  ORDER BY RANDOM()
+                  LIMIT 1",
+                new { Term = term });
+
+            return item is null ? Results.NotFound(new { error = "No matching item" }) : Results.Ok(item);
+        });
+
+        chat.MapPost("/answer", async ([FromBody] ChatAnswerRequest req, IDbConnection db) =>
+        {
+            if (string.IsNullOrWhiteSpace(req.UserId) || string.IsNullOrWhiteSpace(req.ItemId))
+                return Results.BadRequest(new { error = "userId and itemId are required" });
+
+            await db.ExecuteAsync(
+                @"INSERT INTO kids_study_usage_logs
+                  (item_id, item_type, domain, user_id, trigger_source, question_or_prompt, duration_seconds)
+                  VALUES (@ItemId, 'chat_interactive', @Domain, @UserId, 'user_manual', @AnswerText, 5)",
+                new
+                {
+                    ItemId = req.ItemId.Trim(),
+                    Domain = req.Domain?.Trim(),
+                    UserId = req.UserId.Trim(),
+                    AnswerText = req.AnswerText?.Trim()
+                });
+
+            return Results.Ok(new
+            {
+                ok = true,
+                isCorrect = req.IsCorrect,
+                starsAwarded = req.IsCorrect ? req.RewardStars : 0
+            });
+        });
+
+        chat.MapGet("/history", async (string userId, string? peerId, IDbConnection db) =>
+        {
+            if (string.IsNullOrWhiteSpace(userId))
+                return Results.BadRequest(new { error = "userId is required" });
+
+            var uid = userId.Trim();
+            var pid = string.IsNullOrWhiteSpace(peerId) ? "puruva_ai" : peerId.Trim();
+
+            var chatMsgs = (await db.QueryAsync(
+                @"SELECT id::text AS id,
+                         sender,
+                         msg_type AS ""type"",
+                         content AS text,
+                         payload_json::text AS ""payloadJson"",
+                         stars_delta AS ""starsDelta"",
+                         'chat' AS source,
+                         created_at AS ""createdAt""
+                  FROM kids_chat_messages
+                  WHERE user_id = @UserId AND peer_id = @PeerId
+                  ORDER BY created_at DESC
+                  LIMIT 60",
+                new { UserId = uid, PeerId = pid })).ToList();
+
+            var totalStars = await db.ExecuteScalarAsync<int>(
+                @"SELECT COALESCE(SUM(stars_delta), 0)::int FROM kids_chat_messages WHERE user_id = @UserId",
+                new { UserId = uid });
+
+            var merged = new List<dynamic>(chatMsgs);
+
+            // For Puruva AI chat, also merge recent Dashboard Voice AI call transcripts
+            if (pid.Equals("puruva_ai", StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    var voiceMsgs = await db.QueryAsync(
+                        @"SELECT m.id::text AS id,
+                                 CASE WHEN m.role = 'user' THEN 'user' ELSE 'ai' END AS sender,
+                                 'text' AS ""type"",
+                                 m.content AS text,
+                                 NULL::text AS ""payloadJson"",
+                                 0 AS ""starsDelta"",
+                                 'voice' AS source,
+                                 m.created_at AS ""createdAt""
+                          FROM ai_call_message m
+                          JOIN call_session c ON c.id = m.call_session_id
+                          WHERE c.caller_id::text = @UserId AND m.role IN ('user', 'assistant')
+                          ORDER BY m.created_at DESC
+                          LIMIT 30",
+                        new { UserId = uid });
+                    merged.AddRange(voiceMsgs);
+                }
+                catch { /* caller_id format mismatch safe fallback */ }
+            }
+
+            var ordered = merged.OrderBy(x => (DateTime)x.createdAt).TakeLast(80).ToList();
+            return Results.Ok(new { totalStars, messages = ordered });
+        });
+
+        chat.MapPost("/messages", async ([FromBody] ChatMessageCreateRequest req, IDbConnection db) =>
+        {
+            if (string.IsNullOrWhiteSpace(req.UserId) || string.IsNullOrWhiteSpace(req.Content))
+                return Results.BadRequest(new { error = "userId and content are required" });
+
+            var id = await db.QuerySingleAsync<int>(
+                @"INSERT INTO kids_chat_messages (user_id, peer_id, sender, msg_type, content, payload_json, stars_delta)
+                  VALUES (@UserId, @PeerId, @Sender, @MsgType, @Content, NULLIF(@PayloadJson, '')::jsonb, @StarsDelta)
+                  RETURNING id",
+                new
+                {
+                    UserId = req.UserId.Trim(),
+                    PeerId = string.IsNullOrWhiteSpace(req.PeerId) ? "puruva_ai" : req.PeerId.Trim(),
+                    Sender = string.IsNullOrWhiteSpace(req.Sender) ? "user" : req.Sender.Trim(),
+                    MsgType = string.IsNullOrWhiteSpace(req.MsgType) ? "text" : req.MsgType.Trim(),
+                    Content = req.Content.Trim(),
+                    req.PayloadJson,
+                    req.StarsDelta
+                });
+
+            return Results.Ok(new { ok = true, id });
+        });
+
+        var friends = app.MapGroup("/api/kids/friends").WithTags("KidsFriends");
+
+        friends.MapGet("/", async (string userId, IDbConnection db) =>
+        {
+            var accepted = await db.QueryAsync(
+                @"SELECT id, from_user_id AS ""fromUserId"", to_code AS ""toCode"", status, created_at AS ""createdAt""
+                  FROM kids_friend_requests
+                  WHERE status = 'accepted' AND (from_user_id = @UserId OR to_code = @UserId)
+                  ORDER BY created_at DESC",
+                new { UserId = userId });
+
+            var pending = await db.QueryAsync(
+                @"SELECT id, from_user_id AS ""fromUserId"", to_code AS ""toCode"", status, created_at AS ""createdAt""
+                  FROM kids_friend_requests
+                  WHERE status = 'pending' AND to_code = @UserId
+                  ORDER BY created_at DESC",
+                new { UserId = userId });
+
+            return Results.Ok(new { accepted, pending });
+        });
+
+        friends.MapPost("/request", async ([FromBody] FriendRequestCreate req, IDbConnection db) =>
+        {
+            if (string.IsNullOrWhiteSpace(req.FromUserId) || string.IsNullOrWhiteSpace(req.FriendCode))
+                return Results.BadRequest(new { error = "fromUserId and friendCode are required" });
+
+            var id = await db.QuerySingleAsync<int>(
+                @"INSERT INTO kids_friend_requests (from_user_id, to_code, status)
+                  VALUES (@FromUserId, @ToCode, 'pending')
+                  RETURNING id",
+                new { FromUserId = req.FromUserId.Trim(), ToCode = req.FriendCode.Trim().ToUpperInvariant() });
+
+            return Results.Ok(new { ok = true, id });
+        });
+
+        friends.MapPost("/respond", async ([FromBody] FriendRequestRespond req, IDbConnection db) =>
+        {
+            var status = req.Accept ? "accepted" : "rejected";
+            await db.ExecuteAsync("UPDATE kids_friend_requests SET status = @Status WHERE id = @Id", new { Status = status, Id = req.RequestId });
+            return Results.Ok(new { ok = true, status });
+        });
+    }
+}

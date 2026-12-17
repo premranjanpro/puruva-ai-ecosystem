@@ -86,7 +86,7 @@ services:
       GROQ_MODEL: ${GROQ_MODEL:-qwen/qwen3.8-27b}
       OMP_NUM_THREADS: "2"
       ORT_NUM_THREADS: "2"
-      USE_DENSE_EMBEDDINGS: "false"
+      USE_DENSE_EMBEDDINGS: "true"
       EMBEDDING_MODEL: "intfloat/multilingual-e5-small"
     volumes:
       - C:/Users/pc/.cache/huggingface:/root/.cache/huggingface

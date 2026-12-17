@@ -25,6 +25,7 @@ import '../widgets/call_summary_sheet.dart';
 import '../widgets/mystery_box_sheet.dart';
 import 'kids_profile_full_screen.dart';
 import 'kids_social_lobby_screen.dart';
+import '../features/chat/kids_chat_list_screen.dart';
 import 'adventure_map_screen.dart';
 import 'splash_screen.dart';
 
@@ -446,6 +447,11 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
           } catch (_) {}
         }
 
+        if (remoteSpeaking == _isAiSpeaking &&
+            localSpeaking == _isUserSpeaking &&
+            (maxLevel - _currentAudioLevel).abs() < 0.06) {
+          return;
+        }
         setState(() {
           _isAiSpeaking = remoteSpeaking;
           _isUserSpeaking = localSpeaking;
@@ -1268,6 +1274,10 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
       canPop: false,
       onPopInvokedWithResult: (didPop, result) async {
         if (didPop) return;
+        if (_activeInteractiveSheetData != null) {
+          setState(() => _activeInteractiveSheetData = null);
+          return;
+        }
         await _disconnectCall(showSummary: false);
         if (context.mounted) {
           Navigator.of(context).pop();

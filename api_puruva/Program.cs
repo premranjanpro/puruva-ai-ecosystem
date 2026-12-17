@@ -114,6 +114,7 @@ using (var scope = app.Services.CreateScope())
     var db = scope.ServiceProvider.GetRequiredService<IDbConnection>();
     await PruvaVoice.Api.Endpoints.KidsRagEndpoints.EnsureVectorSchemaAsync(db);
     await PruvaVoice.Api.Endpoints.Kids.KidsContextEndpoints.EnsureContextTablesAsync(db);
+    await PruvaVoice.Api.Endpoints.ObservabilityAndEvaluationEndpoints.EnsureKidsExtensionsSchemaAsync(db);
     db.Execute(@"
         CREATE TABLE IF NOT EXISTS app_user (
             id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -297,7 +298,9 @@ PruvaVoice.Api.Endpoints.Kids.KidsProvidersEndpoints.MapKidsProvidersEndpoints(a
 app.MapKidsRagEndpoints();
 PruvaVoice.Api.Endpoints.Kids.KidsStudyCacheEndpoints.MapKidsStudyCacheEndpoints(app);
 PruvaVoice.Api.Endpoints.Kids.KidsStudyUsageEndpoints.MapKidsStudyUsageEndpoints(app);
+PruvaVoice.Api.Endpoints.Kids.KidsChatAndMysteryEndpoints.MapKidsChatAndMysteryEndpoints(app);
 PruvaVoice.Api.Endpoints.ObservabilityAndEvaluationEndpoints.MapObservabilityAndEvaluationEndpoints(app);
+PruvaVoice.Api.Endpoints.VoiceSettingsEndpoints.MapVoiceSettingsEndpoints(app);
 app.MapWalletEndpoints();
 app.MapAdminEndpoints();
 app.MapAdminSettingsEndpoints();

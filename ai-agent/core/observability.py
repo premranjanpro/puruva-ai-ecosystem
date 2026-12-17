@@ -92,3 +92,27 @@ async def log_study_usage(
         "callSessionId": call_session_id,
     }
     await _post_json(f"{base}/api/kids/study-usage", payload)
+
+
+async def fetch_voice_settings(api_base_url: str | None = None) -> dict:
+    """Fetch AI voice & turn-detection settings from /api/admin/voice-settings."""
+    defaults = {
+        "turnDetectorEnabled": True,
+        "ttsSpeed": 1.0,
+        "minEndpointingDelay": 0.8,
+        "vadThreshold": 0.28,
+        "minInterruptionDuration": 0.25,
+        "allowInterruptions": True,
+    }
+    base = (api_base_url or os.getenv("PRUVA_API_URL", "http://api:8080")).rstrip("/")
+    try:
+        import aiohttp
+        async with aiohttp.ClientSession() as session:
+            async with session.get(f"{base}/api/admin/voice-settings", timeout=aiohttp.ClientTimeout(total=3)) as resp:
+                if resp.status == 200:
+                    data = await resp.json()
+                    if isinstance(data, dict):
+                        defaults.update(data)
+    except Exception:
+        pass
+    return defaults

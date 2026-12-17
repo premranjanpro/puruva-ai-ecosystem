@@ -33,6 +33,7 @@ class VoicePipelineBuilder:
         gender: str = "female",
         config: Optional[CallingPipelineConfig] = None,
         before_llm_cb: Optional[Any] = None,
+        turn_detector_enabled: bool = False,
     ) -> VoicePipelineAgent:
         cfg = config or CallingPipelineConfig()
 
@@ -71,6 +72,13 @@ class VoicePipelineBuilder:
         )
         if before_llm_cb is not None:
             kwargs["before_llm_cb"] = before_llm_cb
+        if turn_detector_enabled:
+            try:
+                from livekit.plugins import turn_detector
+                kwargs["turn_detector"] = turn_detector.EOUModel()
+                logger.info("[VoicePipelineBuilder] LiveKit Semantic Turn Detector (EOUModel) enabled.")
+            except Exception as td_err:
+                logger.warning(f"[VoicePipelineBuilder] Turn detector unavailable, using VAD endpointing: {td_err}")
 
         agent = VoicePipelineAgent(**kwargs)
 

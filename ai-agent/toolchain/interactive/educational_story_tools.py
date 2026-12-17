@@ -201,6 +201,20 @@ class EducationalStoryToolsMixin:
             seen_admin_st = set(self.session_data.setdefault("shown_admin_story_ids", []))
             admin_st = await KidsContentClient.get_instance().pick_story(theme=clean_name, exclude_ids=seen_admin_st)
             if admin_st and admin_st.get("text"):
+                try:
+                    import os, asyncio
+                    from core.observability import log_study_usage
+                    asyncio.create_task(log_study_usage(
+                        item_id=str(admin_st.get("id") or ""),
+                        user_id=str(getattr(self, "user_id", "") or self.session_data.get("user_id") or "guest"),
+                        trigger_source="user_voice" if story_name else "ai_suggested",
+                        item_type="story",
+                        domain="stories",
+                        question_or_prompt=story_name or admin_st.get("title"),
+                        api_base_url=os.getenv("PRUVA_API_URL", "http://api:8080"),
+                    ))
+                except Exception:
+                    pass
                 self.session_data["shown_admin_story_ids"].append(admin_st["id"])
                 raw_screens = admin_st.get("screens") or []
                 mapped_scenes = [

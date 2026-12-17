@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../widgets/premium_widgets.dart';
 import '../services/api_client.dart';
 import 'kids_interactive_dashboard_screen.dart';
+import 'kids_mobile_login_screen.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -41,19 +42,15 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     // 2-second splash screen presentation
     await Future.delayed(const Duration(milliseconds: 2000));
 
-    // Auto-provision kids guest token if no session exists
+    if (!mounted) return;
     if (ApiClient.token == null) {
-      try {
-        final reqRes = await ApiClient.post('/api/auth/request-otp', {'phone': '9999999999'});
-        final otp = reqRes['dev_otp']?.toString() ?? '1234';
-        final vRes = await ApiClient.post('/api/auth/verify-otp', {'phone': '9999999999', 'otp': otp});
-        if (vRes['token'] != null) {
-          await ApiClient.saveSession(vRes['token'], vRes['user'] ?? {'name': 'Superstar Kid'});
-        }
-      } catch (_) {}
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => const KidsMobileLoginScreen()),
+      );
+      return;
     }
 
-    if (!mounted) return;
     // Direct transition to the Kids Interactive Dashboard Screen
     Navigator.pushReplacement(
       context,

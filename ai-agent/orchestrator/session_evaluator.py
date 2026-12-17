@@ -113,6 +113,18 @@ class SessionEvaluator:
                         },
                         timeout=aiohttp.ClientTimeout(total=4),
                     )
+                    # 3. Persist normalized evaluation row for Admin Eval badge & reporting
+                    from core.observability import post_session_evaluation
+                    await post_session_evaluation(
+                        call_session_id=call_id,
+                        overall_score=int(report["overall_accuracy"]),
+                        stt_score=int(report["stt_clarity_score"]),
+                        tool_sync_score=int(report["tool_sync_score"]),
+                        latency_p95_ms=0,
+                        mismatch_count=max(0, 100 - int(report["tool_sync_score"])) // 20,
+                        notes=report,
+                        api_base_url=api_base_url,
+                    )
             except Exception as e:
                 logger.debug(f"[SessionEvaluator] Failed to persist report: {e}")
 

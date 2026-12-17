@@ -49,6 +49,20 @@ extension _DashboardTabsAndSheetsExt on _KidsInteractiveDashboardScreenState {
     );
   }
 
+  void _openKidsChat() {
+    HapticFeedback.mediumImpact();
+    _applyState(() => _isMenuOpen = false);
+    final uid = ApiClient.user?['id']?.toString() ?? 'guest';
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => KidsChatListScreen(
+          apiBaseUrl: ApiClient.baseUrl,
+          userId: uid,
+        ),
+      ),
+    );
+  }
+
   /// Glowing compact banner shown in the main listening view for instant discovery.
   Widget _buildAdventureWorldBanner({bool isCompact = false}) {
     return Column(
@@ -397,6 +411,7 @@ extension _DashboardTabsAndSheetsExt on _KidsInteractiveDashboardScreenState {
           children: [
             _buildMenuQuickAction('🌴', 'Adventure 3D', const Color(0xff16a34a), _openAdventureMap),
             _buildMenuQuickAction('🎁', 'Mystery Box', const Color(0xfff59e0b), _openMysteryBox),
+            _buildMenuQuickAction('💬', 'Puruva Chat', const Color(0xff0ea5e9), _openKidsChat),
             _buildMenuQuickAction('👥', 'Friends & Play', const Color(0xff6366f1), _openSocialLobby),
             _buildMenuQuickAction('⚙️', 'Settings', const Color(0xff3b82f6), () => _applyState(() => _selectedMenuTab = 1)),
             _buildMenuQuickAction('🔒', 'Child Profile', const Color(0xff8b5cf6), () => _promptParentMathUnlock(context)),

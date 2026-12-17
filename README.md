@@ -21,7 +21,10 @@
 
 ## What's New in the Latest Release
 
-- **pgvector RAG Knowledge Base (787+ Indexed Vectors):** Semantic cosine-similarity search across study materials, stories, quizzes, and 3D worlds using PostgreSQL `pgvector` + HNSW indexing.
+- **pgvector RAG Knowledge Base (2,010+ Active Study Items):** Semantic cosine-similarity search across 19 study categories, stories, quizzes, mystery boxes, and 3D worlds using `intfloat/multilingual-e5-small` + PostgreSQL `pgvector` HNSW indexing.
+- **WhatsApp-Style Kids Chat & Unified History:** Pinned Puruva AI chat + Friends chat (`kids_chat_messages` + Dashboard AI voice transcript merge), 4-option interactive cards, fireworks rewards, friend codes/QR, and non-repeating age-wise Mystery Boxes (`kids_mystery_boxes`).
+- **AI Voice & Semantic Turn Detection Controls:** Admin-configurable LiveKit Semantic Turn Detector (`EOUModel`), speaking speed, endpointing delay, VAD sensitivity, noise filter, and age presets (`/api/admin/voice-settings`).
+- **Observability, Study Usage Reports & Session Evaluation:** Centralized `system_error_logs`, 50/page paginated `kids_study_usage_logs`, dual-path `kids_user_study_cache`, and automated per-session `Eval: XX%` badges in `#/puruva_kids/progress`.
 - **5-Tab Request/Response Telemetry Modal:** Inspect every AI turn in `#/puruva_kids/progress` across **Overview**, **Vector Search (Stage 1)**, **Reranking (Stage 2)**, **Memory & Cache**, and **Raw Payloads**, with one-click **Copy Trace JSON**.
 - **11 Bundled Godot 4.3 3D Worlds:** Zero-download playable adventures (*Jungle Mystery*, *Space Adventure*, *3D Zoo*, *Science World*, *Museum Adventure*, *Water Park*, and more) embedded directly via JNI bridge.
 - **Daily Mystery Box & Star Jar:** Gamified daily surprise puzzles that reward kids with stars (`+5 Stars`) saved to their learning jar.

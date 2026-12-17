@@ -1,35 +1,36 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
-import AdminAiCallModal from './components/AdminAiCallModal';
-import AdminUserCallModal from './components/AdminUserCallModal';
-import PersonaTasksManager from './components/PersonaTasksManager';
-import PersonaTaskResponsesViewer from './components/PersonaTaskResponsesViewer';
-import MasterPersonasTableView from './components/MasterPersonasTableView';
-import BillingPlansView from './components/BillingPlansView';
-import PuruvaKidsHome from './pages/puruva-kids/PuruvaKidsHome';
-import UsersPage from './pages/puruva-kids/UsersPage';
-import LiveCallPage from './pages/puruva-kids/LiveCallPage';
-import ProgressPage from './pages/puruva-kids/ProgressPage';
-import KidsStudyCachePanel from './components/KidsStudyCachePanel';
-import KidsStudyUsageReportsPanel from './components/KidsStudyUsageReportsPanel';
-import StudyMaterialsPage from './pages/puruva-kids/StudyMaterialsPage';
-import AppControlPage from './pages/puruva-kids/AppControlPage';
-import CallingAppControlPage from './pages/calling-app/CallingAppControlPage';
-import NotificationsPage from './pages/notifications/NotificationsPage';
-import LearningCatalogPage from './pages/settings/LearningCatalogPage';
-import SystemHealthPage from './pages/settings/SystemHealthPage';
-import PublicPersonaChatPage from './pages/public/PublicPersonaChatPage';
-import TelephonyCredentialsManager from './components/TelephonyCredentialsManager';
-import TaskCampaignWizard from './components/TaskCampaignWizard';
-import LiveCampaignDashboard from './components/LiveCampaignDashboard';
-import WebhookManager from './components/WebhookManager';
-import PuruvaKidsAdmin from './components/PuruvaKidsAdmin';
+const AdminAiCallModal = lazy(() => import('./components/AdminAiCallModal'));
+const AdminUserCallModal = lazy(() => import('./components/AdminUserCallModal'));
+const PersonaTasksManager = lazy(() => import('./components/PersonaTasksManager'));
+const PersonaTaskResponsesViewer = lazy(() => import('./components/PersonaTaskResponsesViewer'));
+const MasterPersonasTableView = lazy(() => import('./components/MasterPersonasTableView'));
+const BillingPlansView = lazy(() => import('./components/BillingPlansView'));
+const PuruvaKidsHome = lazy(() => import('./pages/puruva-kids/PuruvaKidsHome'));
+const UsersPage = lazy(() => import('./pages/puruva-kids/UsersPage'));
+const LiveCallPage = lazy(() => import('./pages/puruva-kids/LiveCallPage'));
+const ProgressPage = lazy(() => import('./pages/puruva-kids/ProgressPage'));
+const KidsStudyCachePanel = lazy(() => import('./components/KidsStudyCachePanel'));
+const KidsStudyUsageReportsPanel = lazy(() => import('./components/KidsStudyUsageReportsPanel'));
+const VoiceTurnSettingsPanel = lazy(() => import('./components/VoiceTurnSettingsPanel'));
+const StudyMaterialsPage = lazy(() => import('./pages/puruva-kids/StudyMaterialsPage'));
+const AppControlPage = lazy(() => import('./pages/puruva-kids/AppControlPage'));
+const CallingAppControlPage = lazy(() => import('./pages/calling-app/CallingAppControlPage'));
+const NotificationsPage = lazy(() => import('./pages/notifications/NotificationsPage'));
+const LearningCatalogPage = lazy(() => import('./pages/settings/LearningCatalogPage'));
+const SystemHealthPage = lazy(() => import('./pages/settings/SystemHealthPage'));
+const PublicPersonaChatPage = lazy(() => import('./pages/public/PublicPersonaChatPage'));
+const TelephonyCredentialsManager = lazy(() => import('./components/TelephonyCredentialsManager'));
+const TaskCampaignWizard = lazy(() => import('./components/TaskCampaignWizard'));
+const LiveCampaignDashboard = lazy(() => import('./components/LiveCampaignDashboard'));
+const WebhookManager = lazy(() => import('./components/WebhookManager'));
+const PuruvaKidsAdmin = lazy(() => import('./components/PuruvaKidsAdmin'));
 import AdminLoginView from './components/AdminLoginView';
-import DashboardView from './components/DashboardView';
-import UsersAndHostsView from './components/UsersAndHostsView';
-import UserCallsView from './components/UserCallsView';
-import PaymentsView from './components/PaymentsView';
-import PlansView from './components/PlansView';
+const DashboardView = lazy(() => import('./components/DashboardView'));
+const UsersAndHostsView = lazy(() => import('./components/UsersAndHostsView'));
+const UserCallsView = lazy(() => import('./components/UserCallsView'));
+const PaymentsView = lazy(() => import('./components/PaymentsView'));
+const PlansView = lazy(() => import('./components/PlansView'));
 import { 
   Users, PhoneCall, Wallet, IndianRupee, Radio, Ban, Star, Shield, ChevronDown, 
   Settings, KeyRound, Sparkles, UserCheck, Clock, QrCode, 
@@ -2203,7 +2204,7 @@ function App() {
         {tab === 'settings' && (
           <div>
                  {settingsSubTab === 'integrations' && (
-              <div className="layout-split">
+              <div style={{ display: 'flex', gap: '24px', alignItems: 'flex-start', maxWidth: '1100px', margin: '0 auto' }}>
                 {/* Left Column: Interactive Settings Navigation Menu */}
                 <section className="panel" style={{ height: 'max-content', padding: '12px', width: '260px', flexShrink: 0 }}>
                   <div className="panel-header" style={{ marginBottom: '12px' }}>
@@ -2217,6 +2218,7 @@ function App() {
                       { id: 'commission', label: 'Platform Commission', desc: `${appSettings['default_commission_percent'] || '25'}%` },
                       { id: 'support', label: 'Support Desk Settings', desc: appSettings['support_email'] || 'N/A' },
                       { id: 'rating', label: 'Rating & Feedback Rules', desc: appSettings['ask_call_rating'] === 'true' ? 'Enabled' : 'Disabled' },
+                      { id: 'voice_turn', label: 'AI Voice & Turn Detection', desc: 'Speed, VAD & Turn Detector' },
                       { id: 'maintenance', label: 'App Maintenance Status', desc: appSettings['service_unavailable'] === 'true' ? 'App Offline' : 'App Online' }
                     ].map(tabItem => (
                       <button
@@ -2415,6 +2417,7 @@ function App() {
                     </div>
                   )}
 
+                  {activeSettingTab === 'voice_turn' && <VoiceTurnSettingsPanel />}
                   {activeSettingTab === 'rating' && (
                     <div>
                       <div className="panel-header">
@@ -3335,7 +3338,7 @@ function App() {
             })()}
 
             {settingsSubTab === 'whitelist' && (
-              <div className="layout-split">
+              <div style={{ display: 'flex', gap: '24px', alignItems: 'flex-start', maxWidth: '1100px', margin: '0 auto' }}>
                 {/* Whitelist Table */}
                 <section className="panel">
                   <div className="panel-header">
@@ -5746,4 +5749,8 @@ function App() {
   );
 }
 
-createRoot(document.getElementById('root')).render(<App />);
+createRoot(document.getElementById('root')).render(
+  <Suspense fallback={<div style={{ padding: 24, color: '#64748b', fontFamily: 'system-ui' }}>Loading workspace...</div>}>
+    <App />
+  </Suspense>
+);

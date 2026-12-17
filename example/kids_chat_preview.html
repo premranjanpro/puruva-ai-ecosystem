@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Puruva Kids — WhatsApp-Style Interactive Chat Preview</title>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { margin: 0; background: #0f172a; color: #f8fafc; display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 16px; }
+    .phone { width: 390px; height: 780px; background: #111827; border-radius: 34px; border: 6px solid #1e293b; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 25px 60px rgba(0,0,0,0.55); }
+    .topbar { background: #1e1b4b; padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.08); }
+    .topbar h1 { margin: 0; font-size: 16px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    .stars-pill { background: rgba(250,204,21,0.18); color: #fde047; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+    .view { flex: 1; display: none; flex-direction: column; overflow: hidden; }
+    .view.active { display: flex; }
+    .chat-list { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .chat-row { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 14px; background: #1e293b; cursor: pointer; transition: 0.15s; }
+    .chat-row:hover { background: #334155; }
+    .chat-row.pinned { background: linear-gradient(135deg, #312e81, #1e1b4b); border: 1px solid #6366f1; }
+    .avatar { width: 46px; height: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 22px; background: #4f46e5; flex-shrink: 0; }
+    .chat-meta { flex: 1; min-width: 0; }
+    .chat-name { font-weight: 700; font-size: 14.5px; display: flex; align-items: center; gap: 6px; }
+    .pin-tag { font-size: 10px; background: #4f46e5; color: #fff; padding: 2px 6px; border-radius: 6px; }
+    .chat-sub { font-size: 12px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+    .messages { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: #0b1120; }
+    .bubble { max-width: 86%; padding: 10px 12px; border-radius: 16px; font-size: 13.5px; line-height: 1.4; }
+    .bubble.ai { align-self: flex-start; background: #1e293b; border-bottom-left-radius: 4px; }
+    .bubble.user { align-self: flex-end; background: #4f46e5; border-bottom-right-radius: 4px; }
+    .card-img { width: 100%; height: 140px; object-fit: cover; border-radius: 10px; margin: 8px 0; background: #0f172a; }
+    .opts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+    .opt-btn { padding: 8px 10px; border-radius: 10px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-size: 12.5px; font-weight: 600; cursor: pointer; text-align: left; }
+    .opt-btn:hover { border-color: #818cf8; background: #1e1b4b; }
+    .opt-btn.correct { background: #166534; border-color: #22c55e; }
+    .opt-btn.wrong { background: #991b1b; border-color: #ef4444; }
+    .yn-row { display: flex; gap: 8px; margin-top: 8px; }
+    .yn-btn { flex: 1; padding: 8px; border-radius: 10px; border: none; font-weight: 700; cursor: pointer; }
+    .yn-yes { background: #16a34a; color: #fff; }
+    .yn-no { background: #dc2626; color: #fff; }
+    .input-bar { padding: 10px; background: #1e293b; display: flex; gap: 8px; align-items: center; }
+    .input-bar input { flex: 1; padding: 9px 12px; border-radius: 999px; border: none; background: #0f172a; color: #fff; font-size: 13px; outline: none; }
+    .icon-btn { width: 38px; height: 38px; border-radius: 50%; border: none; background: #4f46e5; color: #fff; font-size: 16px; cursor: pointer; }
+    .call-actions { display: flex; gap: 6px; }
+    .call-btn { padding: 6px 10px; border-radius: 999px; border: none; background: rgba(255,255,255,0.12); color: #fff; font-size: 13px; cursor: pointer; }
+    .mystery-card { margin: 10px; padding: 12px; border-radius: 14px; background: linear-gradient(135deg, #f59e0b, #d97706); color: #111827; display: flex; align-items: center; justify-content: space-between; cursor: pointer; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="phone">
+    <!-- VIEW 1: CHAT LIST -->
+    <div id="listView" class="view active">
+      <div class="topbar">
+        <h1>💬 Puruva Kids Chat</h1>
+        <span class="stars-pill">⭐ <span id="starCount">12</span></span>
+      </div>
+      <div class="mystery-card" onclick="claimMystery()">
+        <span>🎁 Daily Mystery Box — Tap to Open!</span>
+        <span>+5 ⭐</span>
+      </div>
+      <div class="chat-list">
+        <div class="chat-row pinned" onclick="openPuruvaChat()">
+          <div class="avatar">🤖</div>
+          <div class="chat-meta">
+            <div class="chat-name">Puruva AI <span class="pin-tag">PINNED</span></div>
+            <div class="chat-sub">Tap to start greeting &amp; interactive puzzles!</div>
+          </div>
+        </div>
+        <div class="chat-row" onclick="openFriendChat('Aarav')">
+          <div class="avatar" style="background:#0284c7;">👦</div>
+          <div class="chat-meta">
+            <div class="chat-name">Aarav (Friend)</div>
+            <div class="chat-sub">Audio / Video Call &amp; Chat</div>
+          </div>
+        </div>
+        <div class="chat-row" onclick="openFriendChat('Ananya')">
+          <div class="avatar" style="background:#db2777;">👧</div>
+          <div class="chat-meta">
+            <div class="chat-name">Ananya (Friend)</div>
+            <div class="chat-sub">Audio / Video Call &amp; Chat</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW 2: CHAT ROOM -->
+    <div id="roomView" class="view">
+      <div class="topbar">
+        <h1 id="roomTitle"><button class="call-btn" onclick="goBack()">←</button> Puruva AI</h1>
+        <div class="call-actions">
+          <button class="call-btn" onclick="alert('📞 Audio Call starting...')">📞</button>
+          <button class="call-btn" onclick="alert('📹 Video Call starting...')">📹</button>
+          <span class="stars-pill">⭐ <span id="starCount2">12</span></span>
+        </div>
+      </div>
+      <div id="messages" class="messages"></div>
+      <div style="display:flex;gap:6px;padding:6px 10px;background:#162032;overflow-x:auto;border-top:1px solid rgba(255,255,255,0.06);">
+        <button class="call-btn" onclick="sendQuick('👋 Namaste!')">👋 Namaste</button>
+        <button class="call-btn" onclick="sendQuick('🌞 Good Morning!')">🌞 Morning</button>
+        <button class="call-btn" onclick="sendReward()">🎁 Send ⭐</button>
+        <button class="call-btn" onclick="sendQuick('🎉')">🎉</button>
+        <button class="call-btn" onclick="sendQuick('🦁')">🦁</button>
+        <button class="call-btn" onclick="sendQuick('❤️')">❤️</button>
+        <button class="call-btn" onclick="sendQuick('👏')">👏</button>
+        <button class="call-btn" onclick="sendQuick('🚀')">🚀</button>
+      </div>
+      <div class="input-bar">
+        <input id="msgInput" type="text" placeholder="Type or tap an option above..." onkeydown="if(event.key==='Enter')sendText()" />
+        <button class="icon-btn" onclick="sendText()">➤</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let stars = 12;
+    const addStars = (n) => {
+      stars += n;
+      document.getElementById('starCount').textContent = stars;
+      document.getElementById('starCount2').textContent = stars;
+    };
+    const claimMystery = () => {
+      addStars(5);
+      alert('🎉 Mystery Box Opened! You won +5 Stars!');
+    };
+    const goBack = () => {
+      document.getElementById('roomView').classList.remove('active');
+      document.getElementById('listView').classList.add('active');
+    };
+    const openPuruvaChat = () => {
+      document.getElementById('listView').classList.remove('active');
+      document.getElementById('roomView').classList.add('active');
+      document.getElementById('roomTitle').innerHTML = '<button class="call-btn" onclick="goBack()">←</button> 🤖 Puruva AI';
+      const box = document.getElementById('messages');
+      box.innerHTML = '';
+      appendAI('Namaste Champ! 🎉 Chalo aaj ek mazedar puzzle aur study game khelte hain!');
+      setTimeout(showQuizBubble, 400);
+    };
+    const openFriendChat = (name) => {
+      document.getElementById('listView').classList.remove('active');
+      document.getElementById('roomView').classList.add('active');
+      document.getElementById('roomTitle').innerHTML = `<button class="call-btn" onclick="goBack()">←</button> ${name}`;
+      const box = document.getElementById('messages');
+      box.innerHTML = `<div class="bubble ai">Hi! ${name} is online. Tap 📞 or 📹 above to call!</div>`;
+    };
+    const appendAI = (html) => {
+      const box = document.getElementById('messages');
+      const div = document.createElement('div');
+      div.className = 'bubble ai';
+      div.innerHTML = html;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    };
+    const showQuizBubble = () => {
+      appendAI(`
+        <strong>🧩 Puzzle: Jungle ka Raja kaun hai?</strong>
+        <img class="card-img" src="https://images.unsplash.com/photo-1546182990-dffeafbe841d?w=600" alt="Lion" />
+        <div class="opts-grid">
+          <button class="opt-btn" onclick="answerQuiz(this, true)">🦁 Lion (Sher)</button>
+          <button class="opt-btn" onclick="answerQuiz(this, false)">🐘 Elephant</button>
+          <button class="opt-btn" onclick="answerQuiz(this, false)">🐯 Tiger</button>
+          <button class="opt-btn" onclick="answerQuiz(this, false)">🐇 Rabbit</button>
+        </div>
+      `);
+    };
+    const answerQuiz = (btn, ok) => {
+      btn.classList.add(ok ? 'correct' : 'wrong');
+      if (ok) {
+        addStars(2);
+        appendAI('🌟 Shabash! Bilkul sahi jawab! +2 Stars mile! Ab next question:');
+        setTimeout(showYesNoBubble, 500);
+      } else {
+        appendAI('Oops! Dobara try karo champ 😊');
+      }
+    };
+    const showYesNoBubble = () => {
+      appendAI(`
+        <strong>🍎 Kya ye A for Apple hai?</strong>
+        <img class="card-img" src="https://images.unsplash.com/photo-1560806887-1e4cd0b6cbd6?w=600" alt="Apple" />
+        <div class="yn-row">
+          <button class="yn-btn yn-yes" onclick="addStars(1); appendAI('✅ Great! +1 Star!');">✅ Yes</button>
+          <button class="yn-btn yn-no" onclick="appendAI('❌ Ye Apple hi hai!');">❌ No</button>
+        </div>
+      `);
+    };
+    const sendQuick = (txt) => {
+      document.getElementById('msgInput').value = txt;
+      sendText();
+    };
+    const sendReward = () => {
+      if (stars < 2) { alert('Need at least 2 ⭐ to gift!'); return; }
+      addStars(-2);
+      const box = document.getElementById('messages');
+      const div = document.createElement('div');
+      div.className = 'bubble user';
+      div.innerHTML = '🎁 <strong>Sent 2 ⭐ Rewards!</strong>';
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    };
+    const sendText = () => {
+      const inp = document.getElementById('msgInput');
+      if (!inp.value.trim()) return;
+      const box = document.getElementById('messages');
+      const div = document.createElement('div');
+      div.className = 'bubble user';
+      div.textContent = inp.value;
+      box.appendChild(div);
+      inp.value = '';
+      box.scrollTop = box.scrollHeight;
+    };
+  </script>
+</body>
+</html>

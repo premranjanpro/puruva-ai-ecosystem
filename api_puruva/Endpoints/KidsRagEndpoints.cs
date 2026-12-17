@@ -246,7 +246,7 @@ public static class KidsRagEndpoints
         if (!string.Equals(provider, "gemini", StringComparison.OrdinalIgnoreCase))
             return null;
 
-        var m = string.IsNullOrWhiteSpace(model) ? "gemini-embedding-001" : model.Replace("models/", "");
+        var m = string.IsNullOrWhiteSpace(model) ? "intfloat/multilingual-e5-small" : model.Replace("models/", "");
         var body = new Dictionary<string, object?>
         {
             ["model"] = $"models/{m}",

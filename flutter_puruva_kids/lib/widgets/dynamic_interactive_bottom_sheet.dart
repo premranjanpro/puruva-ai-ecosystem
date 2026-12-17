@@ -154,22 +154,9 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
   void initState() {
     super.initState();
 
-    // Configure AudioPlayer to never steal Android audio focus from WebRTC call audio!
-    try {
-      AudioPlayer.global.setAudioContext(AudioContext(
-        android: const AudioContextAndroid(
-          isSpeakerphoneOn: true,
-          stayAwake: false,
-          contentType: AndroidContentType.sonification,
-          usageType: AndroidUsageType.assistanceSonification,
-          audioFocus: AndroidAudioFocus.none,
-        ),
-        iOS: AudioContextIOS(
-          category: AVAudioSessionCategory.ambient,
-          options: const {AVAudioSessionOptions.mixWithOthers},
-        ),
-      ));
-    } catch (_) {}
+    // Do NOT override AudioPlayer.global.setAudioContext here — changing
+    // isSpeakerphoneOn / AndroidAudioFocus on sheet open re-routes WebRTC audio
+    // and causes sudden AI voice volume/tone drops.
 
     final comp = widget.sheetData['component']?.toString() ?? '';
     final isGame = comp == 'tic_tac_toe' ||
@@ -451,7 +438,10 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
 
     if (videoUrl.isNotEmpty) {
       try {
-        _videoController = VideoPlayerController.networkUrl(Uri.parse(videoUrl))
+        _videoController = VideoPlayerController.networkUrl(
+          Uri.parse(videoUrl),
+          videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
+        )
           ..initialize().then((_) {
             if (!mounted) return;
             setState(() {
@@ -906,7 +896,12 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
               elevation: 4,
               child: InkWell(
                 borderRadius: BorderRadius.circular(20),
-                onTap: () => Navigator.of(context).maybePop(),
+                onTap: () {
+                  if (!widget.isEmbedded && Navigator.canPop(context)) {
+                    Navigator.pop(context);
+                  }
+                  widget.onDismissed?.call();
+                },
                 child: const Padding(
                   padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   child: Row(
