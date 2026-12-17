@@ -576,6 +576,115 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> {
             ),
           if (renderType == 'story_scene')
             _buildStoryScenes(idx, msg, item)
+          else if (renderType == 'yes_no_card')
+            Row(
+              children: [
+                Expanded(
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF2EA043),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed: answered
+                        ? null
+                        : () => _onQuizOptionTap(idx, 'Yes', answer),
+                    icon: const Icon(Icons.thumb_up_alt_rounded, size: 18),
+                    label: const Text('YES'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFDA3633),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed: answered
+                        ? null
+                        : () => _onQuizOptionTap(idx, 'No', answer),
+                    icon: const Icon(Icons.thumb_down_alt_rounded, size: 18),
+                    label: const Text('NO'),
+                  ),
+                ),
+              ],
+            )
+          else if (renderType == 'drawing_card')
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF3A0CA3), Color(0xFF4361EE)],
+                ),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    '🎨 Drawing Studio Challenge',
+                    style: TextStyle(
+                      color: Color(0xFFFFD166),
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF06D6A0),
+                      foregroundColor: Colors.black,
+                    ),
+                    onPressed: () {
+                      _triggerFireworks(rewardStars);
+                      _loadNextItem();
+                    },
+                    icon: const Icon(Icons.brush_rounded, size: 18),
+                    label: Text('Done Drawing! (+$rewardStars ⭐)'),
+                  ),
+                ],
+              ),
+            )
+          else if (renderType == 'quote_or_rhyme')
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF1E293B), Color(0xFF334155)],
+                ),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFF38BDF8)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '✨ $subtitle',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontStyle: FontStyle.italic,
+                      fontSize: 13.5,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  ElevatedButton(
+                    onPressed: () {
+                      _triggerFireworks(rewardStars);
+                      _loadNextItem();
+                    },
+                    child: Text('Next (+$rewardStars ⭐) 👉'),
+                  ),
+                ],
+              ),
+            )
           else if (renderType == 'riddle_reveal') ...[
             if (!riddleRevealed)
               ElevatedButton.icon(
