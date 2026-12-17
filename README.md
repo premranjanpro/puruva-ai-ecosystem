@@ -21,7 +21,18 @@
 
 ## What's New in the Latest Release
 
-- **pgvector RAG Knowledge Base (2,010+ Active Study Items):** Semantic cosine-similarity search across 19 study categories, stories, quizzes, mystery boxes, and 3D worlds using `intfloat/multilingual-e5-small` + PostgreSQL `pgvector` HNSW indexing.
+- **pgvector RAG Knowledge Base (2,010+ Active Study Items):**
+  - **Embedding Model & Dimension:** `intfloat/multilingual-e5-small` (**384-dimensional** dense vectors).
+  - **Stage 1 — Vector Search:** PostgreSQL `pgvector` HNSW index (`vector_cosine_ops`) using **Cosine Similarity** (`1 - (embedding <=> @Vec::vector)`) to retrieve top `stage1_k=10` candidates.
+  - **Stage 2 — Hybrid Reranking:** `retrieve_with_rerank(..., stage1_k=10, final_k=3, min_score=0.15)` in `ai-agent/rag/retriever.py` calls `HybridReranker.rerank(query, candidates, top_k=3)` in `ai-agent/rag/reranker.py` to score and select the top 3 final context items.
+  - **Final LLM Context Example:**
+    ```text
+    - [study | rerank=0.89] Lion (शेर) is the King of the Jungle. It lives in forests and grasslands.
+    - [quiz | rerank=0.84] Question: Jungle ka Raja kaun hai? | Answer: Lion (Sher)
+    - [story | rerank=0.79] Sher aur Chuha: Ek baar ek chhote chuhe ne sher ki madad ki...
+    ```
+  - **Citation / Grounding:** Har retrieved chunk ko uske `source_type` (`study`, `quiz`, `story`, etc.) aur `rerank` score ke saath LLM prompt mein inject kiya jata hai taaki AI answer DB source documents se grounded rahe.
+  - **RAG Evaluation:** Search aur answer quality ko `/api/admin/evaluations` aur RAG telemetry (`RAG Used` badge, rerank scores, stage-1/stage-2 hit counts) ke through measure aur track kiya jata hai.
 - **WhatsApp-Style Kids Chat & Unified History:** Pinned Puruva AI chat + Friends chat (`kids_chat_messages` + Dashboard AI voice transcript merge), 4-option interactive cards, fireworks rewards, friend codes/QR, and non-repeating age-wise Mystery Boxes (`kids_mystery_boxes`).
 - **AI Voice & Semantic Turn Detection Controls:** Admin-configurable LiveKit Semantic Turn Detector (`EOUModel`), speaking speed, endpointing delay, VAD sensitivity, noise filter, and age presets (`/api/admin/voice-settings`).
 - **Observability, Study Usage Reports & Session Evaluation:** Centralized `system_error_logs`, 50/page paginated `kids_study_usage_logs`, dual-path `kids_user_study_cache`, and automated per-session `Eval: XX%` badges in `#/puruva_kids/progress`.

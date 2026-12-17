@@ -1,4 +1,5 @@
 using System.Data;
+using System.Text.Json;
 using Dapper;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -174,43 +175,41 @@ public static class KidsChatAndMysteryEndpoints
 
         var chat = app.MapGroup("/api/kids/chat").WithTags("KidsChat");
 
-        chat.MapGet("/next-item", async (string? userId, IDbConnection db) =>
+        chat.MapGet("/greeting", async (string? name, string? language, IDbConnection db) =>
         {
-            var item = await db.QuerySingleOrDefaultAsync(
-                @"SELECT id,
-                         item_type AS ""domain"",
-                         COALESCE(NULLIF(title_en, ''), title_hi, id) AS ""title"",
-                         COALESCE(NULLIF(title_hi, ''), title_en, '') AS ""promptText"",
-                         NULL::text AS ""imageUrl"",
-                         emoji
-                  FROM kids_study_item
-                  WHERE is_active = TRUE AND item_type <> 'greetings'
-                  ORDER BY RANDOM()
-                  LIMIT 1");
+            var g = await KidsStudyHydrator.GetDynamicGreetingAsync(db, name, language);
+            return Results.Ok(g);
+        });
 
+        chat.MapGet("/next-item", async (string? userId, string? category, string? excludeId, IDbConnection db) =>
+        {
+            var item = await KidsStudyHydrator.GetNextHydratedItemAsync(db, category, excludeId);
             return item is null ? Results.NotFound(new { error = "No study items available" }) : Results.Ok(item);
         });
 
         chat.MapGet("/search", async (string q, IDbConnection db) =>
         {
-            var term = $"%{(q ?? "").Trim()}%";
-            var item = await db.QuerySingleOrDefaultAsync(
-                @"SELECT id,
-                         item_type AS ""domain"",
-                         COALESCE(NULLIF(title_en, ''), title_hi, id) AS ""title"",
-                         COALESCE(NULLIF(title_hi, ''), title_en, '') AS ""promptText"",
-                         NULL::text AS ""imageUrl"",
-                         emoji
-                  FROM kids_study_item
-                  WHERE is_active = TRUE
-                    AND item_type <> 'greetings'
-                    AND (COALESCE(title_en,'') ILIKE @Term OR COALESCE(title_hi,'') ILIKE @Term OR id ILIKE @Term)
-                  ORDER BY RANDOM()
-                  LIMIT 1",
-                new { Term = term });
-
+            var item = await KidsStudyHydrator.SearchHydratedItemAsync(db, q);
             return item is null ? Results.NotFound(new { error = "No matching item" }) : Results.Ok(item);
         });
+
+        app.MapPost("/api/kids/tts", async ([FromBody] JsonElement body, IHttpClientFactory httpFactory) =>
+        {
+            var text = body.TryGetProperty("text", out var tEl) ? tEl.GetString() : "";
+            var voice = body.TryGetProperty("voice", out var vEl) ? vEl.GetString() : "hi-IN-SwaraNeural";
+            if (string.IsNullOrWhiteSpace(text))
+                return Results.BadRequest(new { error = "text is required" });
+
+            var client = httpFactory.CreateClient();
+            client.Timeout = TimeSpan.FromSeconds(15);
+            var aiBrainUrl = Environment.GetEnvironmentVariable("AI_AGENT_HTTP_URL") ?? "http://ai-brain:8090";
+            var resp = await client.PostAsJsonAsync($"{aiBrainUrl.TrimEnd('/')}/tts", new { text, voice });
+            if (!resp.IsSuccessStatusCode)
+                return Results.StatusCode((int)resp.StatusCode);
+
+            var audioBytes = await resp.Content.ReadAsByteArrayAsync();
+            return Results.File(audioBytes, "audio/mpeg");
+        }).WithTags("KidsChat");
 
         chat.MapPost("/answer", async ([FromBody] ChatAnswerRequest req, IDbConnection db) =>
         {
@@ -359,5 +358,102 @@ public static class KidsChatAndMysteryEndpoints
             await db.ExecuteAsync("UPDATE kids_friend_requests SET status = @Status WHERE id = @Id", new { Status = status, Id = req.RequestId });
             return Results.Ok(new { ok = true, status });
         });
+
+        var fq = app.MapGroup("/api/kids/chat/friend-quiz").WithTags("KidsFriendQuiz");
+
+        fq.MapPost("/", async ([FromBody] FriendQuizCreateReq req, IDbConnection db) =>
+        {
+            await db.ExecuteAsync(
+                @"CREATE TABLE IF NOT EXISTS kids_friend_quiz_set (
+                    id SERIAL PRIMARY KEY,
+                    owner_user_id TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    questions_json TEXT NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                  );
+                  CREATE TABLE IF NOT EXISTS kids_friend_quiz_attempt (
+                    id SERIAL PRIMARY KEY,
+                    quiz_set_id INT NOT NULL,
+                    sender_user_id TEXT NOT NULL,
+                    friend_user_id TEXT NOT NULL,
+                    answers_json TEXT NOT NULL,
+                    score INT NOT NULL,
+                    total INT NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                  );");
+
+            var qJson = JsonSerializer.Serialize(req.Questions ?? new List<FriendQuizQuestionDto>());
+            var id = await db.QuerySingleAsync<int>(
+                @"INSERT INTO kids_friend_quiz_set (owner_user_id, title, questions_json)
+                  VALUES (@OwnerUserId, @Title, @QuestionsJson)
+                  RETURNING id",
+                new
+                {
+                    OwnerUserId = req.OwnerUserId ?? "kid",
+                    Title = string.IsNullOrWhiteSpace(req.Title) ? "How Well Do You Know Me?" : req.Title.Trim(),
+                    QuestionsJson = qJson
+                });
+
+            return Results.Ok(new { ok = true, id, title = req.Title, questions = req.Questions });
+        });
+
+        fq.MapGet("/", async (string userId, IDbConnection db) =>
+        {
+            await db.ExecuteAsync(
+                @"CREATE TABLE IF NOT EXISTS kids_friend_quiz_set (
+                    id SERIAL PRIMARY KEY,
+                    owner_user_id TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    questions_json TEXT NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                  );");
+
+            var rows = await db.QueryAsync(
+                @"SELECT id, owner_user_id AS ""ownerUserId"", title, questions_json AS ""questionsJson"", created_at AS ""createdAt""
+                  FROM kids_friend_quiz_set
+                  WHERE owner_user_id = @UserId
+                  ORDER BY created_at DESC
+                  LIMIT 20",
+                new { UserId = userId });
+
+            return Results.Ok(new { quizzes = rows });
+        });
+
+        fq.MapPost("/{id:int}/submit", async (int id, [FromBody] FriendQuizSubmitReq req, IDbConnection db) =>
+        {
+            var quiz = await db.QueryFirstOrDefaultAsync(
+                @"SELECT id, owner_user_id AS ""ownerUserId"", questions_json AS ""questionsJson""
+                  FROM kids_friend_quiz_set WHERE id = @Id",
+                new { Id = id });
+            if (quiz is null) return Results.NotFound(new { error = "Quiz not found" });
+
+            var questions = JsonSerializer.Deserialize<List<FriendQuizQuestionDto>>((string)quiz.questionsJson) ?? new();
+            var answers = req.Answers ?? new List<string>();
+            int score = 0;
+            for (int i = 0; i < questions.Count && i < answers.Count; i++)
+            {
+                if (string.Equals(questions[i].Answer?.Trim(), answers[i]?.Trim(), StringComparison.OrdinalIgnoreCase))
+                    score++;
+            }
+
+            await db.ExecuteAsync(
+                @"INSERT INTO kids_friend_quiz_attempt (quiz_set_id, sender_user_id, friend_user_id, answers_json, score, total)
+                  VALUES (@QuizSetId, @SenderUserId, @FriendUserId, @AnswersJson, @Score, @Total)",
+                new
+                {
+                    QuizSetId = id,
+                    SenderUserId = (string)quiz.ownerUserId,
+                    FriendUserId = req.FriendUserId ?? "friend",
+                    AnswersJson = JsonSerializer.Serialize(answers),
+                    Score = score,
+                    Total = questions.Count
+                });
+
+            return Results.Ok(new { ok = true, score, total = questions.Count });
+        });
     }
+
+    public record FriendQuizQuestionDto(string Question, string Answer);
+    public record FriendQuizCreateReq(string? OwnerUserId, string? Title, List<FriendQuizQuestionDto>? Questions);
+    public record FriendQuizSubmitReq(string? FriendUserId, List<string>? Answers);
 }

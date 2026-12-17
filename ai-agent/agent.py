@@ -1175,7 +1175,7 @@ async def entrypoint(ctx: JobContext):
                         if (not active_skill or active_skill == "general") and stype in skill_map:
                             active_skill = skill_map[stype]
                         vec_lines = [
-                            f"- [{h.get('source_type', 'study')} | rerank={h.get('rerank_score', 0)}] {str(h.get('text', ''))[:200]}"
+                            f"- [{h.get('source_type', 'study')}:{h.get('item_id') or h.get('id', '')} | {h.get('title', '')} | rerank={h.get('rerank_score', 0)}] {str(h.get('text', ''))[:200]}"
                             for h in rag_hits[:2]
                         ]
                         vec_msg = "=== VECTOR KNOWLEDGE ===\n" + "\n".join(vec_lines)
@@ -1190,6 +1190,15 @@ async def entrypoint(ctx: JobContext):
                             "hits": len(rag_hits),
                             "stage1": rr.get("stage1") or [],
                             "reranked": rr.get("reranked") or [],
+                            "citations": [
+                                {
+                                    "item_id": h.get("item_id") or h.get("id", ""),
+                                    "source_type": h.get("source_type", "study"),
+                                    "title": h.get("title", ""),
+                                    "rerank_score": h.get("rerank_score", 0),
+                                }
+                                for h in rag_hits[:2]
+                            ],
                             "memory_hits": len(getattr(puruva_ctx, "memories", []) or []),
                             "ctx_tokens": len(vec_msg.split()) if rag_hits else 0,
                             "cache_hit": False,

@@ -425,44 +425,10 @@ extension _DashboardPanelsAndControlsExt on _KidsInteractiveDashboardScreenState
       decoration: const BoxDecoration(
         color: Color(0xff090718),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Stack(
+        clipBehavior: Clip.none,
         children: [
-          if (hasOverlay)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 6, 10, 2),
-              child: Row(
-                children: [
-                  GestureDetector(
-                    onTap: () {
-                      HapticFeedback.lightImpact();
-                      _applyState(() {
-                        _isMenuOpen = false;
-                        _activeInteractiveSheetData = null;
-                        _activeQuizQuestionData = null;
-                      });
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: const Color(0xff1e1842),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: Colors.white24),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 13),
-                          SizedBox(width: 5),
-                          Text('Back', style: TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700)),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          Expanded(
+          Positioned.fill(
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 240),
               child: Align(
@@ -471,6 +437,37 @@ extension _DashboardPanelsAndControlsExt on _KidsInteractiveDashboardScreenState
               ),
             ),
           ),
+          if (hasOverlay)
+            Positioned(
+              top: -36,
+              left: 12,
+              child: GestureDetector(
+                onTap: () {
+                  HapticFeedback.lightImpact();
+                  _applyState(() {
+                    _isMenuOpen = false;
+                    _activeInteractiveSheetData = null;
+                    _activeQuizQuestionData = null;
+                  });
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: const Color(0xff1e1842),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: Colors.white24),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 13),
+                      SizedBox(width: 5),
+                      Text('Back', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -731,6 +728,15 @@ extension _DashboardPanelsAndControlsExt on _KidsInteractiveDashboardScreenState
                     },
                   ),
                   ListTile(
+                    leading: const Text('💬', style: TextStyle(fontSize: 20)),
+                    title: const Text('Puruva Kids Chat', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13.5)),
+                    subtitle: const Text('Chat with Puruva AI & Friends', style: TextStyle(color: Colors.cyanAccent, fontSize: 11)),
+                    onTap: () {
+                      Navigator.pop(context);
+                      _openKidsChat();
+                    },
+                  ),
+                  ListTile(
                     leading: const Text('👥', style: TextStyle(fontSize: 20)),
                     title: const Text('Friends & Online Play', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13.5)),
                     subtitle: const Text('Audio/Video call & 2-player games', style: TextStyle(color: Colors.white54, fontSize: 11)),
@@ -849,8 +855,18 @@ extension _DashboardPanelsAndControlsExt on _KidsInteractiveDashboardScreenState
                   const SizedBox(width: 8),
                   Expanded(
                     child: _buildHomeQuickCard(
+                      emoji: '💬',
+                      label: 'Puruva Chat',
+                      colors: const [Color(0xff0c4a6e), Color(0xff0284c7)],
+                      borderColor: const Color(0xff38bdf8),
+                      onTap: _openKidsChat,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _buildHomeQuickCard(
                       emoji: '📖',
-                      label: '10-Scene Story',
+                      label: 'Stories',
                       colors: const [Color(0xff3b0764), Color(0xff6d28d9)],
                       borderColor: const Color(0xffc084fc),
                       onTap: () => _startRandomActivity('topic_story', 'Moral Stories'),

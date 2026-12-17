@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import '../services/api_client.dart';
 import '../services/signalr_service.dart';
 import 'calling_screen.dart';
+import '../widgets/friend_quiz_widgets.dart';
 
 class DirectChatMessage {
   final String id;
@@ -562,6 +563,24 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
           ],
         ),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.quiz_outlined, color: Colors.white),
+            tooltip: '5-Question Friendship Quiz',
+            onPressed: () {
+              showModalBottomSheet(
+                context: context,
+                isScrollControlled: true,
+                backgroundColor: Colors.transparent,
+                builder: (_) => FriendQuizBuilderSheet(
+                  apiBaseUrl: ApiClient.baseUrl,
+                  userId: _myUserId ?? 'user',
+                  onSendQuiz: (quizSet) {
+                    _sendMessage('❓ Sent 5-Question Quiz: ${quizSet['title'] ?? 'How Well Do You Know Me?'}');
+                  },
+                ),
+              );
+            },
+          ),
           // Direct voice call button
           IconButton(
             icon: Container(

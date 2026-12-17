@@ -217,6 +217,38 @@ async def create_adventure(req: CreateAdventureRequest) -> Dict[str, Any]:
     }
 
 
+class TtsRequest(BaseModel):
+    text: str
+    voice: str = "en-IN-NeerjaNeural"
+    rate: str = "+0%"
+
+
+@app.post("/tts")
+async def synthesize_tts(req: TtsRequest):
+    from fastapi import Response
+    import edge_tts
+
+    text = (req.text or "").strip()
+    if not text:
+        return Response(content=b"", media_type="audio/mpeg", status_code=400)
+
+    communicate = edge_tts.Communicate(text, req.voice or "en-IN-NeerjaNeural", rate=req.rate or "+0%")
+    chunks = []
+    async for chunk in communicate.stream():
+        if chunk.get("type") == "audio":
+            chunks.append(chunk["data"])
+    return Response(content=b"".join(chunks), media_type="audio/mpeg")
+
+
+@app.post("/rag/evaluate")
+async def run_rag_evaluation() -> Dict[str, Any]:
+    from rag.retriever import RagRetriever
+    from rag.evaluator import evaluate_rag
+
+    retriever = RagRetriever()
+    return evaluate_rag(retriever, top_k=3)
+
+
 if __name__ == "__main__":
     import uvicorn
 
