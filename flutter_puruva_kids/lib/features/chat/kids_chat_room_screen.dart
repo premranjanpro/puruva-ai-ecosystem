@@ -148,9 +148,7 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> {
 
     if (!mounted) return;
     if (widget.isPuruvaAi) {
-      if (_messages.value.isEmpty) {
-        await _loadGreeting();
-      }
+      await _loadGreeting();
       await _loadNextItem();
     } else if (_messages.value.isEmpty) {
       _appendBubble({
@@ -349,7 +347,7 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> {
       await _loadNextItem(category: 'story');
       return;
     }
-    if (lower.contains('draw') || lower.contains('drwaing') || lower.contains('sketch')) {
+    if (lower.contains('draw') || lower.contains('drwaing') || lower.contains('sketch') || lower.contains('color') || lower.contains('fill') || lower.contains('paint') || lower.contains('rang')) {
       await _loadNextItem(category: 'drawing_sketch');
       return;
     }
@@ -786,7 +784,22 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> {
                 ),
               ),
             ),
-          if ((item['category'] ?? '').toString() == 'instrument') ...[
+          if ((item['category'] ?? '').toString() == 'puzzle' &&
+              title.toLowerCase().contains('jigsaw') &&
+              imageUrl.isNotEmpty)
+            _JigsawSwapBubble(
+              imageUrl: imageUrl.startsWith('http')
+                  ? imageUrl
+                  : '${widget.apiBaseUrl}$imageUrl',
+              onSolved: () {
+                _triggerFireworks(3);
+                _speakAndAppend('Shabash Champ! Jigsaw solve kar diya! +3 ⭐ mile!');
+                Future.delayed(const Duration(milliseconds: 1200), () {
+                  if (mounted) _loadNextItem();
+                });
+              },
+            )
+          else if ((item['category'] ?? '').toString() == 'instrument') ...[
             InstrumentPadBubble(
               item: item,
               onPlayNote: (note) => _speakNeural(note),
@@ -888,6 +901,7 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> {
                     ),
                     onPressed: () {
                       _triggerFireworks(rewardStars);
+                      _persistMessage('kid', '🎨 Completed Drawing: $title (+$rewardStars ⭐)', starsDelta: rewardStars);
                       _loadNextItem();
                     },
                     icon: const Icon(Icons.brush_rounded, size: 18),
@@ -1073,7 +1087,9 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> {
     final sceneIdx = (msg['sceneIndex'] is int ? msg['sceneIndex'] as int : 0)
         .clamp(0, scenes.length - 1);
     final scene = scenes[sceneIdx];
-    final narration = (scene['narration'] ??
+    final narration = (scene['narrationHi'] ??
+            scene['narrationEn'] ??
+            scene['narration'] ??
             scene['textHi'] ??
             scene['textEn'] ??
             scene['text'] ??
@@ -1297,12 +1313,44 @@ class _MiniDrawingCanvas extends StatefulWidget {
 }
 
 class _MiniDrawingCanvasState extends State<_MiniDrawingCanvas> {
-  final List<Offset?> _strokes = [];
+  final List<(Offset?, Color)> _strokes = [];
+  Color _selectedColor = const Color(0xFFFFD166);
+
+  static const _palette = [
+    Color(0xFFFF4D6D),
+    Color(0xFFFFD166),
+    Color(0xFF4CC9F0),
+    Color(0xFF06D6A0),
+    Color(0xFF9D4EDD),
+    Color(0xFFFFFFFF),
+  ];
 
   @override
   Widget build(BuildContext context) {
     return Column(
       children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: _palette.map((c) {
+            final isSel = _selectedColor == c;
+            return GestureDetector(
+              onTap: () => setState(() => _selectedColor = c),
+              child: Container(
+                width: 24,
+                height: 24,
+                decoration: BoxDecoration(
+                  color: c,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: isSel ? Colors.white : Colors.transparent,
+                    width: 2.5,
+                  ),
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: 8),
         Container(
           height: 120,
           width: double.infinity,
@@ -1312,8 +1360,9 @@ class _MiniDrawingCanvasState extends State<_MiniDrawingCanvas> {
             border: Border.all(color: const Color(0xFF58A6FF)),
           ),
           child: GestureDetector(
-            onPanUpdate: (d) => setState(() => _strokes.add(d.localPosition)),
-            onPanEnd: (_) => setState(() => _strokes.add(null)),
+            onPanUpdate: (d) =>
+                setState(() => _strokes.add((d.localPosition, _selectedColor))),
+            onPanEnd: (_) => setState(() => _strokes.add((null, _selectedColor))),
             child: CustomPaint(
               painter: _CanvasPainter(_strokes),
               child: _strokes.isEmpty
@@ -1340,22 +1389,123 @@ class _MiniDrawingCanvasState extends State<_MiniDrawingCanvas> {
 }
 
 class _CanvasPainter extends CustomPainter {
-  final List<Offset?> points;
+  final List<(Offset?, Color)> points;
   _CanvasPainter(this.points);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final p = Paint()
-      ..color = const Color(0xFFFFD166)
-      ..strokeWidth = 3.5
-      ..strokeCap = StrokeCap.round;
     for (int i = 0; i < points.length - 1; i++) {
-      if (points[i] != null && points[i + 1] != null) {
-        canvas.drawLine(points[i]!, points[i + 1]!, p);
+      final (p1, c1) = points[i];
+      final (p2, _) = points[i + 1];
+      if (p1 != null && p2 != null) {
+        final p = Paint()
+          ..color = c1
+          ..strokeWidth = 3.5
+          ..strokeCap = StrokeCap.round;
+        canvas.drawLine(p1, p2, p);
       }
     }
   }
 
   @override
   bool shouldRepaint(covariant _CanvasPainter oldDelegate) => true;
+}
+
+class _JigsawSwapBubble extends StatefulWidget {
+  final String imageUrl;
+  final VoidCallback onSolved;
+
+  const _JigsawSwapBubble({required this.imageUrl, required this.onSolved});
+
+  @override
+  State<_JigsawSwapBubble> createState() => _JigsawSwapBubbleState();
+}
+
+class _JigsawSwapBubbleState extends State<_JigsawSwapBubble> {
+  List<int> _order = [1, 3, 0, 2];
+  int? _selectedIdx;
+  bool _solved = false;
+
+  void _onTileTap(int idx) {
+    if (_solved) return;
+    if (_selectedIdx == null) {
+      setState(() => _selectedIdx = idx);
+      return;
+    }
+    if (_selectedIdx == idx) {
+      setState(() => _selectedIdx = null);
+      return;
+    }
+    setState(() {
+      final tmp = _order[_selectedIdx!];
+      _order[_selectedIdx!] = _order[idx];
+      _order[idx] = tmp;
+      _selectedIdx = null;
+      if (_order[0] == 0 && _order[1] == 1 && _order[2] == 2 && _order[3] == 3) {
+        _solved = true;
+        widget.onSolved();
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          _solved ? '🎉 Jigsaw Solved!' : '👆 Kisi bhi 2 tukdon par tap karke swap karo:',
+          style: TextStyle(
+            color: _solved ? const Color(0xFF80ED99) : const Color(0xFFFFD166),
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 8),
+        GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: 4,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            mainAxisSpacing: 4,
+            crossAxisSpacing: 4,
+            childAspectRatio: 1.35,
+          ),
+          itemBuilder: (_, idx) {
+            final piece = _order[idx];
+            final row = piece ~/ 2;
+            final col = piece % 2;
+            final isSel = _selectedIdx == idx;
+            return GestureDetector(
+              onTap: () => _onTileTap(idx),
+              child: Container(
+                decoration: BoxDecoration(
+                  border: Border.all(
+                    color: isSel ? const Color(0xFFFFD166) : const Color(0xFF30363D),
+                    width: isSel ? 2.5 : 1,
+                  ),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: FittedBox(
+                    fit: BoxFit.cover,
+                    child: ClipRect(
+                      child: Align(
+                        alignment: Alignment(col == 0 ? -1.0 : 1.0, row == 0 ? -1.0 : 1.0),
+                        widthFactor: 0.5,
+                        heightFactor: 0.5,
+                        child: Image.network(widget.imageUrl),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
 }
