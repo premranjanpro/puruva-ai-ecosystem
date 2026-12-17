@@ -98,14 +98,13 @@ public static class KidsStudyHydrator
                      COALESCE(NULLIF(title_en, ''), title_hi, id) AS ""titleEn"",
                      COALESCE(NULLIF(title_hi, ''), title_en, '') AS ""titleHi"",
                      COALESCE(emoji, '🌟') AS emoji,
-                     COALESCE(stars_reward, 2) AS ""starsReward"",
+                     2 AS ""starsReward"",
                      COALESCE(ai_persona_hint, '') AS ""microPersona""
               FROM kids_study_item
               WHERE is_active = TRUE
                 AND item_type <> 'greetings'
                 AND (COALESCE(title_en,'') ILIKE @Term
                      OR COALESCE(title_hi,'') ILIKE @Term
-                     OR COALESCE(trigger_keywords,'') ILIKE @Term
                      OR id ILIKE @Term)
               ORDER BY RANDOM()
               LIMIT 1",

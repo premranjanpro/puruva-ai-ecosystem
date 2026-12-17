@@ -451,7 +451,45 @@ public static class KidsChatAndMysteryEndpoints
 
             return Results.Ok(new { ok = true, score, total = questions.Count });
         });
+
+        chat.MapPost("/ai-reply", async ([FromBody] AiChatReplyReq req, IDbConnection db, IHttpClientFactory httpFactory) =>
+        {
+            var uid = string.IsNullOrWhiteSpace(req.UserId) ? "kid" : req.UserId.Trim();
+            var msg = (req.Message ?? "").Trim();
+            if (string.IsNullOrEmpty(msg)) return Results.BadRequest(new { error = "message required" });
+
+            string replyText = $"Wah! \"{msg}\" ke baare mein aur seekhte hain!";
+            object? studyCard = null;
+
+            try
+            {
+                var client = httpFactory.CreateClient();
+                client.Timeout = TimeSpan.FromSeconds(15);
+                var brainUrl = Environment.GetEnvironmentVariable("AI_BRAIN_URL") ?? "http://ai-brain:8090";
+                var resp = await client.PostAsJsonAsync($"{brainUrl}/chat", new { user_id = uid, message = msg, mode = "kids" });
+                if (resp.IsSuccessStatusCode)
+                {
+                    var json = await resp.Content.ReadFromJsonAsync<JsonElement>();
+                    if (json.TryGetProperty("reply", out var rProp) && rProp.ValueKind == JsonValueKind.String)
+                        replyText = rProp.GetString() ?? replyText;
+                    if (json.TryGetProperty("category", out var cProp) && cProp.ValueKind == JsonValueKind.String)
+                    {
+                        var cat = cProp.GetString();
+                        if (!string.IsNullOrWhiteSpace(cat))
+                            studyCard = await KidsStudyHydrator.GetNextHydratedItemAsync(db, cat, null);
+                    }
+                }
+            }
+            catch { }
+
+            if (studyCard is null)
+                studyCard = await KidsStudyHydrator.SearchHydratedItemAsync(db, msg);
+
+            return Results.Ok(new { replyText, studyCard });
+        });
     }
+
+    public record AiChatReplyReq(string? UserId, string? Message);
 
     public record FriendQuizQuestionDto(string Question, string Answer);
     public record FriendQuizCreateReq(string? OwnerUserId, string? Title, List<FriendQuizQuestionDto>? Questions);
