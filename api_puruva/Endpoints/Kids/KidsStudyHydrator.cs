@@ -62,32 +62,147 @@ public static class KidsStudyHydrator
         };
     }
 
-    public static async Task<object?> GetNextHydratedItemAsync(IDbConnection db, string? category = null, string? excludeId = null)
+    public static async Task<HashSet<string>> GetSeenItemIdsAsync(IDbConnection db, Guid userGuid, string? rawUserId = null)
     {
-        var hasCat = !string.IsNullOrWhiteSpace(category) && !category.Equals("random", StringComparison.OrdinalIgnoreCase);
-        var hasEx = !string.IsNullOrWhiteSpace(excludeId);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (userGuid != Guid.Empty)
+        {
+            keys.Add(userGuid.ToString());
+            var userAliases = await db.QueryFirstOrDefaultAsync<dynamic>(
+                "SELECT phone, username FROM app_user WHERE id = @Uid LIMIT 1",
+                new { Uid = userGuid });
+            if (userAliases != null)
+            {
+                if (!string.IsNullOrWhiteSpace((string?)userAliases.phone)) keys.Add(((string)userAliases.phone).Trim());
+                if (!string.IsNullOrWhiteSpace((string?)userAliases.username)) keys.Add(((string)userAliases.username).Trim());
+            }
+        }
+        if (!string.IsNullOrWhiteSpace(rawUserId)) keys.Add(rawUserId.Trim());
+        var keyArr = keys.ToArray();
 
-        // Prefer rich visual/interactive categories when random
+        if (userGuid != Guid.Empty)
+        {
+            var msgIds = await db.QueryAsync<string>(@"
+                SELECT DISTINCT COALESCE(payload_json->>'id', '')
+                FROM ai_call_message
+                WHERE user_id = @Uid
+                  AND payload_json IS NOT NULL
+                  AND COALESCE(payload_json->>'id', '') <> ''",
+                new { Uid = userGuid });
+            foreach (var x in msgIds) if (!string.IsNullOrWhiteSpace(x)) seen.Add(x.Trim());
+        }
+
+        if (keyArr.Length > 0)
+        {
+            var ansIds = await db.QueryAsync<string>(@"
+                SELECT DISTINCT question_id FROM kids_answer_history
+                WHERE user_id::text = ANY(@Keys) AND question_id IS NOT NULL",
+                new { Keys = keyArr });
+            foreach (var x in ansIds) if (!string.IsNullOrWhiteSpace(x)) seen.Add(x.Trim());
+
+            var usageIds = await db.QueryAsync<string>(@"
+                SELECT DISTINCT item_id FROM kids_study_usage_logs
+                WHERE user_id::text = ANY(@Keys) AND item_id IS NOT NULL",
+                new { Keys = keyArr });
+            foreach (var x in usageIds) if (!string.IsNullOrWhiteSpace(x)) seen.Add(x.Trim());
+        }
+        return seen;
+    }
+
+    private static bool IsOrderedSeriesCategory(string cat) =>
+        cat.Equals("alphabet", StringComparison.OrdinalIgnoreCase)
+        || cat.Equals("varnamala", StringComparison.OrdinalIgnoreCase)
+        || cat.Equals("swar", StringComparison.OrdinalIgnoreCase)
+        || cat.Equals("vyanjan", StringComparison.OrdinalIgnoreCase)
+        || cat.Equals("counting", StringComparison.OrdinalIgnoreCase)
+        || cat.Equals("maths_table", StringComparison.OrdinalIgnoreCase)
+        || cat.Equals("calendar", StringComparison.OrdinalIgnoreCase)
+        || cat.Equals("clock_lesson", StringComparison.OrdinalIgnoreCase);
+
+    public static async Task<object?> GetNextHydratedItemAsync(
+        IDbConnection db,
+        string? category = null,
+        string? excludeId = null,
+        string? userId = null,
+        string? subMode = null,
+        Guid userGuid = default)
+    {
+        var rawCat = category?.Trim() ?? "";
+        var hasCat = !string.IsNullOrWhiteSpace(rawCat) && !rawCat.Equals("random", StringComparison.OrdinalIgnoreCase);
+        var effectiveCat = rawCat.Equals("vyanjan", StringComparison.OrdinalIgnoreCase) || rawCat.Equals("swar", StringComparison.OrdinalIgnoreCase)
+            ? "varnamala"
+            : (rawCat.Equals("video", StringComparison.OrdinalIgnoreCase) || rawCat.Equals("instrument", StringComparison.OrdinalIgnoreCase) || rawCat.Equals("flashcard", StringComparison.OrdinalIgnoreCase))
+                ? "media"
+                : rawCat;
+
+        if (userGuid == Guid.Empty && !string.IsNullOrWhiteSpace(userId))
+            userGuid = await KidsChatAndMysteryEndpoints.ResolveKidsUserGuidAsync(db, userId);
+
+        var seen = await GetSeenItemIdsAsync(db, userGuid, userId);
+        if (!string.IsNullOrWhiteSpace(excludeId)) seen.Add(excludeId.Trim());
+
         var catFilter = hasCat
             ? "AND item_type = @Category"
-            : "AND item_type IN ('quiz','story','alphabet','varnamala','habit','place','counting','maths_table','curiosity','rhyme','puzzle','reading_word','drawing_sketch','daily_quote','calendar','clock_lesson')";
-        var exFilter = hasEx ? "AND id <> @ExcludeId" : "";
+            : "AND item_type IN ('quiz','story','alphabet','varnamala','habit','place','counting','maths_table','curiosity','rhyme','puzzle','reading_word','drawing_sketch','daily_quote','calendar','clock_lesson','media')";
 
-        var item = await db.QueryFirstOrDefaultAsync(
+        var extraJoin = rawCat.Equals("vyanjan", StringComparison.OrdinalIgnoreCase)
+            ? "AND EXISTS (SELECT 1 FROM kids_varnamala_detail vd WHERE vd.item_id = kids_study_item.id AND LOWER(vd.group_kind) = 'vyanjan')"
+            : rawCat.Equals("swar", StringComparison.OrdinalIgnoreCase)
+                ? "AND EXISTS (SELECT 1 FROM kids_varnamala_detail vd WHERE vd.item_id = kids_study_item.id AND LOWER(vd.group_kind) = 'swar')"
+                : (rawCat.Equals("video", StringComparison.OrdinalIgnoreCase) || rawCat.Equals("instrument", StringComparison.OrdinalIgnoreCase) || rawCat.Equals("flashcard", StringComparison.OrdinalIgnoreCase))
+                    ? "AND EXISTS (SELECT 1 FROM kids_media_detail md WHERE md.item_id = kids_study_item.id AND LOWER(md.media_subtype) = @MediaSub)"
+                    : "";
+
+        if (!string.IsNullOrWhiteSpace(subMode))
+        {
+            var sm = subMode.Trim().ToLowerInvariant();
+            if (sm == "jigsaw")
+                extraJoin += " AND EXISTS (SELECT 1 FROM kids_puzzle_detail pd WHERE pd.item_id = kids_study_item.id AND LOWER(pd.puzzle_type) = 'jigsaw' AND COALESCE(pd.config_json->>'mode', '') = 'jigsaw_grid')";
+            else if (sm == "order_sequence")
+                extraJoin += " AND EXISTS (SELECT 1 FROM kids_puzzle_detail pd WHERE pd.item_id = kids_study_item.id AND LOWER(pd.puzzle_type) = 'order_sequence')";
+            else if (sm == "true_false")
+                extraJoin += " AND EXISTS (SELECT 1 FROM kids_quiz_detail qd WHERE qd.item_id = kids_study_item.id AND jsonb_array_length(qd.options_json::jsonb) = 2)";
+            else if (sm == "four_options")
+                extraJoin += " AND EXISTS (SELECT 1 FROM kids_quiz_detail qd WHERE qd.item_id = kids_study_item.id AND jsonb_array_length(qd.options_json::jsonb) = 4)";
+        }
+
+        var rows = (await db.QueryAsync<dynamic>(
             $@"SELECT id, item_type AS ""itemType"", detail_table AS ""detailTable"",
                       COALESCE(NULLIF(title_en, ''), title_hi, id) AS ""titleEn"",
                       COALESCE(NULLIF(title_hi, ''), title_en, '') AS ""titleHi"",
                       COALESCE(emoji, '🌟') AS emoji,
                       2 AS ""starsReward"",
+                      COALESCE(sort_order, 0) AS ""sortOrder"",
                       COALESCE(ai_persona_hint, '') AS ""microPersona""
                FROM kids_study_item
-               WHERE is_active = TRUE {catFilter} {exFilter}
-               ORDER BY RANDOM()
-               LIMIT 1",
-            new { Category = category?.Trim(), ExcludeId = excludeId?.Trim() });
+               WHERE is_active = TRUE {catFilter} {extraJoin}
+               ORDER BY sort_order ASC, id ASC",
+            new { Category = effectiveCat, MediaSub = rawCat.ToLowerInvariant(), SubMode = subMode?.Trim().ToLowerInvariant() ?? "" })).ToList();
 
-        if (item is null) return null;
-        return await HydrateItemAsync(db, item);
+        if (rows.Count == 0) return null;
+
+        dynamic? chosen = null;
+        if (hasCat && IsOrderedSeriesCategory(rawCat))
+        {
+            // History-aware progression: if A..D (sortOrder 1..4) have been seen, pick E (sortOrder 5)!
+            var seenOrders = rows
+                .Where(r => seen.Contains((string)r.id))
+                .Select(r => (int)r.sortOrder)
+                .ToList();
+            int maxSeenOrder = seenOrders.Count > 0 ? seenOrders.Max() : int.MinValue;
+            chosen = rows.FirstOrDefault(r => !seen.Contains((string)r.id) && (int)r.sortOrder > maxSeenOrder)
+                  ?? rows.FirstOrDefault(r => !seen.Contains((string)r.id))
+                  ?? rows.First();
+        }
+        else
+        {
+            var unseen = rows.Where(r => !seen.Contains((string)r.id)).ToList();
+            var pool = unseen.Count > 0 ? unseen : rows;
+            chosen = pool[Rng.Next(pool.Count)];
+        }
+
+        return await HydrateItemAsync(db, chosen);
     }
 
     public static async Task<object?> SearchHydratedItemAsync(IDbConnection db, string q)
@@ -112,6 +227,62 @@ public static class KidsStudyHydrator
 
         if (item is null) return null;
         return await HydrateItemAsync(db, item);
+    }
+
+    public static async Task<object?> GetHydratedItemByIdAsync(IDbConnection db, string? itemId)
+    {
+        if (string.IsNullOrWhiteSpace(itemId)) return null;
+        var item = await db.QueryFirstOrDefaultAsync(
+            @"SELECT id, item_type AS ""itemType"", detail_table AS ""detailTable"",
+                     COALESCE(NULLIF(title_en, ''), title_hi, id) AS ""titleEn"",
+                     COALESCE(NULLIF(title_hi, ''), title_en, '') AS ""titleHi"",
+                     COALESCE(emoji, '🌟') AS emoji,
+                     2 AS ""starsReward"",
+                     COALESCE(ai_persona_hint, '') AS ""microPersona""
+              FROM kids_study_item
+              WHERE is_active = TRUE AND id = @Id
+              LIMIT 1",
+            new { Id = itemId.Trim() });
+
+        if (item is null) return null;
+        return await HydrateItemAsync(db, item);
+    }
+
+    public static async Task<List<dynamic>> SearchStudyCatalogAsync(IDbConnection db, string? q, string? domain, int limit = 15)
+    {
+        var cleanQ = (q ?? "").Trim();
+        var cleanDom = (domain ?? "").Trim().ToLowerInvariant();
+        var lim = Math.Clamp(limit, 1, 40);
+        var likeTerm = $"%{cleanQ}%";
+        var prefixTerm = $"{cleanQ}%";
+
+        var rows = await db.QueryAsync<dynamic>(@"
+            SELECT id,
+                   item_type AS item_type,
+                   COALESCE(NULLIF(title_en, ''), title_hi, id) AS title_en,
+                   COALESCE(title_hi, '') AS title_hi,
+                   COALESCE(group_name, item_type) AS group_name,
+                   COALESCE(emoji, '🌟') AS emoji,
+                   COALESCE(reward_stars, 2)::int AS reward_stars
+            FROM kids_study_item
+            WHERE is_active = TRUE
+              AND item_type <> 'greetings'
+              AND (@Dom = '' OR LOWER(item_type) = @Dom)
+              AND (
+                  @CleanQ = ''
+                  OR COALESCE(title_en, '') ILIKE @LikeTerm
+                  OR COALESCE(title_hi, '') ILIKE @LikeTerm
+                  OR COALESCE(group_name, '') ILIKE @LikeTerm
+                  OR id ILIKE @LikeTerm
+              )
+            ORDER BY
+                CASE WHEN @CleanQ <> '' AND (COALESCE(title_en, '') ILIKE @PrefixTerm OR id ILIKE @PrefixTerm) THEN 0 ELSE 1 END,
+                sort_order ASC,
+                title_en ASC
+            LIMIT @Lim;",
+            new { Dom = cleanDom, CleanQ = cleanQ, LikeTerm = likeTerm, PrefixTerm = prefixTerm, Lim = lim });
+
+        return rows.ToList();
     }
 
     private static async Task<object> HydrateItemAsync(IDbConnection db, dynamic item)
@@ -326,9 +497,17 @@ public static class KidsStudyHydrator
                 string ans = isCur ? ((string?)d?.answer_text ?? (string?)d?.fun_fact ?? titleHi) : ((string?)d?.explanation ?? titleHi);
                 string hint = (string?)d?.hint_text ?? "Thoda socho champ!";
                 string img = (string?)d?.image_url ?? "";
+                string pType = isCur ? "curiosity" : ((string?)d?.puzzle_type ?? "jigsaw");
+                object? cfgObj = null;
+                if (!isCur && !string.IsNullOrWhiteSpace((string?)d?.config_json))
+                {
+                    try { cfgObj = JsonSerializer.Deserialize<JsonElement>((string)d.config_json); } catch { }
+                }
                 return new
                 {
-                    id, category = itemType, bubbleType = "riddle_reveal", emoji = isCur ? "🔬" : "🧩",
+                    id, category = itemType, puzzleType = pType, config = cfgObj,
+                    bubbleType = isCur ? "riddle_reveal" : (pType == "order_sequence" ? "puzzle_sequence" : pType == "jigsaw" ? "puzzle_jigsaw" : "riddle_reveal"),
+                    emoji = isCur ? "🔬" : "🧩",
                     title = q,
                     subtitle = titleHi,
                     imageUrl = img,
@@ -378,14 +557,67 @@ public static class KidsStudyHydrator
             case "drawing_sketch":
             {
                 var d = await db.QueryFirstOrDefaultAsync("SELECT * FROM kids_drawing_detail WHERE item_id = @Id", new { Id = id });
+                var regions = (await db.QueryAsync(
+                    @"SELECT id, region_id AS ""regionId"",
+                             COALESCE(NULLIF(label_en, ''), region_id) AS ""partName"",
+                             label_hi AS ""labelHi"",
+                             target_color AS ""targetColor""
+                      FROM kids_drawing_region
+                      WHERE sketch_item_id = @Id
+                      ORDER BY step_order ASC
+                      LIMIT 12",
+                    new { Id = id })).ToList();
                 return new
                 {
                     id, category = itemType, bubbleType = "drawing_card", emoji = "🎨",
                     title = $"Drawing Studio: {titleEn}",
                     subtitle = titleHi,
                     imageUrl = (string?)d?.svg_url ?? "",
+                    regions,
                     rewardStars = 4,
                     voiceText = $"Chalo {titleEn} draw aur color karte hain!",
+                    microPersona
+                };
+            }
+
+            case "calendar":
+            {
+                var d = await db.QueryFirstOrDefaultAsync("SELECT * FROM kids_calendar_detail WHERE item_id = @Id", new { Id = id });
+                string nameEn = (string?)d?.name_en ?? titleEn;
+                string nameHi = (string?)d?.name_hi ?? titleHi;
+                string kind = (string?)d?.calendar_kind ?? "weekday";
+                string tip = (string?)d?.tip ?? "";
+                string season = (string?)d?.season ?? "";
+                string daysCnt = (string?)d?.days_count ?? "";
+                string sub = string.Join(" • ", new[] { nameHi, daysCnt, season, tip }.Where(s => !string.IsNullOrWhiteSpace(s)));
+                return new
+                {
+                    id, category = itemType, bubbleType = "study_flashcard", emoji = "📅",
+                    title = $"{nameEn} ({kind})",
+                    subtitle = string.IsNullOrWhiteSpace(sub) ? titleHi : sub,
+                    imageUrl = (string?)d?.image_url ?? "",
+                    rewardStars = 2,
+                    voiceText = $"Aaj seekhte hain {nameEn}! Hindi mein {nameHi}. {tip}",
+                    microPersona
+                };
+            }
+
+            case "clock_lesson":
+            {
+                var d = await db.QueryFirstOrDefaultAsync("SELECT * FROM kids_clock_detail WHERE item_id = @Id", new { Id = id });
+                int hr = (int?)d?.hour ?? 3;
+                int min = (int?)d?.minute ?? 0;
+                string timeLabel = $"{hr}:{min:D2}";
+                string ruleHi = (string?)d?.rule_hi ?? (string?)d?.rule_en ?? titleHi;
+                string script = (string?)d?.speech_script ?? $"Ghadi mein abhi {timeLabel} baje hain! {ruleHi}";
+                return new
+                {
+                    id, category = itemType, bubbleType = "study_flashcard", emoji = "🕰️",
+                    title = $"Clock Time: {timeLabel} — {titleEn}",
+                    subtitle = ruleHi,
+                    imageUrl = (string?)d?.svg_url ?? "",
+                    rewardStars = 2,
+                    voiceText = script,
                     microPersona
                 };
             }
@@ -408,15 +640,59 @@ public static class KidsStudyHydrator
                 };
             }
 
+            case "media":
+            {
+                var d = await db.QueryFirstOrDefaultAsync("SELECT media_subtype, media_url, config_json::text AS config_json FROM kids_media_detail WHERE item_id = @Id", new { Id = id });
+                var sub = ((string?)d?.media_subtype ?? "flashcard").ToLowerInvariant();
+                var mUrl = (string?)d?.media_url ?? "";
+                if (sub == "video")
+                {
+                    var resolvedVideoUrl = string.IsNullOrWhiteSpace(mUrl) || mUrl.Contains("commondatastorage.googleapis.com", StringComparison.OrdinalIgnoreCase)
+                        ? $"/kids-media/videos/{id}.mp4"
+                        : mUrl;
+                    return new
+                    {
+                        id, category = "video", bubbleType = "video_player", emoji = "🎬",
+                        title = titleEn,
+                        subtitle = string.IsNullOrWhiteSpace(titleHi) ? "Learning Video" : titleHi,
+                        imageUrl = "",
+                        videoUrl = resolvedVideoUrl,
+                        rewardStars = Math.Max(stars, 2),
+                        voiceText = $"Chalo {titleEn} video dekhte hain!",
+                        microPersona
+                    };
+                }
+                if (sub == "instrument")
+                {
+                    return new
+                    {
+                        id, category = "instrument", bubbleType = "instrument_pad", emoji = "🎹",
+                        title = titleEn,
+                        subtitle = string.IsNullOrWhiteSpace(titleHi) ? "Musical Instrument & Rhythm" : titleHi,
+                        imageUrl = mUrl,
+                        rewardStars = Math.Max(stars, 2),
+                        voiceText = $"Chalo {titleEn} bajate aur seekhte hain!",
+                        microPersona
+                    };
+                }
+                return new
+                {
+                    id, category = sub, bubbleType = "study_flashcard", emoji,
+                    title = titleEn, subtitle = titleHi, imageUrl = mUrl,
+                    rewardStars = stars, voiceText = $"Chalo {titleEn} dekhte hain!", microPersona
+                };
+            }
+
             case "video":
             {
                 var vUrl = id switch
                 {
-                    "vid_abc_song" => "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4",
-                    "vid_counting_1_10" => "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoy.mp4",
-                    "vid_animals_safari" => "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4",
-                    "vid_solar_system" => "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
-                    _ => "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerMeltdowns.mp4"
+                    "vid_abc_song" => "/kids-media/videos/vid_abc_song.mp4",
+                    "vid_counting_1_10" => "/kids-media/videos/vid_counting_1_10.mp4",
+                    "vid_animals_safari" => "/kids-media/videos/vid_animals_safari.mp4",
+                    "vid_solar_system" => "/kids-media/videos/vid_solar_system.mp4",
+                    "vid_good_habits" => "/kids-media/videos/vid_good_habits.mp4",
+                    _ => $"/kids-media/videos/{id}.mp4"
                 };
                 return new
                 {

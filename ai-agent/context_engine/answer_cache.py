@@ -7,6 +7,7 @@ caching personal replies, game state, unsafe turns, or time-sensitive answers.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
 import os
@@ -68,6 +69,19 @@ def is_eligible_for_cache(
     return True
 
 
+async def _record_l1_hit_async(scope_hash: str, q_norm: str) -> None:
+    try:
+        async with aiohttp.ClientSession() as session:
+            await session.post(
+                f"{API_BASE_URL}/api/ai/cache/record-hit",
+                json={"scopeHash": scope_hash, "questionNorm": q_norm},
+                headers=_headers(),
+                timeout=aiohttp.ClientTimeout(total=1.0),
+            )
+    except Exception:
+        pass
+
+
 async def lookup_cache(
     scope_hash: str,
     question: str,
@@ -97,6 +111,7 @@ async def lookup_cache(
                     if flag_mode == "shadow":
                         logger.info(f"[AnswerCache:SHADOW] Exact hit would serve for '{q_norm[:40]}'")
                         return {"hit": True, "serve": False, "shadow": True, "score": 1.0, "reply": safe_txt}
+                    asyncio.create_task(_record_l1_hit_async(scope_hash, q_norm))
                     return {"hit": True, "serve": True, "score": 1.0, "reply": safe_txt}
             finally:
                 await client.aclose()

@@ -155,6 +155,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
 
   // Animation Controllers
   late AnimationController _listeningRippleController;
+  StreamSubscription<Map<String, dynamic>>? _timelineSub;
 
   @override
   void initState() {
@@ -176,6 +177,32 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
     _initProfileAndAgeSync();
     KidsAppControlService.instance.fetchAndApply();
     SignalRService().init();
+    _timelineSub = SignalRService().kidsTimelineStream.listen((msg) {
+      if (!mounted) return;
+      final src = (msg['source'] ?? '').toString();
+      if (src != 'admin') return;
+      final stars = (msg['stars_delta'] ?? msg['starsDelta'] ?? 0) is int
+          ? (msg['stars_delta'] ?? msg['starsDelta'] ?? 0) as int
+          : int.tryParse('${msg['stars_delta'] ?? msg['starsDelta'] ?? 0}') ?? 0;
+      if (stars > 0) {
+        setState(() {
+          _celebrationController.totalStars += stars;
+        });
+      }
+      final txt = (msg['content'] ?? msg['text'] ?? 'New message from Puruva').toString();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 5),
+          backgroundColor: const Color(0xFF4F46E5),
+          content: Text('👨‍🏫 Puruva: $txt', maxLines: 2, overflow: TextOverflow.ellipsis),
+          action: SnackBarAction(
+            label: 'Open Chat',
+            textColor: const Color(0xFFFDE047),
+            onPressed: _openKidsChat,
+          ),
+        ),
+      );
+    });
     SignalRService().onIncomingAdminCall = (data) {
       if (!mounted) return;
       final callId = data['callId']?.toString() ?? '';
@@ -554,6 +581,13 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
               }
             } else if (type == 'interactive_sheet') {
               final normalized = _normalizeSheetImageUrls(Map<String, dynamic>.from(data));
+              if ((normalized['call_id']?.toString() ?? '').isEmpty && (_currentCallId ?? '').isNotEmpty) {
+                normalized['call_id'] = _currentCallId;
+              }
+              if ((normalized['user_id']?.toString() ?? '').isEmpty) {
+                final uid = ApiClient.user?['id']?.toString() ?? '';
+                if (uid.isNotEmpty) normalized['user_id'] = uid;
+              }
               final action = normalized['action']?.toString() ?? 'open';
               if (action == 'open') {
                 setState(() {
@@ -1207,6 +1241,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
 
   @override
   void dispose() {
+    _timelineSub?.cancel();
     SignalRService().onIncomingAdminCall = null;
     WidgetsBinding.instance.removeObserver(this);
     KidsContentSyncService.instance.removeListener(_onKidsContentSynced);

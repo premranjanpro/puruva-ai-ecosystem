@@ -6,6 +6,7 @@ import 'calling_screen.dart';
 import 'ai_talk_screen.dart';
 import 'direct_chat_screen.dart';
 import 'ai_chat_screen.dart';
+import '../features/chat/kids_chat_room_screen.dart';
 
 class CallHistoryScreen extends StatefulWidget {
   const CallHistoryScreen({super.key});
@@ -253,6 +254,22 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
   void _openAiChat(Map<String, dynamic> call) {
     final personaId = call['persona_id']?.toString() ?? 'persona_role_companion';
     final personaName = call['persona_name']?.toString() ?? call['title']?.toString() ?? 'Pruva AI Companion';
+
+    if (personaId.toLowerCase().contains('kids')) {
+      final uid = ApiClient.user?['id']?.toString() ?? 'guest';
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => KidsChatRoomScreen(
+            apiBaseUrl: ApiClient.baseUrl,
+            userId: uid,
+            title: '🤖 Puruva AI',
+            isPuruvaAi: true,
+          ),
+        ),
+      );
+      return;
+    }
 
     Navigator.push(
       context,

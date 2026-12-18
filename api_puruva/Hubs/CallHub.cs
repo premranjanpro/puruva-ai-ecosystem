@@ -13,7 +13,12 @@ public class CallHub(IServiceScopeFactory scopeFactory) : Hub
     public override async Task OnConnectedAsync()
     {
         var userId = Context.UserIdentifier ?? Context.User?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        if (!string.IsNullOrWhiteSpace(userId))
+        var isAdmin = Context.User?.IsInRole("admin") == true;
+        if (isAdmin)
+        {
+            await Groups.AddToGroupAsync(Context.ConnectionId, "admin:kids_timeline");
+        }
+        else if (!string.IsNullOrWhiteSpace(userId))
         {
             await Groups.AddToGroupAsync(Context.ConnectionId, $"user:{userId}");
             try
@@ -42,7 +47,8 @@ public class CallHub(IServiceScopeFactory scopeFactory) : Hub
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
         var userId = Context.UserIdentifier ?? Context.User?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        if (!string.IsNullOrWhiteSpace(userId))
+        var isAdmin = Context.User?.IsInRole("admin") == true;
+        if (!isAdmin && !string.IsNullOrWhiteSpace(userId))
         {
             try
             {
@@ -82,6 +88,19 @@ public class CallHub(IServiceScopeFactory scopeFactory) : Hub
         {
             Console.WriteLine($"[CallHub] Error setting host online: {ex.Message}");
         }
+    }
+
+    public async Task JoinAdminTimeline()
+    {
+        if (Context.User?.IsInRole("admin") == true)
+        {
+            await Groups.AddToGroupAsync(Context.ConnectionId, "admin:kids_timeline");
+        }
+    }
+
+    public async Task LeaveAdminTimeline()
+    {
+        await Groups.RemoveFromGroupAsync(Context.ConnectionId, "admin:kids_timeline");
     }
 
     public async Task AcceptCall(string callId)

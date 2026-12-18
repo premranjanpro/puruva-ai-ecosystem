@@ -68,13 +68,23 @@ class VectorStore:
 
     def add_documents(self, docs: List[Dict[str, Any]]):
         """Batch add document dictionaries: [{doc_id, text, category, metadata}]."""
-        for d in docs:
+        if not docs:
+            return
+        missing_idx = [i for i, d in enumerate(docs) if not d.get("vector")]
+        computed: Dict[int, List[float]] = {}
+        if missing_idx:
+            texts = [str(docs[i].get("text") or "") for i in missing_idx]
+            vecs = self.embedder.embed_passages(texts)
+            for idx, vec in zip(missing_idx, vecs):
+                computed[idx] = vec
+        for i, d in enumerate(docs):
+            vec = d.get("vector") or computed.get(i)
             self.add_document(
                 doc_id=d["doc_id"],
                 text=d["text"],
                 category=d.get("category", "common"),
                 metadata=d.get("metadata", {}),
-                vector=d.get("vector")
+                vector=vec,
             )
 
     def similarity_search(

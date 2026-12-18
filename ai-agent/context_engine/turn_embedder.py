@@ -45,7 +45,7 @@ async def embed_turn_once(text: str, timeout_sec: float = 0.45) -> Optional[List
     try:
         from rag.vector_service import embed_text
 
-        vec = await asyncio.wait_for(embed_text(clean), timeout=timeout_sec)
+        vec = await asyncio.wait_for(embed_text(clean, is_query=True), timeout=timeout_sec)
         if vec:
             _QUERY_VEC_CACHE[key] = (now, vec)
             while len(_QUERY_VEC_CACHE) > _CACHE_MAX_ITEMS:

@@ -49,11 +49,37 @@ extension _DashboardTabsAndSheetsExt on _KidsInteractiveDashboardScreenState {
     );
   }
 
-  void _openKidsChat() {
+  void _persistDashboardTimelineEvent({
+    required String sender,
+    required String msgType,
+    required String content,
+    Map<String, dynamic>? payload,
+    int starsDelta = 0,
+    String? agentTask,
+    String? toolName,
+  }) {
+    final uid = ApiClient.user?['id']?.toString() ?? '';
+    if (uid.isEmpty || content.trim().isEmpty) return;
+    ApiClient.post('/api/kids/chat/messages', {
+      'userId': uid,
+      'peerId': 'puruva_ai',
+      'sender': sender,
+      'msgType': msgType,
+      'content': content.trim(),
+      'payloadJson': payload != null ? jsonEncode(payload) : null,
+      'starsDelta': starsDelta,
+      'source': 'voice',
+      'callSessionId': _currentCallId,
+      'agentTask': agentTask ?? msgType,
+      'toolName': toolName ?? 'dashboard_ui',
+    }).catchError((_) => <String, dynamic>{});
+  }
+
+  Future<void> _openKidsChat() async {
     HapticFeedback.mediumImpact();
     _applyState(() => _isMenuOpen = false);
     final uid = ApiClient.user?['id']?.toString() ?? 'guest';
-    Navigator.of(context).push(
+    await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => KidsChatListScreen(
           apiBaseUrl: ApiClient.baseUrl,
@@ -61,6 +87,17 @@ extension _DashboardTabsAndSheetsExt on _KidsInteractiveDashboardScreenState {
         ),
       ),
     );
+    try {
+      final data = await ApiClient.get('/api/kids/chat/history?userId=${Uri.encodeComponent(uid)}&peerId=puruva_ai');
+      if (data is Map<String, dynamic>) {
+        final chatStars = data['totalStars'] is int ? data['totalStars'] as int : 0;
+        if (chatStars > _celebrationController.totalStars) {
+          _applyState(() {
+            _celebrationController.totalStars = chatStars;
+          });
+        }
+      }
+    } catch (_) {}
   }
 
   /// Glowing compact banner shown in the main listening view for instant discovery.

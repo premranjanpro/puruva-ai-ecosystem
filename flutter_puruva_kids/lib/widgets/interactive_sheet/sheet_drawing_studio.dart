@@ -9,16 +9,23 @@ extension _SheetDrawingStudioExt on _DynamicInteractiveBottomSheetState {
             .map((e) => Map<String, dynamic>.from(e))
             .toList() ??
         [];
-    final userId = widget.sheetData['user_id']?.toString() ?? 'guest_kid';
+    final rawUid = widget.sheetData['user_id']?.toString() ?? '';
+    final userId = rawUid.isNotEmpty
+        ? rawUid
+        : (ApiClient.user?['id']?.toString() ?? 'guest_kid');
+    final callId = widget.sheetData['call_id']?.toString() ?? '';
     final topic = widget.sheetData['topic']?.toString() ?? 'house';
+    final sketchTitle = widget.sheetData['title']?.toString() ?? topic;
 
     return DrawingStudioWidget(
       key: ValueKey('draw_studio_${sketchId}_$initialMode'),
       sketchId: sketchId,
+      sketchTitle: sketchTitle,
       topic: topic,
       initialMode: initialMode,
       regions: regions,
       userId: userId,
+      callId: callId,
       onStepAction: (mode, regionId, colorHex, completedAll, statusMsg) {
         _triggerSfx(completedAll ? 'celebration_fanfare' : 'match_chime');
         widget.onOptionSelected?.call(
@@ -35,20 +42,24 @@ extension _SheetDrawingStudioExt on _DynamicInteractiveBottomSheetState {
 
 class DrawingStudioWidget extends StatefulWidget {
   final String sketchId;
+  final String sketchTitle;
   final String topic;
   final String initialMode;
   final List<Map<String, dynamic>> regions;
   final String userId;
+  final String callId;
   final void Function(String mode, String regionId, String colorHex, bool completedAll, String msg)? onStepAction;
   final void Function(String actionId)? onModeSwitchRequest;
 
   const DrawingStudioWidget({
     super.key,
     required this.sketchId,
+    this.sketchTitle = '',
     required this.topic,
     required this.initialMode,
     required this.regions,
     required this.userId,
+    this.callId = '',
     this.onStepAction,
     this.onModeSwitchRequest,
   });
@@ -69,6 +80,7 @@ class _DrawingStudioWidgetState extends State<DrawingStudioWidget> {
   String _feedbackBanner = '';
   bool _submitted = false;
   final Map<String, int> _regionBrushHits = {};
+  final GlobalKey _canvasBoundaryKey = GlobalKey();
 
   static const List<Color> _palette = [
     Color(0xffef4444), // Red
@@ -237,21 +249,40 @@ class _DrawingStudioWidgetState extends State<DrawingStudioWidget> {
     }
   }
 
+  Future<String?> _captureSnapshotBase64() async {
+    try {
+      final ctx = _canvasBoundaryKey.currentContext;
+      final boundary = ctx?.findRenderObject() as RenderRepaintBoundary?;
+      if (boundary == null) return null;
+      final image = await boundary.toImage(pixelRatio: 1.5);
+      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (byteData == null) return null;
+      return base64Encode(byteData.buffer.asUint8List());
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _submitDirectReward({bool completedAll = false}) async {
     if (_submitted) return;
     _submitted = true;
     try {
+      final snapshotB64 = await _captureSnapshotBase64();
       final uri = Uri.parse('${ApiClient.baseUrl}/api/kids/drawing/submit');
       await http.post(
         uri,
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
           'userId': widget.userId,
+          'callId': widget.callId,
           'sketchItemId': widget.modeIsBlank ? null : widget.sketchId,
+          'sketchTitle': widget.sketchTitle.isNotEmpty ? widget.sketchTitle : widget.topic,
           'mode': _mode,
+          'source': widget.callId.isNotEmpty ? 'voice' : 'chat',
           'stepsCompleted': math.max(1, _filledRegions.length),
           'totalSteps': math.max(1, widget.regions.length),
           'starsEarned': math.max(2, _earnedStars + (completedAll ? 2 : 1)),
+          'snapshotBase64': snapshotB64,
           'aiFeedback': _feedbackBanner,
         }),
       );
@@ -333,28 +364,31 @@ class _DrawingStudioWidgetState extends State<DrawingStudioWidget> {
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(16),
-                child: GestureDetector(
-                  onTapUp: (d) => _handleCanvasTap(d.localPosition, canvasSize),
-                  onPanUpdate: (d) {
-                    if (_mode != 'tap_fill') {
-                      _handleBrushMove(d.localPosition, canvasSize);
-                    }
-                  },
-                  onPanEnd: (_) {
-                    if (_mode != 'tap_fill') {
-                      setState(() => _brushStrokes.add(null));
-                    }
-                  },
-                  child: CustomPaint(
-                    size: canvasSize,
-                    painter: _DrawingStudioPainter(
-                      mode: _mode,
-                      regions: widget.regions,
-                      filledRegions: _filledRegions,
-                      highlightRegionId: targetReg?['region_id']?.toString(),
-                      strokes: _brushStrokes,
-                      darkPaper: _darkPaper,
-                      buildPathFn: _buildRegionPath,
+                child: RepaintBoundary(
+                  key: _canvasBoundaryKey,
+                  child: GestureDetector(
+                    onTapUp: (d) => _handleCanvasTap(d.localPosition, canvasSize),
+                    onPanUpdate: (d) {
+                      if (_mode != 'tap_fill') {
+                        _handleBrushMove(d.localPosition, canvasSize);
+                      }
+                    },
+                    onPanEnd: (_) {
+                      if (_mode != 'tap_fill') {
+                        setState(() => _brushStrokes.add(null));
+                      }
+                    },
+                    child: CustomPaint(
+                      size: canvasSize,
+                      painter: _DrawingStudioPainter(
+                        mode: _mode,
+                        regions: widget.regions,
+                        filledRegions: _filledRegions,
+                        highlightRegionId: targetReg?['region_id']?.toString(),
+                        strokes: _brushStrokes,
+                        darkPaper: _darkPaper,
+                        buildPathFn: _buildRegionPath,
+                      ),
                     ),
                   ),
                 ),

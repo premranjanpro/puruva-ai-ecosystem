@@ -24,8 +24,8 @@ public static class KidsContextEndpoints
                 kind VARCHAR(32) NOT NULL DEFAULT 'fact',
                 text TEXT NOT NULL,
                 text_hash VARCHAR(64) NOT NULL,
-                embedding vector(768) NOT NULL,
-                embedding_model VARCHAR(80) DEFAULT 'gemini-embedding-001',
+                embedding vector(384) NOT NULL,
+                embedding_model VARCHAR(80) DEFAULT 'intfloat/multilingual-e5-small',
                 importance DOUBLE PRECISION NOT NULL DEFAULT 0.5,
                 confidence DOUBLE PRECISION NOT NULL DEFAULT 0.7,
                 access_count INT NOT NULL DEFAULT 0,
@@ -44,7 +44,7 @@ public static class KidsContextEndpoints
                 scope_hash VARCHAR(128) NOT NULL,
                 question_norm TEXT NOT NULL,
                 question_hash VARCHAR(64) NOT NULL,
-                question_embedding vector(768) NOT NULL,
+                question_embedding vector(384) NOT NULL,
                 answer_text TEXT NOT NULL,
                 source_ids TEXT[] DEFAULT ARRAY[]::TEXT[],
                 content_version VARCHAR(80) DEFAULT '',
@@ -122,8 +122,8 @@ public static class KidsContextEndpoints
             if (!IsAuthorizedServiceOrAdmin(ctx, config)) return Results.Unauthorized();
             if (!Guid.TryParse(dto.UserId, out var userGuid))
                 return Results.BadRequest(new { error = "Valid userId is required" });
-            if (dto.QueryEmbedding == null || dto.QueryEmbedding.Length != 768)
-                return Results.BadRequest(new { error = "768-dim QueryEmbedding is required" });
+            if (dto.QueryEmbedding == null || dto.QueryEmbedding.Length != 384)
+                return Results.BadRequest(new { error = "384-dim QueryEmbedding is required" });
 
             var vecStr = ToVectorLiteral(dto.QueryEmbedding);
             var topK = Math.Clamp(dto.TopK <= 0 ? 3 : dto.TopK, 1, 10);
@@ -159,8 +159,8 @@ public static class KidsContextEndpoints
             if (!IsAuthorizedServiceOrAdmin(ctx, config)) return Results.Unauthorized();
             if (!Guid.TryParse(dto.UserId, out var userGuid))
                 return Results.BadRequest(new { error = "Valid userId is required" });
-            if (string.IsNullOrWhiteSpace(dto.Text) || dto.Embedding == null || dto.Embedding.Length != 768)
-                return Results.BadRequest(new { error = "Text and 768-dim Embedding are required" });
+            if (string.IsNullOrWhiteSpace(dto.Text) || dto.Embedding == null || dto.Embedding.Length != 384)
+                return Results.BadRequest(new { error = "Text and 384-dim Embedding are required" });
 
             var cleanText = dto.Text.Trim();
             var vecStr = ToVectorLiteral(dto.Embedding);
@@ -209,7 +209,7 @@ public static class KidsContextEndpoints
                     Text = cleanText,
                     TextHash = textHash,
                     Vec = vecStr,
-                    Model = string.IsNullOrWhiteSpace(dto.EmbeddingModel) ? "gemini-embedding-001" : dto.EmbeddingModel,
+                    Model = string.IsNullOrWhiteSpace(dto.EmbeddingModel) ? "intfloat/multilingual-e5-small" : dto.EmbeddingModel,
                     Imp = Math.Clamp(dto.Importance, 0.1, 1.0),
                     Conf = Math.Clamp(dto.Confidence, 0.1, 1.0),
                     Ttl = ttlDays
@@ -222,8 +222,8 @@ public static class KidsContextEndpoints
         app.MapPost("/api/ai/cache/search", async (AnswerCacheSearchDto dto, HttpContext ctx, IConfiguration config, IDbConnection db) =>
         {
             if (!IsAuthorizedServiceOrAdmin(ctx, config)) return Results.Unauthorized();
-            if (string.IsNullOrWhiteSpace(dto.ScopeHash) || dto.QueryEmbedding == null || dto.QueryEmbedding.Length != 768)
-                return Results.BadRequest(new { error = "ScopeHash and 768-dim QueryEmbedding are required" });
+            if (string.IsNullOrWhiteSpace(dto.ScopeHash) || dto.QueryEmbedding == null || dto.QueryEmbedding.Length != 384)
+                return Results.BadRequest(new { error = "ScopeHash and 384-dim QueryEmbedding are required" });
 
             var vecStr = ToVectorLiteral(dto.QueryEmbedding);
             var minScore = dto.MinScore <= 0 ? 0.92 : dto.MinScore;
@@ -261,8 +261,8 @@ public static class KidsContextEndpoints
         {
             if (!IsAuthorizedServiceOrAdmin(ctx, config)) return Results.Unauthorized();
             if (string.IsNullOrWhiteSpace(dto.ScopeHash) || string.IsNullOrWhiteSpace(dto.QuestionNorm) ||
-                string.IsNullOrWhiteSpace(dto.AnswerText) || dto.QuestionEmbedding == null || dto.QuestionEmbedding.Length != 768)
-                return Results.BadRequest(new { error = "ScopeHash, QuestionNorm, AnswerText, and 768-dim QuestionEmbedding are required" });
+                string.IsNullOrWhiteSpace(dto.AnswerText) || dto.QuestionEmbedding == null || dto.QuestionEmbedding.Length != 384)
+                return Results.BadRequest(new { error = "ScopeHash, QuestionNorm, AnswerText, and 384-dim QuestionEmbedding are required" });
 
             var qNorm = dto.QuestionNorm.Trim().ToLowerInvariant();
             var qHash = Sha256Hex(qNorm);
@@ -294,6 +294,22 @@ public static class KidsContextEndpoints
                 });
 
             return Results.Ok(new { success = true, id });
+        });
+
+        app.MapPost("/api/ai/cache/record-hit", async (AnswerCacheRecordHitDto dto, HttpContext ctx, IConfiguration config, IDbConnection db) =>
+        {
+            if (!IsAuthorizedServiceOrAdmin(ctx, config)) return Results.Unauthorized();
+            if (string.IsNullOrWhiteSpace(dto.ScopeHash) || string.IsNullOrWhiteSpace(dto.QuestionNorm))
+                return Results.BadRequest(new { error = "ScopeHash and QuestionNorm are required" });
+
+            var qNorm = dto.QuestionNorm.Trim().ToLowerInvariant();
+            var qHash = Sha256Hex(qNorm);
+            var updated = await db.ExecuteAsync(
+                @"UPDATE ai_answer_cache
+                  SET hits = hits + 1, last_hit_at = now()
+                  WHERE scope_hash = @ScopeHash AND question_hash = @QHash;",
+                new { dto.ScopeHash, QHash = qHash });
+            return Results.Ok(new { success = true, updated });
         });
 
         // ── Admin Governance: Per-Child Memories & Answer Cache ──
@@ -431,7 +447,7 @@ public record VectorMemoryUpsertDto(
     string? PersonaId = null,
     string? SessionKey = null,
     string? Kind = "fact",
-    string? EmbeddingModel = "gemini-embedding-001",
+    string? EmbeddingModel = "intfloat/multilingual-e5-small",
     double Importance = 0.5,
     double Confidence = 0.7,
     int TtlDays = 90
@@ -460,4 +476,9 @@ public record AnswerCacheUpsertDto(
     string? ContentVersion = "",
     string? Model = "",
     int TtlDays = 7
+);
+
+public record AnswerCacheRecordHitDto(
+    string ScopeHash,
+    string QuestionNorm
 );

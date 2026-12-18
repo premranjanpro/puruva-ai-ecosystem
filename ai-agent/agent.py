@@ -1306,9 +1306,10 @@ async def entrypoint(ctx: JobContext):
     except Exception as _pool_err:
         logger.debug(f"[ProviderPool] Session model log skipped: {_pool_err}")
 
-    # Attach active agent instance to tools_ctx for background timers/watchdogs
+    # Attach active agent instance & persona_id to tools_ctx for background timers/watchdogs/sync
     if tools_ctx:
         setattr(tools_ctx, "agent", agent)
+        setattr(tools_ctx, "persona_id", persona.id)
 
     # Initialize Call Session State
     session = CallEventSession(
@@ -1554,5 +1555,7 @@ if __name__ == "__main__":
         WorkerOptions(
             entrypoint_fnc=entrypoint,
             prewarm_fnc=prewarm,
+            initialize_process_timeout=60.0,
+            num_idle_processes=1,
         )
     )

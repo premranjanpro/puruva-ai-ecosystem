@@ -135,11 +135,11 @@ async def get_user_memory(user_id: str, persona_id: str = "persona_role_companio
 
 
 @mcp.tool()
-async def get_kids_quiz(topic: str = "random", age: int = 6, difficulty: str = "", exclude_ids: str = "") -> str:
-    """Fetch a fresh Admin-managed Kids Quiz (with 4 distinct option images) from PostgreSQL/Redis sync."""
+async def get_kids_quiz(topic: str = "random", age: int = 6, difficulty: str = "", exclude_ids: str = "", option_count: int = 0) -> str:
+    """Fetch a fresh Admin-managed Kids Quiz (4-option MCQ or 2-option True/False) from PostgreSQL/Redis sync."""
     from mcp_server.kids_content_client import KidsContentClient
     excl = {x.strip() for x in (exclude_ids or "").split(",") if x.strip()}
-    item = await KidsContentClient.get_instance().pick_quiz(topic=topic, age=age, difficulty=difficulty, exclude_ids=excl)
+    item = await KidsContentClient.get_instance().pick_quiz(topic=topic, age=age, difficulty=difficulty, exclude_ids=excl, option_count=option_count)
     return json.dumps(item or {}, ensure_ascii=False)
 
 
@@ -192,10 +192,29 @@ async def get_learning_content(content_type: str = "quiz", topic: str = "random"
 
 
 @mcp.tool()
-async def get_kids_drawing_sketch(topic: str = "random", mode: str = "auto_rotate") -> str:
+async def get_kids_drawing_sketch(topic: str = "random", mode: str = "auto_rotate", exclude_ids: str = "") -> str:
     """Fetch an Admin-managed Drawing Sketch & interactive regions (Tap-Fill / Brush / Blank Canvas) from PostgreSQL."""
     from mcp_server.kids_content_client import KidsContentClient
-    item = await KidsContentClient.get_instance().pick_drawing_sketch(topic=topic, mode=mode)
+    excl = {x.strip() for x in (exclude_ids or "").split(",") if x.strip()}
+    item = await KidsContentClient.get_instance().pick_drawing_sketch(topic=topic, mode=mode, exclude_ids=excl)
+    return json.dumps(item or {}, ensure_ascii=False)
+
+
+@mcp.tool()
+async def get_kids_rhyme(topic: str = "random", exclude_ids: str = "") -> str:
+    """Fetch a fresh Admin-managed Kids Rhyme or Poem from PostgreSQL/Redis sync."""
+    from mcp_server.kids_content_client import KidsContentClient
+    excl = {x.strip() for x in (exclude_ids or "").split(",") if x.strip()}
+    item = await KidsContentClient.get_instance().pick_rhyme(topic=topic, exclude_ids=excl)
+    return json.dumps(item or {}, ensure_ascii=False)
+
+
+@mcp.tool()
+async def get_kids_media(subtype: str = "video", exclude_ids: str = "") -> str:
+    """Fetch a fresh Kids Video or Musical Instrument/Music activity from PostgreSQL/Redis sync."""
+    from mcp_server.kids_content_client import KidsContentClient
+    excl = {x.strip() for x in (exclude_ids or "").split(",") if x.strip()}
+    item = await KidsContentClient.get_instance().pick_media(subtype=subtype, exclude_ids=excl)
     return json.dumps(item or {}, ensure_ascii=False)
 
 

@@ -50,6 +50,7 @@ class CompanionState(TypedDict, total=False):
     clarification_needed: bool
     correlation_id: str
     rag_context: str
+    rag_trace: Dict[str, Any]
     mcp_action: Optional[Dict[str, Any]]
     turn_embedding: Optional[List[float]]
     vector_memories: List[Dict[str, Any]]
@@ -179,18 +180,20 @@ async def route_mode_and_intent(state: CompanionState) -> CompanionState:
         last_world = (short_mem.get("last_world") or short_mem.get("world")) if isinstance(short_mem, dict) else None
         world_slot, target_slot, needs_clarification = _resolve_kids_world_and_target(msg, last_world)
 
-        if any(w in msg for w in ("mystery box", "hint", "paheli", "riddle", "पहेली")):
+        if any(w in msg for w in ("support", "helpdesk", "complaint", "ticket", "issue", "problem", "dikkat", "bug", "awaz nahi")):
+            mode = "support"
+        elif any(w in msg for w in ("mystery box", "hint", "paheli", "riddle", "पहेली")):
             mode = "game"
-        elif world_slot is not None or needs_clarification:
-            mode = "explorer"
-        elif any(w in msg for w in ("game", "quiz", "puzzle", "khel", "tic tac", "memory", "खेल", "क्विज", "पज़ल")):
+        elif any(w in msg for w in ("game", "quiz", "puzzle", "jigsaw", "swap", "true false", "true/false", "sahi galat", "four option", "4 option", "mcq", "khel", "tic tac", "memory", "खेल", "क्विज", "पज़ल")):
             mode = "game"
-        elif any(w in msg for w in ("abc", "alphabet", "hindi", "varnamala", "math", "count", "ginti", "pahada", "table", "science", "habit", "kyun", "kaise", "kahan", "weekday", "sunday", "monday", "month", "january", "february", "clock", "watch", "time dekh", "ghadi", "saptah", "mahine", "पहाड़ा", "गिनती", "वर्णमाला", "क्यों", "कैसे", "सप्ताह", "महीने", "घड़ी", "रविवार", "सोमवार", "जनवरी")):
+        elif any(w in msg for w in ("abc", "alphabet", "alphabets", "hindi", "varnamala", "varmala", "vyanjan", "vayanjan", "swar", "ka kha", "math", "maths", "count", "ginti", "pahada", "table", "science", "habit", "kyun", "kaise", "kahan", "kis cheez", "why", "how", "weekday", "sunday", "monday", "month", "january", "february", "clock", "watch", "time dekh", "ghadi", "saptah", "mahine", "पहाड़ा", "गिनती", "वर्णमाला", "व्यंजन", "क्यों", "कैसे", "सप्ताह", "महीने", "घड़ी", "रविवार", "सोमवार", "जनवरी")):
             mode = "teacher"
         elif any(w in msg for w in ("draw", "drawing", "sketch", "paint", "color fill", "rang bharo", "ड्राइंग", "चित्र", "पेंट")):
             mode = "creative"
-        elif any(w in msg for w in ("story", "kahani", "rhyme", "poem", "song", "gana", "कहानी", "कविता", "गाना")):
+        elif any(w in msg for w in ("story", "kahani", "rhyme", "poem", "song", "gana", "video", "music", "instrument", "instrumental", "piano", "drum", "tabla", "कहानी", "कविता", "गाना")):
             mode = "creative"
+        elif world_slot is not None or needs_clarification:
+            mode = "explorer"
         else:
             mode = "talk"
 
@@ -232,10 +235,40 @@ async def enrich_with_rag_and_mcp(state: CompanionState) -> CompanionState:
     turn_vec = await embed_turn_once(msg) if app_type == "puruva_kids" else None
     scope_hash = build_scope_hash(persona_id, language)
 
-    async def _rag_task() -> str:
+    async def _rag_task() -> Tuple[str, Dict[str, Any]]:
         retriever = RagRetriever.get_instance()
         rag_category = "kids" if app_type == "puruva_kids" else ("romantic" if mode == "music_shayari" else None)
-        return await asyncio.to_thread(retriever.retrieve_context_str, msg, rag_category, 2)
+
+        def _run_rr() -> Tuple[str, Dict[str, Any]]:
+            rr = retriever.retrieve_with_rerank(msg, category=rag_category, stage1_k=10, final_k=3, min_score=0.15)
+            hits = rr.get("selected") or []
+            ctx_lines = [
+                f"- [{h.get('source_type', 'study')}:{h.get('item_id') or h.get('id', '')} | {h.get('title', '')}] {str(h.get('text', ''))[:260]}"
+                for h in hits
+            ]
+            ctx_str = "\n".join(ctx_lines)
+            embedder = getattr(retriever, "embedder", None)
+            emb_info = f"{getattr(embedder, '_model_name', 'local')} ({getattr(embedder, 'dim', 384)}d)"
+            trace = {
+                "rag_used": bool(hits),
+                "embedding_info": emb_info,
+                "hits": len(hits),
+                "stage1": rr.get("stage1") or [],
+                "reranked": rr.get("reranked") or [],
+                "citations": [
+                    {
+                        "item_id": h.get("item_id") or h.get("id", ""),
+                        "source_type": h.get("source_type", "study"),
+                        "title": h.get("title", ""),
+                        "rerank_score": h.get("rerank_score", 0),
+                    }
+                    for h in hits
+                ],
+                "ctx_tokens": len(ctx_str.split()) if hits else 0,
+            }
+            return ctx_str, trace
+
+        return await asyncio.to_thread(_run_rr)
 
     async def _cache_task() -> Dict[str, Any]:
         if app_type == "puruva_kids":
@@ -247,15 +280,18 @@ async def enrich_with_rag_and_mcp(state: CompanionState) -> CompanionState:
             return await search_memories(user_id, turn_vec, top_k=3)
         return []
 
-    rag_context, cache_res, vector_memories = await asyncio.gather(
+    (rag_context, rag_trace), cache_res, vector_memories = await asyncio.gather(
         _rag_task(),
         _cache_task(),
         _mem_task(),
     )
+    rag_trace["memory_hits"] = len(vector_memories)
+    rag_trace["cache_hit"] = bool(cache_res.get("serve"))
 
     if cache_res.get("serve") and cache_res.get("reply"):
         return {
             "rag_context": rag_context,
+            "rag_trace": rag_trace,
             "mcp_action": None,
             "turn_embedding": turn_vec,
             "vector_memories": vector_memories,
@@ -269,10 +305,12 @@ async def enrich_with_rag_and_mcp(state: CompanionState) -> CompanionState:
                 "input_tokens": 0,
                 "output_tokens": 0,
                 "cache_hit": True,
-                "rag_used": bool(rag_context),
+                "rag_used": bool(rag_trace.get("rag_used")),
+                "embedding_info": rag_trace.get("embedding_info") or "Semantic cache hit",
                 "memory_hits": len(vector_memories),
+                "ctx_tokens": rag_trace.get("ctx_tokens", 0),
                 "request_payload": json.dumps({"mode": mode, "cache_scope": scope_hash, "user_message": msg}, ensure_ascii=False),
-                "response_payload": json.dumps({"cache_hit": True, "reply": cache_res["reply"]}, ensure_ascii=False),
+                "response_payload": json.dumps({"cache_hit": True, "reply": cache_res["reply"], "rag_trace": rag_trace}, ensure_ascii=False),
             },
         }
 
@@ -301,21 +339,54 @@ async def enrich_with_rag_and_mcp(state: CompanionState) -> CompanionState:
                 "world": world_slot or "zoo",
                 "hint_only": "hint" in msg.lower(),
             }
+        elif mode == "support":
+            try:
+                res_tool = await tool_client.call_tool(
+                    "register_kids_concern",
+                    {"user_id": user_id or "kid", "concern_text": msg, "contact_preference": "call"},
+                    correlation_id=cid,
+                    timeout_sec=3.0,
+                )
+                mcp_action = {
+                    "schema_version": "1.0",
+                    "correlation_id": cid,
+                    "type": "support_concern",
+                    "tool": "register_kids_concern",
+                    "title": "Kids Support Ticket",
+                    "payload": res_tool,
+                }
+            except Exception as exc:
+                logger.debug(f"[Workflow MCP] support tool skipped gracefully: {exc}")
         elif mode in ("game", "teacher", "creative"):
             msg_low = msg.lower()
             try:
-                if "puzzle" in msg_low or "पज़ल" in msg_low:
-                    res_tool = await tool_client.call_tool("get_kids_puzzle", {"topic": "random", "age": 6}, correlation_id=cid, timeout_sec=3.0)
+                from mcp_server.kids_content_client import KidsContentClient
+                seen_ids = await KidsContentClient.get_instance().get_seen_item_ids(user_id)
+                excl_csv = ",".join(sorted(seen_ids)[:250])
+
+                if any(k in msg_low for k in ("puzzle", "jigsaw", "swap", "पज़ल")):
+                    p_mode = "jigsaw" if any(k in msg_low for k in ("swap", "jigsaw", "tukd")) else ("slide_order" if any(k in msg_low for k in ("slide", "order", "sequence")) else "")
+                    res_tool = await tool_client.call_tool("get_kids_puzzle", {"mode": p_mode, "topic": "random", "age": 6, "exclude_ids": excl_csv}, correlation_id=cid, timeout_sec=3.0)
                     mcp_action = {"schema_version": "1.0", "correlation_id": cid, "type": "interactive_activity", "tool": "get_kids_puzzle", "title": "Kids Puzzle", "payload": res_tool}
-                elif mode == "game" or any(k in msg_low for k in ("quiz", "riddle", "paheli", "क्विज", "पहेली", "game", "खेल")):
-                    res_tool = await tool_client.call_tool("get_kids_quiz", {"topic": "random", "age": 6}, correlation_id=cid, timeout_sec=3.0)
+                elif mode == "game" or any(k in msg_low for k in ("quiz", "riddle", "paheli", "true false", "true/false", "sahi galat", "four option", "4 option", "mcq", "क्विज", "पहेली", "game", "खेल")):
+                    opt_cnt = 2 if any(k in msg_low for k in ("true false", "true/false", "sahi galat", "true ya false", "sahi ya galat")) else (4 if any(k in msg_low for k in ("four", "4 option", "mcq")) else 0)
+                    res_tool = await tool_client.call_tool("get_kids_quiz", {"topic": "random", "age": 6, "exclude_ids": excl_csv, "option_count": opt_cnt}, correlation_id=cid, timeout_sec=3.0)
                     mcp_action = {"schema_version": "1.0", "correlation_id": cid, "type": "interactive_activity", "tool": "get_kids_quiz", "title": "Kids Fun Quiz", "payload": res_tool}
                 elif any(k in msg_low for k in ("draw", "drawing", "sketch", "paint", "color", "rang", "चित्र", "ड्राइंग")):
-                    res_tool = await tool_client.call_tool("get_kids_drawing_sketch", {"topic": msg_low, "mode": "auto_rotate"}, correlation_id=cid, timeout_sec=3.0)
+                    res_tool = await tool_client.call_tool("get_kids_drawing_sketch", {"topic": msg_low, "mode": "auto_rotate", "exclude_ids": excl_csv}, correlation_id=cid, timeout_sec=3.0)
                     mcp_action = {"schema_version": "1.0", "correlation_id": cid, "type": "interactive_activity", "tool": "get_kids_drawing_sketch", "title": "Drawing & Coloring Studio", "payload": res_tool}
                 elif any(k in msg_low for k in ("story", "kahani", "कहानी")):
-                    res_tool = await tool_client.call_tool("get_kids_story", {"theme": "", "age": 6}, correlation_id=cid, timeout_sec=3.0)
+                    res_tool = await tool_client.call_tool("get_kids_story", {"theme": "", "age": 6, "exclude_ids": excl_csv}, correlation_id=cid, timeout_sec=3.0)
                     mcp_action = {"schema_version": "1.0", "correlation_id": cid, "type": "interactive_activity", "tool": "get_kids_story", "title": "Illustrated Story", "payload": res_tool}
+                elif any(k in msg_low for k in ("rhyme", "poem", "कविता")):
+                    res_tool = await tool_client.call_tool("get_kids_rhyme", {"topic": "random", "exclude_ids": excl_csv}, correlation_id=cid, timeout_sec=3.0)
+                    mcp_action = {"schema_version": "1.0", "correlation_id": cid, "type": "interactive_activity", "tool": "get_kids_rhyme", "title": "Fun Rhyme & Poem", "payload": res_tool}
+                elif any(k in msg_low for k in ("video", "cartoon")):
+                    res_tool = await tool_client.call_tool("get_kids_media", {"subtype": "video", "exclude_ids": excl_csv}, correlation_id=cid, timeout_sec=3.0)
+                    mcp_action = {"schema_version": "1.0", "correlation_id": cid, "type": "interactive_activity", "tool": "get_kids_media", "title": "Kids Learning Video", "payload": res_tool}
+                elif any(k in msg_low for k in ("music", "instrument", "instrumental", "piano", "drum", "tabla", "gana", "song", "गाना")):
+                    res_tool = await tool_client.call_tool("get_kids_media", {"subtype": "instrument", "exclude_ids": excl_csv}, correlation_id=cid, timeout_sec=3.0)
+                    mcp_action = {"schema_version": "1.0", "correlation_id": cid, "type": "interactive_activity", "tool": "get_kids_media", "title": "Kids Music & Instruments", "payload": res_tool}
                 elif mode == "teacher":
                     if any(k in msg_low for k in ("weekday", "sunday", "monday", "tuesday", "saptah", "hafta", "ravivaar", "somvaar", "सप्ताह", "रविवार", "सोमवार")):
                         kind = "weekdays"
@@ -323,14 +394,23 @@ async def enrich_with_rag_and_mcp(state: CompanionState) -> CompanionState:
                         kind = "months"
                     elif any(k in msg_low for k in ("clock", "watch", "ghadi", "time dekh", "baje", "hour", "minute", "घड़ी")):
                         kind = "clock_time"
-                    elif any(k in msg_low for k in ("hindi", "varnamala", "वर्णमाला")):
+                    elif any(k in msg_low for k in ("pahada", "table", "पहाड़ा")):
+                        kind = "maths_table"
+                    elif any(k in msg_low for k in ("math", "maths", "count", "ginti", "गिनती")):
+                        kind = "counting"
+                    elif any(k in msg_low for k in ("vyanjan", "vayanjan", "ka kha", "व्यंजन")):
+                        kind = "vyanjan"
+                    elif "swar" in msg_low:
+                        kind = "swar"
+                    elif any(k in msg_low for k in ("varnamala", "varmala", "वर्णमाला", "hindi")):
                         kind = "varnamala"
-                    elif any(k in msg_low for k in ("math", "pahada", "count", "ginti", "table", "पहाड़ा", "गिनती")):
-                        kind = "maths"
-                    else:
+                    elif any(k in msg_low for k in ("abc", "alphabet", "alphabets", "phonics", "spelling", "अंग्रेजी")):
                         kind = "alphabet"
-                    res_tool = await tool_client.call_tool("get_kids_learning_card", {"kind": kind, "mode": "series", "age": 6}, correlation_id=cid, timeout_sec=3.0)
-                    mcp_action = {"schema_version": "1.0", "correlation_id": cid, "type": "interactive_activity", "tool": "get_kids_learning_card", "title": f"Learning Card ({kind})", "payload": res_tool}
+                    else:
+                        kind = None
+                    if kind:
+                        res_tool = await tool_client.call_tool("get_kids_learning_card", {"kind": kind, "mode": "series", "age": 6, "exclude_ids": excl_csv}, correlation_id=cid, timeout_sec=3.0)
+                        mcp_action = {"schema_version": "1.0", "correlation_id": cid, "type": "interactive_activity", "tool": "get_kids_learning_card", "title": f"Learning Card ({kind})", "payload": res_tool}
             except Exception as exc:
                 logger.debug(f"[Workflow MCP] Kids activity tool skipped gracefully: {exc}")
         await KidsMemoryService.update_short_term_async(
@@ -348,6 +428,7 @@ async def enrich_with_rag_and_mcp(state: CompanionState) -> CompanionState:
 
     return {
         "rag_context": rag_context,
+        "rag_trace": rag_trace,
         "mcp_action": mcp_action,
         "turn_embedding": turn_vec,
         "vector_memories": vector_memories,
@@ -416,6 +497,9 @@ async def generate_reply(state: CompanionState) -> CompanionState:
         if mcp_action.get("type") == "open_mystery_box":
             mcp_tool_name = "open_mystery_box"
             mcp_tool_args = json.dumps({"world": mcp_action.get("world"), "hint_only": mcp_action.get("hint_only")}, ensure_ascii=False)
+        elif mcp_action.get("type") == "support_concern":
+            mcp_tool_name = "register_kids_concern"
+            mcp_tool_args = json.dumps({"user_id": user_id, "concern_text": msg}, ensure_ascii=False)
         elif mcp_action.get("type") == "interactive_activity":
             mcp_tool_name = str(mcp_action.get("tool") or "kids_activity_tool")
             mcp_tool_args = json.dumps({"mode": mode, "title": mcp_action.get("title")}, ensure_ascii=False)
@@ -441,22 +525,32 @@ async def generate_reply(state: CompanionState) -> CompanionState:
     )
 
     if groq_key and not groq_key.startswith("gsk_your"):
-        try:
-            client = AsyncOpenAI(api_key=groq_key, base_url="https://api.groq.com/openai/v1")
-            completion = await client.chat.completions.create(
-                model=model,
-                messages=messages,
-                temperature=persona.temperature,
-                max_tokens=220,
-            )
-            reply_text = (completion.choices[0].message.content or "").strip()
-            usage = getattr(completion, "usage", None)
-            if usage is not None:
-                in_tokens = int(getattr(usage, "prompt_tokens", 0) or 0)
-                out_tokens = int(getattr(usage, "completion_tokens", 0) or 0)
-        except Exception as exc:
-            llm_error = str(exc)
-            logger.warning(f"[Workflow LLM] Groq call failed, using grounded fallback: {exc}")
+        candidates = list(dict.fromkeys([model, "openai/gpt-oss-120b", "openai/gpt-oss-20b"]))
+        client = AsyncOpenAI(api_key=groq_key, base_url="https://api.groq.com/openai/v1", max_retries=0)
+        for cand_model in candidates:
+            try:
+                completion = await client.chat.completions.create(
+                    model=cand_model,
+                    messages=messages,
+                    temperature=persona.temperature,
+                    max_tokens=220,
+                    timeout=10.0,
+                )
+                candidate_txt = (completion.choices[0].message.content or "").strip()
+                if candidate_txt.startswith("{") and ("\"tool\"" in candidate_txt or "\"payload\"" in candidate_txt):
+                    llm_error = "Model emitted raw JSON instead of kid-friendly speech"
+                    continue
+                reply_text = candidate_txt
+                usage = getattr(completion, "usage", None)
+                if usage is not None:
+                    in_tokens = int(getattr(usage, "prompt_tokens", 0) or 0)
+                    out_tokens = int(getattr(usage, "completion_tokens", 0) or 0)
+                if reply_text:
+                    model = cand_model
+                    break
+            except Exception as exc:
+                llm_error = str(exc)
+                logger.warning(f"[Workflow LLM] Groq model '{cand_model}' failed, trying next: {exc}")
 
     if reply_text:
         if app_type == "puruva_kids":
@@ -471,10 +565,12 @@ async def generate_reply(state: CompanionState) -> CompanionState:
                 "mode": mode,
                 "usage": {"input_tokens": in_tokens, "output_tokens": out_tokens},
                 "mcp_action": mcp_action,
+                "rag_trace": state.get("rag_trace") or {},
                 "reply": reply_text,
             },
             ensure_ascii=False,
         )
+        rag_tr = state.get("rag_trace") or {}
         return {
             "reply": reply_text,
             "telemetry": {
@@ -488,11 +584,11 @@ async def generate_reply(state: CompanionState) -> CompanionState:
                 "tool_reason": f"LangGraph mode='{mode}' routed to FastMCP tool '{mcp_tool_name}'." if mcp_tool_name != "none" else f"LangGraph mode='{mode}' direct text reply.",
                 "tools_offered": mcp_tool_name if mcp_tool_name != "none" else None,
                 "tools_called": mcp_tool_name if mcp_tool_name != "none" else None,
-                "rag_used": bool(rag_context),
-                "embedding_info": f"RagRetriever returned {len(rag_context)} chars" if rag_context else "No RAG chunks needed for this turn",
+                "rag_used": bool(rag_tr.get("rag_used") or rag_context),
+                "embedding_info": rag_tr.get("embedding_info") or (f"RagRetriever returned {len(rag_context)} chars" if rag_context else "No RAG chunks needed for this turn"),
                 "cache_hit": False,
                 "memory_hits": len(vector_memories),
-                "ctx_tokens": ctx_tokens_est,
+                "ctx_tokens": rag_tr.get("ctx_tokens") or ctx_tokens_est,
                 "request_payload": req_payload_json,
                 "response_payload": resp_payload_json,
             },
@@ -505,11 +601,13 @@ async def generate_reply(state: CompanionState) -> CompanionState:
             fallback_reply = "Arre wah! Chalo ghumne chalte hain — batao 3D Zoo, Space Adventure, Jungle Mystery ya Puruva School mein se kahan chalein?"
         elif mcp_action and mcp_action.get("type") == "open_mystery_box":
             fallback_reply = "Chalo aaj ka Mystery Box kholte hain! Main tumhe ek chhota sa hint dungi, jawab tum soch kar batana!"
+        elif mcp_action and mcp_action.get("type") == "support_concern":
+            fallback_reply = "Maine tumhara support ticket register kar diya hai! Hamari team jaldi aapki madad karegi. Kya kuch aur help chahiye?"
         elif mcp_action and mcp_action.get("world"):
             fallback_reply = f"Yay! Chalo {mcp_action['world']} chalte hain! Puruva tumhare saath ready hai — batao wahan sabse pehle kya dekhna hai?"
         elif rag_context:
-            snippet = rag_context.splitlines()[0].split(":", 1)[-1].strip()
-            fallback_reply = f"Waah champ! Dekho maine kya dhoonda: {snippet[:160]} — kya tum ispar ek chhota sa quiz khelna chahoge?"
+            snippet = rag_context.splitlines()[0].split("]", 1)[-1].strip()
+            fallback_reply = f"Waah champ! Dekho maine kya dhoonda: {snippet[:160]} — kya tum ispar kuch aur jaanna chahoge?"
         else:
             fallback_reply = "Yaaay! Main hoon aapki Puruva! Aaj hum Zoo ghoomein, kahani sunein, ya ek fun quiz khelein?"
     elif mcp_action and mcp_action.get("type") == "game_invite":
@@ -518,6 +616,7 @@ async def generate_reply(state: CompanionState) -> CompanionState:
     else:
         fallback_reply = f"Hey! Main {persona.name} hoon, tumhari baat sun rahi hoon. Batao aaj kaisa mood hai — kuch fun game khelein ya voice call par baat karein?"
 
+    rag_tr_fb = state.get("rag_trace") or {}
     return {
         "reply": fallback_reply,
         "telemetry": {
@@ -528,13 +627,13 @@ async def generate_reply(state: CompanionState) -> CompanionState:
             "tool_args": mcp_tool_args or None,
             "tool_result": mcp_tool_result or None,
             "tool_reason": f"LLM skipped/failed ({llm_error or 'API key missing'}); returned grounded deterministic fallback (0 LLM tokens).",
-            "rag_used": bool(rag_context),
-            "embedding_info": f"RagRetriever returned {len(rag_context)} chars (grounded fallback)" if rag_context else "Deterministic fallback (no LLM call)",
+            "rag_used": bool(rag_tr_fb.get("rag_used") or rag_context),
+            "embedding_info": rag_tr_fb.get("embedding_info") or (f"RagRetriever returned {len(rag_context)} chars (grounded fallback)" if rag_context else "Deterministic fallback (no LLM call)"),
             "cache_hit": False,
             "memory_hits": len(vector_memories),
-            "ctx_tokens": ctx_tokens_est,
+            "ctx_tokens": rag_tr_fb.get("ctx_tokens") or ctx_tokens_est,
             "request_payload": json.dumps({"mode": mode, "fallback_reason": llm_error or "api_key_unavailable", "user_message": msg}, ensure_ascii=False),
-            "response_payload": json.dumps({"agent_task": "text_chat_fallback", "mode": mode, "mcp_action": mcp_action, "reply": fallback_reply}, ensure_ascii=False),
+            "response_payload": json.dumps({"agent_task": "text_chat_fallback", "mode": mode, "mcp_action": mcp_action, "rag_trace": rag_tr_fb, "reply": fallback_reply}, ensure_ascii=False),
         },
     }
 

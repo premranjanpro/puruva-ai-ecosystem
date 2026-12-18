@@ -17,7 +17,7 @@ public static class KidsRagEndpoints
                 source_id VARCHAR(128) NOT NULL,
                 title TEXT NOT NULL,
                 content_text TEXT NOT NULL,
-                embedding vector(768) NOT NULL,
+                embedding vector(384) NOT NULL,
                 updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
                 UNIQUE (source_type, source_id)
             );
@@ -228,9 +228,12 @@ public static class KidsRagEndpoints
         {
             try
             {
+                var brainUrl = (Environment.GetEnvironmentVariable("AI_AGENT_HTTP_URL")
+                    ?? Environment.GetEnvironmentVariable("AI_BRAIN_URL")
+                    ?? "http://ai-brain:8090").TrimEnd('/');
                 using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
                 var reqBody = new { text = text.Length > 4000 ? text[..4000] : text };
-                using var resp = await http.PostAsJsonAsync("http://ai-brain:8090/embed", reqBody);
+                using var resp = await http.PostAsJsonAsync($"{brainUrl}/embed", reqBody);
                 if (!resp.IsSuccessStatusCode) return null;
                 var json = await resp.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
                 if (json.TryGetProperty("embedding", out var emb) || json.TryGetProperty("vector", out emb))
@@ -252,7 +255,7 @@ public static class KidsRagEndpoints
             ["model"] = $"models/{m}",
             ["content"] = new { parts = new[] { new { text = text.Length > 4000 ? text[..4000] : text } } },
         };
-        if (m != "text-embedding-004") body["outputDimensionality"] = 768;
+        if (m != "text-embedding-004") body["outputDimensionality"] = 384;
 
         try
         {
@@ -268,7 +271,7 @@ public static class KidsRagEndpoints
             using var doc = System.Text.Json.JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
             var values = doc.RootElement.GetProperty("embedding").GetProperty("values")
                 .EnumerateArray().Select(v => v.GetDouble()).ToArray();
-            if (values.Length != 768) return null;
+            if (values.Length != 384) return null;
 
             var norm = Math.Sqrt(values.Sum(v => v * v));
             if (norm <= 0) norm = 1.0;

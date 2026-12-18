@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
@@ -24,14 +25,30 @@ class _ScratchMysteryBoxBubbleState extends State<ScratchMysteryBoxBubble> {
 
   String get _title =>
       (widget.box['title'] ?? 'Mystery Surprise Box').toString();
-  String get _emoji => (widget.box['iconEmoji'] ?? '🎁').toString();
+  String get _emoji =>
+      (widget.box['badgeEmoji'] ?? widget.box['iconEmoji'] ?? '🎁').toString();
+  String get _rarity =>
+      (widget.box['rarity'] ?? 'common').toString().toLowerCase();
+  String get _theme =>
+      (widget.box['animationTheme'] ?? 'gold_sparkle').toString().toLowerCase();
+  String? get _rewardBadgeTitle {
+    final v = widget.box['rewardBadgeTitle']?.toString().trim();
+    return (v != null && v.isNotEmpty) ? v : null;
+  }
+
+  String? get _imageUrl {
+    final v = widget.box['imageUrl']?.toString().trim();
+    return (v != null && v.isNotEmpty) ? v : null;
+  }
+
   int get _rewardStars {
     final raw = widget.box['rewardStars'] ?? widget.box['stars'] ?? 5;
     return raw is int ? raw : int.tryParse(raw.toString()) ?? 5;
   }
 
   String get _rewardText =>
-      (widget.box['rewardText'] ??
+      (widget.box['surpriseMessage'] ??
+              widget.box['rewardText'] ??
               widget.box['description'] ??
               'Shabash! Tumne Mystery Box jeet liya!')
           .toString();
@@ -42,10 +59,58 @@ class _ScratchMysteryBoxBubbleState extends State<ScratchMysteryBoxBubble> {
     if (raw is List) {
       return raw.map((e) => e.toString()).toList();
     }
+    final rawJson = widget.box['questOptionsJson']?.toString();
+    if (rawJson != null && rawJson.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawJson);
+        if (decoded is List) {
+          return decoded.map((e) => e.toString()).toList();
+        }
+      } catch (_) {}
+    }
     return const [];
   }
 
   String? get _questAnswer => widget.box['questAnswer']?.toString();
+
+  List<Color> get _gradientColors {
+    switch (_theme) {
+      case 'galaxy':
+        return const [Color(0xFF1E1B4B), Color(0xFF4C1D95)];
+      case 'rainbow':
+        return const [Color(0xFF312E81), Color(0xFF831843)];
+      case 'confetti':
+        return const [Color(0xFF0F172A), Color(0xFF1D4ED8)];
+      default:
+        return const [Color(0xFF2B1B4D), Color(0xFF1A1033)];
+    }
+  }
+
+  Color get _rarityColor {
+    switch (_rarity) {
+      case 'legendary':
+        return const Color(0xFFF59E0B);
+      case 'epic':
+        return const Color(0xFFC084FC);
+      case 'rare':
+        return const Color(0xFF38BDF8);
+      default:
+        return const Color(0xFF94A3B8);
+    }
+  }
+
+  String get _rarityLabel {
+    switch (_rarity) {
+      case 'legendary':
+        return '👑 LEGENDARY';
+      case 'epic':
+        return '🌟 EPIC';
+      case 'rare':
+        return '💎 RARE';
+      default:
+        return '✨ MYSTERY';
+    }
+  }
 
   void _onPanUpdate(DragUpdateDetails details) {
     if (_revealed) return;
@@ -83,22 +148,20 @@ class _ScratchMysteryBoxBubbleState extends State<ScratchMysteryBoxBubble> {
       margin: const EdgeInsets.symmetric(vertical: 8),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF2B1B4D), Color(0xFF1A1033)],
+        gradient: LinearGradient(
+          colors: _gradientColors,
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: _revealed
-              ? const Color(0xFFFFD166)
-              : const Color(0xFF7B2CBF).withOpacity(0.75),
-          width: 1.5,
+          color: _revealed ? const Color(0xFFFFD166) : _rarityColor.withOpacity(0.85),
+          width: 1.6,
         ),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF7B2CBF).withOpacity(0.25),
-            blurRadius: 12,
+            color: _rarityColor.withOpacity(0.28),
+            blurRadius: 14,
             offset: const Offset(0, 4),
           ),
         ],
@@ -111,13 +174,53 @@ class _ScratchMysteryBoxBubbleState extends State<ScratchMysteryBoxBubble> {
               Text(_emoji, style: const TextStyle(fontSize: 24)),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(
-                  _title,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 15,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _title,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: _rarityColor.withOpacity(0.2),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: _rarityColor.withOpacity(0.65)),
+                          ),
+                          child: Text(
+                            _rarityLabel,
+                            style: TextStyle(
+                              color: _rarityColor,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        if (_rewardBadgeTitle != null) ...[
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              '🏅 $_rewardBadgeTitle',
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Color(0xFFFDE68A),
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
                 ),
               ),
               Container(
@@ -227,6 +330,18 @@ class _ScratchMysteryBoxBubbleState extends State<ScratchMysteryBoxBubble> {
                               fontSize: 12.5,
                             ),
                           ),
+                          if (_revealed && _imageUrl != null) ...[
+                            const SizedBox(height: 6),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: Image.network(
+                                _imageUrl!,
+                                height: 34,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),

@@ -31,6 +31,7 @@ internal static class KidsTypedSchemaSeeder
             await KidsSeedDataMigration.SeedAllStudyDatasetsAsync(db);
             await KidsMediaRepairSeeder.RepairAllMediaAndStoriesAsync(db, webRootPath);
             await KidsDrawingSeeder.Ensure100SketchesSeededAsync(db, webRootPath);
+            await EnsureVarnamalaGroupsAndTrueFalseAsync(db);
 
             _schemaReady = true;
         }
@@ -723,15 +724,23 @@ internal static class KidsTypedSchemaSeeder
 
     private static async Task DropLegacyGenericTablesAsync(IDbConnection db)
     {
-        // Drop obsolete generic tables now that their rows are cleanly backfilled into typed tables
+        // Drop obsolete generic & unused legacy tables so only typed/active tables remain
         await db.ExecuteAsync(@"
             DROP TABLE IF EXISTS learning_content_tag CASCADE;
             DROP TABLE IF EXISTS learning_content CASCADE;
+            DROP TABLE IF EXISTS learning_subject CASCADE;
             DROP TABLE IF EXISTS learning_subjects CASCADE;
+            DROP TABLE IF EXISTS learning_tag CASCADE;
             DROP TABLE IF EXISTS learning_tags CASCADE;
             DROP TABLE IF EXISTS learning_catalog_meta CASCADE;
             DROP TABLE IF EXISTS learning_taxonomy_item CASCADE;
             DROP TABLE IF EXISTS kids_learning_resource CASCADE;
+            DROP TABLE IF EXISTS curriculum_embeddings CASCADE;
+            DROP TABLE IF EXISTS memory_embeddings CASCADE;
+            DROP TABLE IF EXISTS system_error_log CASCADE;
+            DROP TABLE IF EXISTS wallet CASCADE;
+            DROP TABLE IF EXISTS ai_settings CASCADE;
+            DROP TABLE IF EXISTS tenant_user_mapping CASCADE;
         ");
     }
 
@@ -750,5 +759,47 @@ internal static class KidsTypedSchemaSeeder
             SELECT COALESCE(MAX(EXTRACT(EPOCH FROM updated_at))::bigint, 0) AS max_epoch, COUNT(*)::int AS total_count
             FROM kids_notification");
         return $"kt_{s.max_epoch}_{s.total_count}_{s.active_count}_{k.k_epoch}_{k.k_cnt}_{n.max_epoch}_{n.total_count}";
+    }
+
+    private static async Task EnsureVarnamalaGroupsAndTrueFalseAsync(IDbConnection db)
+    {
+        // Fix अ..अः (varn_01..varn_13) so Swar & Vyanjan filter cleanly
+        await db.ExecuteAsync(@"
+            UPDATE kids_varnamala_detail SET group_kind = 'Swar'
+            WHERE item_id IN ('varn_01','varn_02','varn_03','varn_04','varn_05','varn_06','varn_07','varn_08','varn_09','varn_10','varn_11','varn_12','varn_13')
+              AND LOWER(COALESCE(group_kind,'')) <> 'swar';");
+
+        var tfCount = await db.ExecuteScalarAsync<int>(
+            "SELECT COUNT(*)::int FROM kids_quiz_detail WHERE jsonb_array_length(options_json::jsonb) = 2");
+        if (tfCount == 0)
+        {
+            var tfItems = new[]
+            {
+                ("tf_01", "Sun rises in the East", "सूरज पूर्व दिशा से उगता है।", "Sahi ya Galat: Suraj poorab (East) disha se ugta hai?", 0, "Shabash! Sahi hai — Suraj hamesha East (Poorab) se ugta hai!"),
+                ("tf_02", "Elephant is smaller than an Ant", "हाथी चींटी से छोटा होता है।", "Sahi ya Galat: Haathi ek cheenti (ant) se chhota hota hai?", 1, "Galat! Haathi toh zameen par sabse bada jaanwar hota hai!"),
+                ("tf_03", "Rainbow has 7 colors", "इंद्रधनुष में 7 रंग होते हैं।", "Sahi ya Galat: Indradhanush (Rainbow) mein 7 rang hote hain?", 0, "Bilkul Sahi! VIBGYOR ke 7 pyare rang!"),
+                ("tf_04", "Fish can breathe underwater", "मछली पानी के अंदर सांस ले सकती है।", "Sahi ya Galat: Machhli paani ke andar apne gills se saans leti hai?", 0, "Sahi jawab! Machhli paani mein hi rehti hai!"),
+                ("tf_05", "Square has 5 sides", "वर्ग (Square) की 5 भुजाएँ होती हैं।", "Sahi ya Galat: Square (Chaukona) ki 5 sides hoti hain?", 1, "Galat! Square ki sirf 4 barabar sides hoti hain!"),
+                ("tf_06", "Milk gives us strong bones", "दूध पीने से हड्डियाँ मजबूत होती हैं।", "Sahi ya Galat: Doodh peene se hamari haddiyan mazboot hoti hain?", 0, "Bilkul Sahi! Doodh mein calcium hota hai!")
+            };
+            int order = 900;
+            foreach (var (id, titleEn, titleHi, qText, correctIdx, expl) in tfItems)
+            {
+                await db.ExecuteAsync(@"
+                    INSERT INTO kids_study_item
+                        (id, item_type, detail_table, subject_id, category_id, age_group_id, age_min, age_max, difficulty, language_code, group_key, group_name, title_en, title_hi, emoji, reward_stars, sort_order, is_active)
+                    VALUES
+                        (@Id, 'quiz', 'kids_quiz_detail', 'subj_gk', 'cat_curiosity', 'age_3_5', 3, 12, 'easy', 'hinglish', 'true_false', 'True or False (Sahi/Galat)', @En, @Hi, '⚖️', 3, @Sort, TRUE)
+                    ON CONFLICT (id) DO NOTHING;",
+                    new { Id = id, En = titleEn, Hi = titleHi, Sort = order++ });
+                await db.ExecuteAsync(@"
+                    INSERT INTO kids_quiz_detail
+                        (item_id, question_text, options_json, option_images_json, correct_index, accepted_answers_json, explanation, hint_text, image_url)
+                    VALUES
+                        (@Id, @QText, '[""Sahi (True)"",""Galat (False)""]'::jsonb, '[]'::jsonb, @CIdx, '[]'::jsonb, @Expl, 'Dhyan se socho — Sahi hai ya Galat?', '')
+                    ON CONFLICT (item_id) DO NOTHING;",
+                    new { Id = id, QText = qText, CIdx = correctIdx, Expl = expl });
+            }
+        }
     }
 }

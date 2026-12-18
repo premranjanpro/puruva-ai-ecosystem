@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:signalr_netcore/signalr_client.dart';
 import '../screens/incoming_call_screen.dart';
@@ -33,6 +34,11 @@ class SignalRService {
   Function(String userId, String status)? onPresenceChanged;
   Function(Map<String, dynamic> message)? onDirectMessageReceived;
   Function(String senderId, bool isTyping)? onUserTyping;
+  final StreamController<Map<String, dynamic>> _kidsTimelineCtrl =
+      StreamController<Map<String, dynamic>>.broadcast();
+
+  Stream<Map<String, dynamic>> get kidsTimelineStream => _kidsTimelineCtrl.stream;
+  bool get isConnected => _connection?.state == HubConnectionState.Connected;
 
   HubConnection? get connection => _connection;
 
@@ -122,6 +128,13 @@ class SignalRService {
         if (arguments == null || arguments.isEmpty) return;
         final data = Map<String, dynamic>.from(arguments.first as Map);
         KidsAppControlService.instance.applyConfig(data);
+      });
+
+      _connection!.on('KidsTimelineMessage', (arguments) {
+        if (arguments == null || arguments.isEmpty) return;
+        if (arguments.first is Map) {
+          _kidsTimelineCtrl.add(Map<String, dynamic>.from(arguments.first as Map));
+        }
       });
 
       _connection!.on('AccountStatusChanged', (arguments) async {

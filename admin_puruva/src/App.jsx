@@ -667,6 +667,11 @@ function App() {
     if (!isLoggedIn) return;
 
     const loadData = () => {
+      if (tab === 'puruva_kids' || tab === 'notifications' || tab === 'settings') {
+        // Kids workspace uses dedicated /api/admin/kids/* + SignalR live sync without legacy host polling
+        return;
+      }
+
       // Fetch metrics dashboard
       fetch('/api/admin/dashboard')
         .then(res => res.ok ? res.json() : null)
@@ -677,59 +682,60 @@ function App() {
       fetch('/api/admin/calls')
         .then(res => res.ok ? res.json() : [])
         .then(data => {
-          setRecentCalls(data);
-          const active = data.filter(c => c.status === 'connected' || c.status === 'ringing');
+          const arr = Array.isArray(data) ? data : [];
+          setRecentCalls(arr);
+          const active = arr.filter(c => c.status === 'connected' || c.status === 'ringing');
           setLiveCalls(active);
         })
         .catch(() => {});
 
       // Fetch recharges list
       fetch('/api/admin/recharges')
-        .then(res => res.json())
-        .then(data => setRecentRecharges(data))
-        .catch(err => console.error(err));
+        .then(res => res.ok ? res.json() : [])
+        .then(data => setRecentRecharges(Array.isArray(data) ? data : []))
+        .catch(() => {});
 
       // Fetch payouts list
       fetch('/api/admin/withdrawals')
         .then(res => res.ok ? res.json() : [])
-        .then(data => setRecentPayouts(data))
+        .then(data => setRecentPayouts(Array.isArray(data) ? data : []))
         .catch(() => {});
 
       // Fetch users list
       fetch('/api/admin/users')
-        .then(res => res.json())
+        .then(res => res.ok ? res.json() : [])
         .then(data => { setUsers(Array.isArray(data) ? data : []); setUserPresenceTick(Date.now()); })
-        .catch(err => console.error(err));
+        .catch(() => {});
 
       // Fetch whitelist users list
       fetch('/api/admin/whitelist')
-        .then(res => res.json())
-        .then(data => setWhitelistUsers(data))
-        .catch(err => console.error(err));
+        .then(res => res.ok ? res.json() : [])
+        .then(data => setWhitelistUsers(Array.isArray(data) ? data : []))
+        .catch(() => {});
 
       // Fetch recharge plans
       fetch('/api/admin/plans')
-        .then(res => res.json())
-        .then(data => setRechargePlans(data))
-        .catch(err => console.error(err));
+        .then(res => res.ok ? res.json() : [])
+        .then(data => setRechargePlans(Array.isArray(data) ? data : []))
+        .catch(() => {});
 
       // Fetch categories (admin gets all)
       fetch('/api/admin/categories')
-        .then(res => res.json())
-        .then(data => setCategories(data))
-        .catch(err => console.error(err));
+        .then(res => res.ok ? res.json() : [])
+        .then(data => setCategories(Array.isArray(data) ? data : []))
+        .catch(() => {});
 
       // Fetch notifications list
       fetch('/api/admin/notifications')
-        .then(res => res.json())
-        .then(data => setCampaignsList(data))
-        .catch(err => console.error(err));
+        .then(res => res.ok ? res.json() : [])
+        .then(data => setCampaignsList(Array.isArray(data) ? data : []))
+        .catch(() => {});
 
       // Fetch dashboard campaigns list
       fetch('/api/admin/dashboard-campaigns')
-        .then(res => res.json())
-        .then(data => setDashboardCampaignsList(data))
-        .catch(err => console.error(err));
+        .then(res => res.ok ? res.json() : [])
+        .then(data => setDashboardCampaignsList(Array.isArray(data) ? data : []))
+        .catch(() => {});
 
       // Fetch AI Personas & Bulk Campaigns
       fetchAdminAiPersonas();
@@ -737,20 +743,22 @@ function App() {
 
       // Fetch app settings config
       fetch('/api/admin/settings')
-        .then(res => res.json())
+        .then(res => res.ok ? res.json() : [])
         .then(data => {
+          if (!Array.isArray(data)) return;
           const settingsMap = {};
           data.forEach(item => {
             settingsMap[item.key] = item.value;
           });
           setAppSettings(settingsMap);
         })
-        .catch(err => console.error(err));
+        .catch(() => {});
 
       // Fetch integrations config
       fetch('/api/admin/integrations')
-        .then(res => res.json())
+        .then(res => res.ok ? res.json() : [])
         .then(data => {
+          if (!Array.isArray(data)) return;
           const mapped = data.map(item => {
             const parsedConfig = safeParseConfig(item.config_json);
             return {
@@ -767,17 +775,17 @@ function App() {
           });
           setIntegrations(mapped);
         })
-        .catch(err => console.error(err));
+        .catch(() => {});
 
       // Fetch customer UPI recharge requests
       fetch('/api/admin/payments/upi-requests')
-        .then(res => res.json())
+        .then(res => res.ok ? res.json() : [])
         .then(data => setUpiRequests(Array.isArray(data) ? data : []))
-        .catch(err => console.error(err));
+        .catch(() => {});
 
       // Fetch referrals list
       fetch('/api/admin/referrals')
-        .then(res => res.json())
+        .then(res => res.ok ? res.json() : [])
         .then(data => setReferralsList(Array.isArray(data) ? data : []))
         .catch(() => {});
     };

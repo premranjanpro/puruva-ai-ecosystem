@@ -5,6 +5,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@microsoft/signalr": "^11.0.0",
     "@vitejs/plugin-react": "latest",
     "livekit-client": "^2.22.2",
     "lucide-react": "latest",

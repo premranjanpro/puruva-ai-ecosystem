@@ -4,6 +4,9 @@ using System.Text.Json;
 using Dapper;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.SignalR;
+using PruvaVoice.Api.Endpoints.Kids;
+using PruvaVoice.Api.Hubs;
 
 namespace PruvaVoice.Api.Endpoints.AiCalls;
 
@@ -37,11 +40,26 @@ public static class AiMemoryAndReportsEndpoints
                 "SELECT * FROM ai_user_memory WHERE user_id=@userGuid AND persona_id=@cleanPersonaId",
                 new { userGuid, cleanPersonaId });
 
-            var turns = await db.QueryAsync<dynamic>(
-                "SELECT role, content FROM ai_call_message WHERE user_id=@userGuid AND persona_id=@cleanPersonaId ORDER BY created_at DESC LIMIT 10",
+            var turns = await db.QueryAsync<dynamic>(@"
+                SELECT role, content, source, msg_type, payload_json::text AS payload_json
+                FROM ai_call_message
+                WHERE user_id=@userGuid AND persona_id=@cleanPersonaId
+                ORDER BY created_at DESC
+                LIMIT 12",
                 new { userGuid, cleanPersonaId });
 
-            var recentTurns = turns.Reverse().Select(t => new { role = (string)t.role, content = (string)t.content }).ToList();
+            var recentTurns = turns.Reverse().Select(t =>
+            {
+                string role = (string)t.role;
+                string content = (string)t.content;
+                string mType = (string?)t.msg_type ?? "text";
+                string src = (string?)t.source ?? "voice";
+                if (mType != "text" && !string.IsNullOrWhiteSpace((string?)t.payload_json))
+                {
+                    content = $"[{src}:{mType}] {content}";
+                }
+                return new { role, content, source = src, msgType = mType };
+            }).ToList();
             var hasHistory = memory != null || recentTurns.Count > 0;
             var summary = memory != null ? (string)memory.memory_summary : "";
             var totalCalls = memory != null ? (int)memory.total_calls : (recentTurns.Count > 0 ? 1 : 0);
@@ -94,7 +112,7 @@ public static class AiMemoryAndReportsEndpoints
             });
         });
 
-        app.MapPost("/api/ai/memory/append-turn", async (AppendTurnDto dto, IDbConnection db) =>
+        app.MapPost("/api/ai/memory/append-turn", async (AppendTurnDto dto, IDbConnection db, IHubContext<CallHub> hub) =>
         {
             await AiCallsSchemaAndHelpers.EnsureTablesAsync(db);
             if (string.IsNullOrWhiteSpace(dto.Content))
@@ -111,9 +129,12 @@ public static class AiMemoryAndReportsEndpoints
             if (userGuid != Guid.Empty)
             {
                 var cleanPersonaId = (dto.PersonaId ?? "").StartsWith("persona_role_") ? dto.PersonaId : $"persona_role_{dto.PersonaId}";
+                var cleanSource = string.IsNullOrWhiteSpace(dto.Source) ? "voice" : dto.Source.Trim().ToLowerInvariant();
+                var cleanMsgType = string.IsNullOrWhiteSpace(dto.MsgType) ? "text" : dto.MsgType.Trim().ToLowerInvariant();
                 var insertedId = await db.ExecuteScalarAsync<Guid>(@"
                     INSERT INTO ai_call_message(
                         call_session_id, user_id, persona_id, role, content,
+                        source, msg_type, payload_json, stars_delta,
                         input_tokens, output_tokens, temperature, accuracy, tool_name,
                         request_payload, response_payload, agent_task, tool_args,
                         tool_result, tool_reason, rag_used, embedding_info,
@@ -121,6 +142,7 @@ public static class AiMemoryAndReportsEndpoints
                         created_at)
                     VALUES(
                         @callGuid, @userGuid, @cleanPersonaId, @Role, @Content,
+                        @cleanSource, @cleanMsgType, NULLIF(@PayloadJson, '')::jsonb, @StarsDelta,
                         @InputTokens, @OutputTokens, @Temperature, @Accuracy, @ToolName,
                         @RequestPayload, @ResponsePayload, @AgentTask, @ToolArgs,
                         @ToolResult, @ToolReason, @RagUsed, @EmbeddingInfo,
@@ -134,6 +156,10 @@ public static class AiMemoryAndReportsEndpoints
                         cleanPersonaId,
                         dto.Role,
                         dto.Content,
+                        cleanSource,
+                        cleanMsgType,
+                        dto.PayloadJson,
+                        dto.StarsDelta,
                         dto.InputTokens,
                         dto.OutputTokens,
                         dto.Temperature,
@@ -153,6 +179,10 @@ public static class AiMemoryAndReportsEndpoints
                         dto.MemoryHits,
                         dto.CtxTokens,
                     });
+                if (cleanPersonaId.Contains("kids", StringComparison.OrdinalIgnoreCase))
+                {
+                    await KidsTimelineRealtime.BroadcastByIdAsync(db, hub, insertedId);
+                }
                 return Results.Ok(new { success = true, message_id = insertedId });
             }
             return Results.Ok(new { success = true });

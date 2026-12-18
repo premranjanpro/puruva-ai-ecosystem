@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Sparkles, Shield, BookOpen, Globe, Star, Search, MessageSquare, RefreshCw, Mic, MessageCircle, ArrowUp, ArrowDown, Save, CheckCircle2, XCircle, Plus, HelpCircle, Puzzle, Gift, Bell } from 'lucide-react';
 import KidsResourceManager from './KidsResourceManager';
 import KidsNotificationsManager from './KidsNotificationsManager';
@@ -11,8 +11,11 @@ import StoriesScenesPage from './kids/StoriesScenesPage';
 import MysteryBoxesPage from './kids/MysteryBoxesPage';
 import { GenericTypedStudyPage, KeywordRouterPage } from './kids/TypedStudyPages';
 import TelemetryDetailsModal from './kids/TelemetryDetailsModal';
+import TimelineCardPreview from './kids/TimelineCardPreview';
+import TimelineComposer from './kids/TimelineComposer';
 import RagCacheActionModal from './kids/RagCacheActionModal';
 import GreetingsPage from './kids/GreetingsPage';
+import { subscribeKidsTimeline } from '../api/kidsSignalR';
 
 const STUDY_MENU_ITEMS = [
   { id: 'greetings', label: 'Greetings & Openers (100+)', icon: '👋' },
@@ -136,8 +139,154 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
   const [showMsgSuggestion, setShowMsgSuggestion] = useState(false);
   const [messages, setMessages] = useState([]);
   const [messagesLoading, setMessagesLoading] = useState(false);
+  const [hasMoreMsgs, setHasMoreMsgs] = useState(false);
+  const [nextCursor, setNextCursor] = useState(null);
+  const [loadingMoreMsgs, setLoadingMoreMsgs] = useState(false);
+  const [sourceFilter, setSourceFilter] = useState('all');
+  const [clearingAll, setClearingAll] = useState(false);
+  const [previewImage, setPreviewImage] = useState(null);
   const [deletingSessionKey, setDeletingSessionKey] = useState('');
   const [deletingMsgId, setDeletingMsgId] = useState('');
+  const [liveStatus, setLiveStatus] = useState('connecting');
+  const [unseenLiveCount, setUnseenLiveCount] = useState(0);
+
+  const selectedSessionRef = useRef(null);
+  const sourceFilterRef = useRef('all');
+  const timelineScrollRef = useRef(null);
+  const messagesEndRef = useRef(null);
+
+  useEffect(() => {
+    selectedSessionRef.current = selectedSession;
+  }, [selectedSession]);
+
+  useEffect(() => {
+    sourceFilterRef.current = sourceFilter;
+  }, [sourceFilter]);
+
+  const scrollTimelineToBottom = useCallback((behavior = 'smooth') => {
+    requestAnimationFrame(() => {
+      const el = timelineScrollRef.current;
+      if (el) {
+        el.scrollTo({ top: el.scrollHeight, behavior });
+      }
+      setUnseenLiveCount(0);
+    });
+  }, []);
+
+  const msgMatchesSource = (m, src) => {
+    if (!src || src === 'all') return true;
+    if (src === 'voice') return m.source === 'voice' || Boolean(m.call_session_id);
+    if (src === 'chat') return m.source === 'chat';
+    if (src === 'admin') return m.source === 'admin';
+    if (src === 'cards') return ['study_card', 'bottom_sheet', 'quiz_question', 'quiz_answer', 'mystery_box', 'reward_stars', 'greeting'].includes(m.msg_type);
+    if (src === 'media') return ['drawing_submission', 'story_card', 'image'].includes(m.msg_type);
+    return true;
+  };
+
+  const applyIncomingLiveMessage = useCallback((msg) => {
+    if (!msg?.id) return;
+    const msgUid = String(msg.user_id || '').toLowerCase();
+    const curSess = selectedSessionRef.current;
+    const curUid = String(curSess?.user_id || '').toLowerCase();
+    const isForActive = curUid && msgUid && curUid === msgUid;
+
+    let inserted = false;
+    if (isForActive && msgMatchesSource(msg, sourceFilterRef.current)) {
+      setMessages((prev) => {
+        const idx = prev.findIndex((x) => String(x.id) === String(msg.id));
+        if (idx >= 0) {
+          const copy = [...prev];
+          copy[idx] = { ...copy[idx], ...msg };
+          return copy;
+        }
+        inserted = true;
+        return [...prev, msg];
+      });
+    }
+
+    if (msgUid) {
+      setSessions((prev) => {
+        const key = `user_${msgUid}`;
+        const exists = prev.some((s) => String(s.session_key).toLowerCase() === key);
+        if (!exists) return prev;
+        return prev
+          .map((s) => {
+            if (String(s.session_key).toLowerCase() !== key) return s;
+            const isVoice = msg.source === 'voice' || Boolean(msg.call_session_id);
+            const isChat = msg.source === 'chat';
+            const isCard = ['study_card', 'bottom_sheet', 'quiz_question', 'quiz_answer', 'mystery_box', 'reward_stars', 'greeting'].includes(msg.msg_type);
+            const isMedia = ['drawing_submission', 'story_card', 'image'].includes(msg.msg_type);
+            return {
+              ...s,
+              last_activity: msg.created_at || new Date().toISOString(),
+              message_count: Number(s.message_count || 0) + 1,
+              voice_count: Number(s.voice_count || 0) + (isVoice ? 1 : 0),
+              chat_count: Number(s.chat_count || 0) + (isChat ? 1 : 0),
+              cards_count: Number(s.cards_count || 0) + (isCard ? 1 : 0),
+              media_count: Number(s.media_count || 0) + (isMedia ? 1 : 0),
+            };
+          })
+          .sort((a, b) => new Date(b.last_activity || 0) - new Date(a.last_activity || 0));
+      });
+    }
+
+    if (isForActive) {
+      requestAnimationFrame(() => {
+        const el = timelineScrollRef.current;
+        if (!el) return;
+        const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 150;
+        if (nearBottom) {
+          el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+          setUnseenLiveCount(0);
+        } else if (inserted) {
+          setUnseenLiveCount((n) => n + 1);
+        }
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    const unsub = subscribeKidsTimeline((evType, payload) => {
+      if (evType === 'state') {
+        setLiveStatus(payload);
+      } else if (evType === 'message' && payload) {
+        applyIncomingLiveMessage(payload);
+      }
+    });
+    return unsub;
+  }, [applyIncomingLiveMessage]);
+
+  // Lightweight fallback tail-sync if SignalR WebSocket is temporarily disconnected
+  const latestMsgTsRef = useRef(null);
+  useEffect(() => {
+    if (messages.length > 0) {
+      latestMsgTsRef.current = messages[messages.length - 1]?.created_at || null;
+    } else {
+      latestMsgTsRef.current = null;
+    }
+  }, [messages]);
+
+  useEffect(() => {
+    if (liveStatus === 'connected') return;
+    const id = setInterval(async () => {
+      const sess = selectedSessionRef.current;
+      if (!sess?.session_key || !latestMsgTsRef.current) return;
+      try {
+        const res = await fetch(
+          `/api/admin/kids/sessions/${encodeURIComponent(sess.session_key)}/messages?limit=30&after=${encodeURIComponent(latestMsgTsRef.current)}&source=${encodeURIComponent(sourceFilterRef.current)}`
+        );
+        if (res.ok) {
+          const data = await res.json();
+          for (const m of data.messages || []) {
+            applyIncomingLiveMessage(m);
+          }
+        }
+      } catch {
+        // ignore transient errors
+      }
+    }, 5000);
+    return () => clearInterval(id);
+  }, [liveStatus, applyIncomingLiveMessage]);
 
   // AI Adventure Creator Studio
   const [advIdInput, setAdvIdInput] = useState('dino_island');
@@ -193,6 +342,11 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
         setSessions(list);
         if (list.length > 0 && !selectedSession) {
           selectSession(list[0]);
+        } else if (selectedSession) {
+          const updatedSel = list.find((x) => x.session_key === selectedSession.session_key);
+          if (updatedSel) {
+            selectSession(updatedSel);
+          }
         }
       }
     } catch {
@@ -202,14 +356,26 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
     }
   };
 
-  const selectSession = async (session) => {
+  const selectSession = async (session, srcOverride) => {
     setSelectedSession(session);
+    if (session?.user_id) {
+      setUserIdInput(String(session.user_id));
+    }
     setMessagesLoading(true);
+    setHasMoreMsgs(false);
+    setNextCursor(null);
+    const src = srcOverride ?? sourceFilter;
     try {
-      const res = await fetch(`/api/admin/kids/sessions/${encodeURIComponent(session.session_key)}/messages`);
+      const res = await fetch(
+        `/api/admin/kids/sessions/${encodeURIComponent(session.session_key)}/messages?limit=40&source=${encodeURIComponent(src)}`
+      );
       if (res.ok) {
         const data = await res.json();
         setMessages(data.messages || []);
+        setHasMoreMsgs(Boolean(data.hasMore));
+        setNextCursor(data.nextCursor || null);
+        setUnseenLiveCount(0);
+        scrollTimelineToBottom('auto');
       } else {
         setMessages([]);
       }
@@ -217,6 +383,51 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
       setMessages([]);
     } finally {
       setMessagesLoading(false);
+    }
+  };
+
+  const loadOlderMessages = async () => {
+    if (!selectedSession || !hasMoreMsgs || !nextCursor || loadingMoreMsgs) return;
+    setLoadingMoreMsgs(true);
+    try {
+      const res = await fetch(
+        `/api/admin/kids/sessions/${encodeURIComponent(selectedSession.session_key)}/messages?limit=40&before=${encodeURIComponent(nextCursor)}&source=${encodeURIComponent(sourceFilter)}`
+      );
+      if (res.ok) {
+        const data = await res.json();
+        const older = data.messages || [];
+        setMessages((prev) => [...older, ...prev]);
+        setHasMoreMsgs(Boolean(data.hasMore));
+        setNextCursor(data.nextCursor || null);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setLoadingMoreMsgs(false);
+    }
+  };
+
+  const clearAllKidsSessions = async () => {
+    if (clearingAll) return;
+    if (!window.confirm('Clear ALL Kids test sessions, chat messages, voice transcripts, and drawings?')) return;
+    setClearingAll(true);
+    setError('');
+    try {
+      const res = await fetch('/api/admin/kids/sessions/clear-all', { method: 'DELETE' });
+      if (!res.ok) {
+        setError(`Failed to clear sessions (${res.status})`);
+        return;
+      }
+      setSessions([]);
+      setSelectedSession(null);
+      setMessages([]);
+      setHasMoreMsgs(false);
+      setNextCursor(null);
+      setInspectingMsg(null);
+    } catch (err) {
+      setError(`Failed to clear sessions: ${err?.message || 'Network error'}`);
+    } finally {
+      setClearingAll(false);
     }
   };
 
@@ -532,7 +743,7 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
           <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px', fontSize: '16px', color: '#0f172a' }}>
             <MessageSquare size={18} color="#7c3aed" />
-            Session-Wise Kids Conversations (Kid Said ↔ AI Replied)
+            Unified Kids Timeline (Voice + Bottom Sheets + Chat)
           </h3>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <input
@@ -563,9 +774,26 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
               <option value="month">This Month</option>
               <option value="all">All Time</option>
             </select>
-            <button onClick={loadSessions} className="btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 12px', borderRadius: '8px', fontSize: '12px' }}>
+            <button onClick={() => loadSessions()} className="btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 12px', borderRadius: '8px', fontSize: '12px' }}>
               <RefreshCw size={13} />
-              {sessionsLoading ? 'Refreshing...' : 'Refresh Sessions'}
+              {sessionsLoading ? 'Refreshing...' : 'Refresh'}
+            </button>
+            <button
+              type="button"
+              disabled={clearingAll}
+              onClick={clearAllKidsSessions}
+              style={{
+                padding: '6px 10px',
+                borderRadius: '8px',
+                border: '1px solid rgba(239,68,68,0.4)',
+                background: '#fef2f2',
+                color: '#dc2626',
+                fontSize: '12px',
+                fontWeight: 600,
+                cursor: clearingAll ? 'not-allowed' : 'pointer',
+              }}
+            >
+              {clearingAll ? 'Clearing...' : 'Clear All'}
             </button>
           </div>
         </div>
@@ -576,13 +804,13 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
         )}
 
         <div style={{ display: 'grid', gridTemplateColumns: '320px 1fr', gap: '16px', minHeight: '520px' }}>
-          {/* Left: Sessions List */}
+          {/* Left: Unified User Timelines */}
           <div style={{ background: '#f8fafc', borderRadius: '10px', border: '1px solid #e2e8f0', overflowY: 'auto', minHeight: '520px', maxHeight: '600px', padding: '8px' }}>
             {(() => {
               const now = new Date();
               const filteredSessions = sessions.filter((s) => {
                 if (sessionDateFilter === 'all') return true;
-                const ts = s.started_at || s.updated_at || s.created_at;
+                const ts = s.last_activity || s.started_at || s.updated_at || s.created_at;
                 if (!ts) return true;
                 const d = new Date(ts);
                 if (sessionDateFilter === 'today') {
@@ -596,126 +824,249 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
                 }
                 return true;
               });
-              if (filteredSessions.length === 0) {
-                return <div style={{ color: '#64748b', fontSize: '13px', padding: '12px' }}>No sessions for selected period.</div>;
+              if (sessions.length === 0) {
+                return (
+                  <div style={{ padding: '20px', color: '#64748b', fontSize: '13px', textAlign: 'center' }}>
+                    No kids AI conversations recorded yet.
+                  </div>
+                );
               }
-              return null;
-            })()}
-            {sessions.length === 0 && (
-              <div style={{ padding: '20px', color: '#64748b', fontSize: '13px', textAlign: 'center' }}>
-                No kids AI sessions recorded yet.
-              </div>
-            )}
-            {sessions.map((s) => {
-              const active = selectedSession?.session_key === s.session_key;
-              return (
-                <div
-                  key={s.session_key}
-                  onClick={() => selectSession(s)}
-                  style={{
-                    padding: '10px 12px',
-                    borderRadius: '8px',
-                    marginBottom: '6px',
-                    cursor: 'pointer',
-                    background: active ? '#eef2ff' : '#ffffff',
-                    border: active ? '1.5px solid #4f46e5' : '1px solid #e2e8f0',
-                    boxShadow: active ? '0 2px 8px rgba(79, 70, 229, 0.14)' : 'none',
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <strong style={{ fontSize: '13.5px', color: active ? '#312e81' : '#0f172a' }}>{s.child_name || 'Child'}</strong>
-                    <span style={{ fontSize: '11px', fontWeight: 700, color: s.session_type === 'voice' ? '#059669' : '#0284c7', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                      {s.session_type === 'voice' ? <Mic size={11} /> : <MessageCircle size={11} />}
-                      {s.session_type}
-                    </span>
-                  </div>
-                  <div style={{ fontSize: '11.5px', color: '#475569', marginTop: '4px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span>
-                      Messages: {s.message_count} • {s.last_activity ? new Date(s.last_activity).toLocaleString() : ''}
-                      {(() => {
-                        const ev = evalMap[s.session_id || s.id];
-                        if (!ev) return null;
-                        const bg = ev.overallScore >= 85 ? '#dcfce7' : ev.overallScore >= 60 ? '#fef3c7' : '#fee2e2';
-                        const fg = ev.overallScore >= 85 ? '#166534' : ev.overallScore >= 60 ? '#92400e' : '#991b1b';
-                        return (
-                          <span
-                            title={`STT: ${ev.sttScore}% | ToolSync: ${ev.toolSyncScore}% | P95: ${ev.latencyP95Ms}ms | Mismatches: ${ev.mismatchCount}`}
-                            style={{ marginLeft: '6px', padding: '1px 6px', borderRadius: '999px', background: bg, color: fg, fontWeight: 700, fontSize: '10.5px' }}
-                          >
-                            Eval: {ev.overallScore}%
-                          </span>
-                        );
-                      })()}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={deletingSessionKey === s.session_key}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        deleteSession(s.session_key);
-                      }}
-                      style={{
-                        border: '1px solid rgba(239,68,68,0.35)',
-                        background: 'rgba(239,68,68,0.12)',
-                        color: '#dc2626',
-                        borderRadius: '4px',
-                        padding: '2px 6px',
-                        fontSize: '10.5px',
-                        cursor: deletingSessionKey === s.session_key ? 'not-allowed' : 'pointer',
-                        fontWeight: 600,
-                        opacity: deletingSessionKey === s.session_key ? 0.6 : 1,
-                      }}
-                    >
-                      {deletingSessionKey === s.session_key ? 'Deleting...' : 'Delete'}
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Right: Turn-by-Turn Transcript */}
-          <div style={{ background: '#0f172a', borderRadius: '10px', border: '1px solid #1e293b', padding: '14px', overflowY: 'auto', minHeight: '520px', maxHeight: '600px' }}>
-            {!selectedSession && (
-              <div style={{ color: '#64748b', fontSize: '13px' }}>Select a session on the left to inspect what the child said and how Puruva AI replied.</div>
-            )}
-            {selectedSession && messagesLoading && (
-              <div style={{ color: '#94a3b8', fontSize: '13px' }}>Loading conversation transcript...</div>
-            )}
-            {selectedSession && !messagesLoading && messages.length === 0 && (
-              <div style={{ color: '#64748b', fontSize: '13px' }}>No messages saved for this session yet.</div>
-            )}
-            {selectedSession && !messagesLoading && messages.length > 0 && (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', marginBottom: '12px', paddingBottom: '10px', borderBottom: '1px solid #1e293b' }}>
-                {['all', 'tool', 'rag'].map((f) => (
-                  <button
-                    key={f}
-                    type="button"
-                    onClick={() => setMsgFilter(f)}
+              if (filteredSessions.length === 0) {
+                return <div style={{ color: '#64748b', fontSize: '13px', padding: '12px' }}>No activity for selected period.</div>;
+              }
+              return filteredSessions.map((s) => {
+                const active = selectedSession?.session_key === s.session_key;
+                return (
+                  <div
+                    key={s.session_key}
+                    onClick={() => selectSession(s)}
                     style={{
-                      padding: '4px 10px',
-                      borderRadius: '6px',
-                      border: '1px solid #334155',
-                      background: msgFilter === f ? '#2563eb' : '#1e293b',
-                      color: '#f8fafc',
-                      fontSize: '11.5px',
-                      fontWeight: 600,
+                      padding: '10px 12px',
+                      borderRadius: '8px',
+                      marginBottom: '6px',
                       cursor: 'pointer',
+                      background: active ? '#eef2ff' : '#ffffff',
+                      border: active ? '1.5px solid #4f46e5' : '1px solid #e2e8f0',
+                      boxShadow: active ? '0 2px 8px rgba(79, 70, 229, 0.14)' : 'none',
                     }}
                   >
-                    {f === 'all' ? 'All Turns' : f === 'tool' ? '🔧 Tool Used' : '📚 RAG Used'}
-                  </button>
-                ))}
-                <input
-                  type="text"
-                  value={msgSearch}
-                  onChange={(e) => setMsgSearch(e.target.value)}
-                  placeholder="Search message, tool, task..."
-                  style={{ flex: 1, minWidth: '160px', padding: '5px 10px', borderRadius: '6px', border: '1px solid #334155', background: '#1e293b', color: '#f8fafc', fontSize: '12px' }}
-                />
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <strong style={{ fontSize: '13.5px', color: active ? '#312e81' : '#0f172a' }}>
+                        {s.child_name || 'Child'}
+                        {s.child_phone && !String(s.child_name || '').includes(s.child_phone) && (
+                          <span style={{ fontWeight: 500, fontSize: '11.5px', color: '#64748b', marginLeft: '5px' }}>
+                            ({s.child_phone})
+                          </span>
+                        )}
+                      </strong>
+                      <span style={{ fontSize: '10.5px', fontWeight: 700, color: '#4f46e5', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <Mic size={11} />
+                        {s.voice_count ?? 0} •
+                        <MessageCircle size={11} />
+                        {s.chat_count ?? 0}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '11px', color: '#64748b', marginTop: '3px' }}>
+                      Total: {s.message_count} • Cards: {s.cards_count ?? 0} • Art/Story: {s.media_count ?? 0}
+                    </div>
+                    <div style={{ fontSize: '11px', color: '#475569', marginTop: '4px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span>
+                        {s.last_activity ? new Date(s.last_activity).toLocaleString() : ''}
+                        {(() => {
+                          const ev = evalMap[s.latest_call_session_id || s.session_id || s.id];
+                          if (!ev) return null;
+                          const bg = ev.overallScore >= 85 ? '#dcfce7' : ev.overallScore >= 60 ? '#fef3c7' : '#fee2e2';
+                          const fg = ev.overallScore >= 85 ? '#166534' : ev.overallScore >= 60 ? '#92400e' : '#991b1b';
+                          return (
+                            <span
+                              title={`STT: ${ev.sttScore}% | ToolSync: ${ev.toolSyncScore}% | P95: ${ev.latencyP95Ms}ms | Mismatches: ${ev.mismatchCount}`}
+                              style={{ marginLeft: '6px', padding: '1px 6px', borderRadius: '999px', background: bg, color: fg, fontWeight: 700, fontSize: '10.5px' }}
+                            >
+                              Eval: {ev.overallScore}%
+                            </span>
+                          );
+                        })()}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={deletingSessionKey === s.session_key}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          deleteSession(s.session_key);
+                        }}
+                        style={{
+                          border: '1px solid rgba(239,68,68,0.35)',
+                          background: 'rgba(239,68,68,0.12)',
+                          color: '#dc2626',
+                          borderRadius: '4px',
+                          padding: '2px 6px',
+                          fontSize: '10.5px',
+                          cursor: deletingSessionKey === s.session_key ? 'not-allowed' : 'pointer',
+                          fontWeight: 600,
+                          opacity: deletingSessionKey === s.session_key ? 0.6 : 1,
+                        }}
+                      >
+                        {deletingSessionKey === s.session_key ? 'Clearing...' : 'Clear'}
+                      </button>
+                    </div>
+                  </div>
+                );
+              });
+            })()}
+          </div>
+
+          {/* Right: Fixed Header + Scrollable Transcript + Fixed Composer */}
+          <div style={{ position: 'relative', background: '#0f172a', borderRadius: '10px', border: '1px solid #1e293b', display: 'flex', flexDirection: 'column', height: '650px', overflow: 'hidden' }}>
+            {/* FIXED TOP HEADER (Never scrolls away) */}
+            {selectedSession && (
+              <div style={{ flexShrink: 0, padding: '12px 14px 10px', background: '#0b1120', borderBottom: '1px solid #1e293b', zIndex: 10 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '8px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', color: '#e2e8f0', fontWeight: 700 }}>
+                    <span>👤 {selectedSession.child_name || 'Child'}</span>
+                    {selectedSession.child_phone && (
+                      <span style={{ color: '#94a3b8', fontWeight: 500, fontSize: '11.5px' }}>({selectedSession.child_phone})</span>
+                    )}
+                    <span style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      padding: '2px 8px',
+                      borderRadius: '999px',
+                      fontSize: '10.5px',
+                      fontWeight: 700,
+                      background: liveStatus === 'connected' ? 'rgba(16,185,129,0.16)' : 'rgba(245,158,11,0.16)',
+                      color: liveStatus === 'connected' ? '#6ee7b7' : '#fcd34d',
+                      border: `1px solid ${liveStatus === 'connected' ? 'rgba(16,185,129,0.38)' : 'rgba(245,158,11,0.38)'}`,
+                    }}>
+                      <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: liveStatus === 'connected' ? '#10b981' : '#f59e0b' }} />
+                      {liveStatus === 'connected' ? 'Live Sync ON' : 'Sync Reconnecting...'}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#94a3b8' }}>
+                    Showing {messages.length} turns
+                  </div>
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
+                  {[
+                    ['all', 'All'],
+                    ['voice', '🎙️ Voice'],
+                    ['chat', '💬 Chat'],
+                    ['cards', '📱 Cards & Sheets'],
+                    ['media', '🎨 Art & Stories'],
+                    ['admin', '👨‍🏫 Admin'],
+                  ].map(([val, lbl]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => {
+                        setSourceFilter(val);
+                        selectSession(selectedSession, val);
+                      }}
+                      style={{
+                        padding: '4px 9px',
+                        borderRadius: '6px',
+                        border: '1px solid #334155',
+                        background: sourceFilter === val ? '#7c3aed' : '#1e293b',
+                        color: '#f8fafc',
+                        fontSize: '11px',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                  {(() => {
+                    const isLlmMsg = (m) => {
+                      const task = m.agent_task || '';
+                      const isCache = Boolean(m.cache_hit || task === 'text_chat_cache_hit');
+                      const isLocal = ['local_greeting', 'inactivity_nudge', 'direct_tts', 'voice_control', 'text_chat_fallback', 'safety_blocked', 'admin_push'].includes(task);
+                      return m.role !== 'user' && !isCache && !isLocal && (Number(m.input_tokens || 0) + Number(m.output_tokens || 0) > 0);
+                    };
+                    const isCacheMsg = (m) => Boolean(m.cache_hit || m.agent_task === 'text_chat_cache_hit');
+                    const counts = {
+                      all: messages.length,
+                      llm: messages.filter(isLlmMsg).length,
+                      cache: messages.filter(isCacheMsg).length,
+                      tool: messages.filter((m) => m.tool_name && m.tool_name !== 'none').length,
+                      rag: messages.filter((m) => m.rag_used).length,
+                    };
+                    return [
+                      ['all', `All Turns (${counts.all})`],
+                      ['llm', `🤖 LLM (${counts.llm})`],
+                      ['cache', `⚡ Cache (${counts.cache})`],
+                      ['tool', `🔧 Tool (${counts.tool})`],
+                      ['rag', `📚 RAG (${counts.rag})`],
+                    ].map(([f, lbl]) => (
+                      <button
+                        key={f}
+                        type="button"
+                        onClick={() => setMsgFilter(f)}
+                        style={{
+                          padding: '4px 9px',
+                          borderRadius: '6px',
+                          border: '1px solid #334155',
+                          background: msgFilter === f ? (f === 'cache' ? '#d97706' : f === 'llm' ? '#7c3aed' : '#2563eb') : '#1e293b',
+                          color: '#f8fafc',
+                          fontSize: '11px',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {lbl}
+                      </button>
+                    ));
+                  })()}
+                  <input
+                    type="text"
+                    value={msgSearch}
+                    onChange={(e) => setMsgSearch(e.target.value)}
+                    placeholder="Search message, tool, task..."
+                    style={{ flex: 1, minWidth: '150px', padding: '5px 10px', borderRadius: '6px', border: '1px solid #334155', background: '#1e293b', color: '#f8fafc', fontSize: '12px' }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* SCROLLABLE MIDDLE CHAT FEED ONLY */}
+            <div ref={timelineScrollRef} style={{ flex: 1, overflowY: 'auto', minHeight: 0, padding: '14px' }}>
+              {!selectedSession && (
+                <div style={{ color: '#64748b', fontSize: '13px' }}>Select a child on the left to inspect conversation &amp; chat live.</div>
+              )}
+              {selectedSession && messagesLoading && (
+                <div style={{ color: '#94a3b8', fontSize: '13px' }}>Loading conversation transcript...</div>
+              )}
+              {selectedSession && !messagesLoading && messages.length === 0 && (
+                <div style={{ color: '#64748b', fontSize: '13px' }}>No messages saved for this session yet. Send a message or study card below!</div>
+              )}
+            {selectedSession && !messagesLoading && hasMoreMsgs && (
+              <div style={{ textAlign: 'center', marginBottom: '12px' }}>
+                <button
+                  type="button"
+                  disabled={loadingMoreMsgs}
+                  onClick={loadOlderMessages}
+                  style={{
+                    padding: '5px 14px',
+                    borderRadius: '999px',
+                    border: '1px solid #334155',
+                    background: '#1e293b',
+                    color: '#93c5fd',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    cursor: loadingMoreMsgs ? 'not-allowed' : 'pointer',
+                  }}
+                >
+                  {loadingMoreMsgs ? 'Loading older messages...' : '⬆ Load Older Messages'}
+                </button>
               </div>
             )}
             {!messagesLoading && messages.filter((m) => {
+              const task = m.agent_task || '';
+              const isCache = Boolean(m.cache_hit || task === 'text_chat_cache_hit');
+              const isLocal = ['local_greeting', 'inactivity_nudge', 'direct_tts', 'voice_control', 'text_chat_fallback', 'safety_blocked'].includes(task);
+              const isLlm = m.role !== 'user' && !isCache && !isLocal && (Number(m.input_tokens || 0) + Number(m.output_tokens || 0) > 0);
+              if (msgFilter === 'llm' && !isLlm) return false;
+              if (msgFilter === 'cache' && !isCache) return false;
               if (msgFilter === 'tool' && (!m.tool_name || m.tool_name === 'none')) return false;
               if (msgFilter === 'rag' && !m.rag_used) return false;
               if (msgSearch.trim()) {
@@ -755,7 +1106,31 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', marginBottom: '4px', color: isKid ? '#7dd3fc' : '#c4b5fd', fontWeight: 700, gap: '8px', flexWrap: 'wrap' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                      <span>{isKid ? '👧 Kid Said' : '🤖 Puruva AI Replied'}</span>
+                      <span>{isKid ? '👧 Kid Said' : (m.source === 'admin' ? '👨‍🏫 Admin Sent' : '🤖 Puruva AI Replied')}</span>
+                      <span style={{
+                        padding: '1px 6px',
+                        borderRadius: '999px',
+                        fontSize: '10px',
+                        fontWeight: 700,
+                        background: m.source === 'voice' ? 'rgba(16, 185, 129, 0.16)' : m.source === 'admin' ? 'rgba(244, 114, 182, 0.18)' : 'rgba(56, 189, 248, 0.16)',
+                        color: m.source === 'voice' ? '#6ee7b7' : m.source === 'admin' ? '#fbcfe8' : '#7dd3fc',
+                        border: `1px solid ${m.source === 'voice' ? 'rgba(16,185,129,0.35)' : m.source === 'admin' ? 'rgba(244,114,182,0.4)' : 'rgba(56,189,248,0.35)'}`,
+                      }}>
+                        {m.source === 'voice' ? '🎙️ Voice' : m.source === 'admin' ? '👨‍🏫 Admin' : '💬 Chat'}
+                      </span>
+                      {m.msg_type && m.msg_type !== 'text' && (
+                        <span style={{
+                          padding: '1px 6px',
+                          borderRadius: '999px',
+                          fontSize: '10px',
+                          fontWeight: 700,
+                          background: 'rgba(245, 158, 11, 0.18)',
+                          color: '#fcd34d',
+                          border: '1px solid rgba(245,158,11,0.35)',
+                        }}>
+                          {m.msg_type}
+                        </span>
+                      )}
                       {badgeLabel && (
                         <span style={{
                           padding: '1px 7px',
@@ -812,9 +1187,42 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
                     </div>
                   </div>
                   <div style={{ fontSize: '13.5px', color: '#f1f5f9', lineHeight: 1.45 }}>{m.content}</div>
+                  <TimelineCardPreview
+                    msg={m}
+                    onPreviewImage={(url, title) => setPreviewImage({ url, title })}
+                  />
                 </div>
               );
             })}
+              <div ref={messagesEndRef} />
+            </div>
+
+            {unseenLiveCount > 0 && (
+              <button
+                type="button"
+                onClick={() => scrollTimelineToBottom('smooth')}
+                style={{
+                  position: 'absolute',
+                  right: '22px',
+                  bottom: '108px',
+                  padding: '6px 12px',
+                  borderRadius: '999px',
+                  border: '1px solid #6366f1',
+                  background: '#4f46e5',
+                  color: '#fff',
+                  fontSize: '11.5px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  boxShadow: '0 4px 14px rgba(0,0,0,0.4)',
+                  zIndex: 20,
+                }}
+              >
+                ↓ {unseenLiveCount} new live {unseenLiveCount === 1 ? 'message' : 'messages'}
+              </button>
+            )}
+
+            {/* FIXED BOTTOM ADMIN COMPOSER */}
+            <TimelineComposer session={selectedSession} onSent={applyIncomingLiveMessage} />
           </div>
         </div>
 
@@ -988,6 +1396,49 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
         </KidsModal>
 
         <TelemetryDetailsModal inspectingMsg={inspectingMsg} onClose={() => setInspectingMsg(null)} />
+        {previewImage && (
+          <div
+            onClick={() => setPreviewImage(null)}
+            style={{
+              position: 'fixed',
+              inset: 0,
+              backgroundColor: 'rgba(15, 23, 42, 0.8)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              zIndex: 10000,
+              padding: 20,
+            }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                background: '#0f172a',
+                borderRadius: 12,
+                padding: 16,
+                maxWidth: 640,
+                width: '100%',
+                border: '1px solid #334155',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, color: '#f8fafc', fontWeight: 700 }}>
+                <span>{previewImage.title || 'Preview'}</span>
+                <button
+                  type="button"
+                  onClick={() => setPreviewImage(null)}
+                  style={{ border: '1px solid #475569', background: '#1e293b', color: '#f8fafc', borderRadius: 6, padding: '2px 8px', cursor: 'pointer' }}
+                >
+                  ✕
+                </button>
+              </div>
+              <img
+                src={previewImage.url}
+                alt={previewImage.title || 'Preview'}
+                style={{ width: '100%', maxHeight: '72vh', objectFit: 'contain', borderRadius: 8, background: '#020617' }}
+              />
+            </div>
+          </div>
+        )}
       </div>
       )}
 
@@ -1249,7 +1700,7 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
             {activeStudyDomain === 'drawings' && <DrawingStudioPage onVersionChange={setContentSyncVersion} />}
             {activeStudyDomain === 'stories' && <StoriesScenesPage onVersionChange={setContentSyncVersion} />}
             {activeStudyDomain === 'mystery_box' && <MysteryBoxesPage />}
-            {activeStudyDomain !== 'drawings' && activeStudyDomain !== 'stories' && (
+            {!['greetings', 'drawings', 'stories', 'mystery_box'].includes(activeStudyDomain) && (
               <GenericTypedStudyPage domain={activeStudyDomain} onVersionChange={setContentSyncVersion} />
             )}
           </div>

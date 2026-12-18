@@ -117,7 +117,8 @@ public static class KidsDrawingEndpoints
                 });
 
             // Award stars cleanly to kids_learning_progress when userId is a valid UUID
-            if (Guid.TryParse(dto.UserId, out var uidGuid))
+            var userGuid = await KidsChatAndMysteryEndpoints.ResolveKidsUserGuidAsync(db, dto.UserId);
+            if (userGuid != Guid.Empty)
             {
                 await db.ExecuteAsync(@"
                     INSERT INTO kids_learning_progress (user_id, total_stars, updated_at)
@@ -125,10 +126,63 @@ public static class KidsDrawingEndpoints
                     ON CONFLICT (user_id) DO UPDATE SET
                         total_stars = COALESCE(kids_learning_progress.total_stars, 0) + @Stars,
                         updated_at = now()",
-                    new { Uid = uidGuid, Stars = stars });
+                    new { Uid = userGuid, Stars = stars });
             }
 
-            return Results.Ok(new { success = true, id, snapshot_url = snapshotUrl, stars_earned = stars });
+            Guid? msgId = null;
+            if (userGuid != Guid.Empty)
+            {
+                await AiCalls.AiCallsSchemaAndHelpers.EnsureTablesAsync(db);
+                Guid? callGuid = Guid.TryParse(dto.CallId, out var cg) && cg != Guid.Empty ? cg : null;
+                var src = string.IsNullOrWhiteSpace(dto.Source) ? (callGuid.HasValue ? "voice" : "chat") : dto.Source.Trim().ToLowerInvariant();
+                var sketchTitle = !string.IsNullOrWhiteSpace(dto.SketchTitle)
+                    ? dto.SketchTitle.Trim()
+                    : (string.IsNullOrWhiteSpace(dto.SketchItemId) ? "Freehand Drawing" : dto.SketchItemId.Trim());
+
+                if (string.IsNullOrWhiteSpace(dto.SketchTitle) && !string.IsNullOrWhiteSpace(dto.SketchItemId))
+                {
+                    var dbTitle = await db.ExecuteScalarAsync<string?>(
+                        "SELECT COALESCE(NULLIF(title_en, ''), title_hi) FROM kids_study_item WHERE id = @Id",
+                        new { Id = dto.SketchItemId.Trim() });
+                    if (!string.IsNullOrWhiteSpace(dbTitle)) sketchTitle = dbTitle;
+                }
+
+                var payloadObj = new
+                {
+                    submission_id = id,
+                    sketch_item_id = dto.SketchItemId ?? "",
+                    sketch_title = sketchTitle,
+                    mode = dto.Mode ?? "tap_fill",
+                    steps_completed = dto.StepsCompleted,
+                    total_steps = dto.TotalSteps,
+                    stars_earned = stars,
+                    snapshot_url = snapshotUrl,
+                    ai_feedback = dto.AiFeedback ?? "Wah Artist Champ! Bahut sundar drawing aur colors! ⭐⭐"
+                };
+                var payloadJson = JsonSerializer.Serialize(payloadObj);
+
+                msgId = await db.ExecuteScalarAsync<Guid>(@"
+                    INSERT INTO ai_call_message (
+                        call_session_id, user_id, persona_id, role, content,
+                        source, msg_type, payload_json, stars_delta,
+                        agent_task, tool_name, tool_reason, response_payload, created_at)
+                    VALUES (
+                        @CallGuid, @UserGuid, 'persona_role_kids_learning', 'user', @Content,
+                        @Source, 'drawing_submission', @PayloadJson::jsonb, @Stars,
+                        'drawing_submission', 'drawing_studio', 'Child submitted completed drawing artwork', @PayloadJson, NOW())
+                    RETURNING id",
+                    new
+                    {
+                        CallGuid = callGuid,
+                        UserGuid = userGuid,
+                        Content = $"🎨 Drawing Completed: {sketchTitle} (+{stars} ⭐)",
+                        Source = src,
+                        PayloadJson = payloadJson,
+                        Stars = stars
+                    });
+            }
+
+            return Results.Ok(new { success = true, id, snapshot_url = snapshotUrl, stars_earned = stars, message_id = msgId?.ToString() });
         });
 
         app.MapGet("/api/kids/drawing/gallery", async (string? user_id, IDbConnection db, IWebHostEnvironment env) =>
@@ -243,5 +297,7 @@ public record SubmitDrawingDto(
     int StarsEarned = 3,
     string? SnapshotBase64 = null,
     string? SnapshotUrl = null,
-    string? AiFeedback = null
+    string? AiFeedback = null,
+    string? Source = null,
+    string? SketchTitle = null
 );

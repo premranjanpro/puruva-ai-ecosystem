@@ -152,7 +152,7 @@ public static class KidsSocialEndpoints
                 if ((DateTime.UtcNow - peer.EnqueuedAt).TotalMinutes > 3) continue;
 
                 var roomName = $"kids_play_{ageBand}_{Guid.NewGuid().ToString("N")[..8]}";
-                var lkUrl = config["LiveKit:Url"] ?? "ws://localhost:7880";
+                var lkUrl = AiCalls.AiCallsSchemaAndHelpers.ResolvePublicLiveKitUrl(config["LiveKit:Url"] ?? "ws://localhost:7880", httpContext.Request.Host.Host);
                 var lkKey = config["LiveKit:ApiKey"] ?? "devkey";
                 var lkSecret = config["LiveKit:ApiSecret"] ?? "devsecretkeyshouldbe48characterslongforsecurity!";
                 var meta = JsonSerializer.Serialize(new { app_type = "puruva_kids", age_band = ageBand, game_id = gameId, call_mode = callMode });
@@ -225,7 +225,7 @@ public static class KidsSocialEndpoints
 
             var pair = new[] { dto.UserId.ToString("N")[..8], dto.FriendUserId.ToString("N")[..8] }.OrderBy(x => x).ToArray();
             var roomName = $"kids_friend_{pair[0]}_{pair[1]}";
-            var lkUrl = config["LiveKit:Url"] ?? "ws://localhost:7880";
+            var lkUrl = AiCalls.AiCallsSchemaAndHelpers.ResolvePublicLiveKitUrl(config["LiveKit:Url"] ?? "ws://localhost:7880", httpContext.Request.Host.Host);
             var lkKey = config["LiveKit:ApiKey"] ?? "devkey";
             var lkSecret = config["LiveKit:ApiSecret"] ?? "devsecretkeyshouldbe48characterslongforsecurity!";
             var meta = JsonSerializer.Serialize(new { app_type = "puruva_kids", call_mode = dto.CallMode ?? "audio_video", game_id = dto.GameId ?? "memory_match" });

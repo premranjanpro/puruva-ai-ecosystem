@@ -50,6 +50,24 @@ class FastSemanticEmbedder:
         """Embeds an indexed document/passage (automatically applies E5 'passage: ' prefix when using E5 models)."""
         return self.embed_text(text, is_query=False)
 
+    def embed_passages(self, texts: List[str], batch_size: int = 64) -> List[List[float]]:
+        """Batch-encodes passages in a single SentenceTransformer pass to avoid startup CPU stalls."""
+        if not texts:
+            return []
+        if self._dense_model is not None:
+            payloads = [f"passage: {t}" if (self._is_e5 and t) else (t or "") for t in texts]
+            vecs_np = self._dense_model.encode(  # type: ignore
+                payloads,
+                batch_size=batch_size,
+                normalize_embeddings=True,
+                show_progress_bar=False,
+            )
+            out: List[List[float]] = []
+            for idx, row in enumerate(vecs_np):
+                out.append([float(x) for x in row] if texts[idx] else [0.0] * self.dim)
+            return out
+        return [self.embed_passage(t) for t in texts]
+
     def embed_text(self, text: str, is_query: bool = False) -> List[float]:
         """Generates a normalized dense vector of length `self.dim` for input text."""
         if not text:

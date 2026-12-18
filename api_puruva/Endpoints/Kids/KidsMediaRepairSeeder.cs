@@ -14,8 +14,40 @@ internal static class KidsMediaRepairSeeder
     internal static async Task RepairAllMediaAndStoriesAsync(IDbConnection db, string webRootPath = "")
     {
         await RepairStoriesAndScenesAsync(db);
+        await RepairBrokenVideoUrlsAsync(db);
         await RepairMissingStudyImagesAsync(db, webRootPath);
         await SeedKidsSupportAndPolicyRagDocsAsync(db);
+    }
+
+    private static async Task RepairBrokenVideoUrlsAsync(IDbConnection db)
+    {
+        // Replace legacy commondatastorage URLs (which 403 / ERR_BLOCKED_BY_ORB in browsers) with local served MP4s
+        await db.ExecuteAsync(@"
+            UPDATE kids_media_detail
+            SET media_url = '/kids-media/videos/' || item_id || '.mp4',
+                config_json = jsonb_set(config_json, '{video_url}', to_jsonb('/kids-media/videos/' || item_id || '.mp4'))
+            WHERE media_subtype = 'video'
+              AND (COALESCE(media_url, '') = '' OR media_url LIKE '%commondatastorage.googleapis.com%');");
+
+        // Also scrub stale remote 403 video URLs and missing /kids_assets/3d/stories/ SVGs from persisted chat history payloads
+        await db.ExecuteAsync(@"
+            UPDATE kids_chat_messages
+            SET payload_json = regexp_replace(
+                regexp_replace(
+                    payload_json::text,
+                    'https://commondatastorage\.googleapis\.com/gtv-videos-bucket/sample/[A-Za-z0-9_]+\.mp4',
+                    '/kids-media/videos/vid_vid_wild_safari.mp4',
+                    'g'
+                ),
+                '/kids_assets/3d/stories/[A-Za-z0-9_]+\.svg',
+                '/api/kids/art/story_bg_2.png',
+                'g'
+            )::jsonb
+            WHERE payload_json IS NOT NULL
+              AND (
+                payload_json::text LIKE '%commondatastorage.googleapis.com%'
+                OR payload_json::text LIKE '%/kids_assets/3d/stories/%'
+              );");
     }
 
     private static async Task SeedKidsSupportAndPolicyRagDocsAsync(IDbConnection db)
@@ -105,14 +137,21 @@ internal static class KidsMediaRepairSeeder
                 '/api/kids/art/story_bg_2.png')
             WHERE COALESCE(d.cover_image_url, '') = '';");
 
-        // 2. Repair legacy st_* stories that all shared story_bg_1.png and had only 1 scene
+        // 2. Repair legacy st_* / /kids_assets/ stories that used missing SVGs, story_bg_1.png, or had only 1 scene
         var legacyStories = (await db.QueryAsync<dynamic>(@"
             SELECT s.id, s.title_en, d.moral_text, d.cover_image_url,
                    (SELECT COUNT(*) FROM kids_story_scene sc WHERE sc.story_item_id = s.id) AS scene_cnt
             FROM kids_study_item s
             JOIN kids_story_detail d ON d.item_id = s.id
             WHERE d.cover_image_url = '/api/kids/art/story_bg_1.png'
+               OR COALESCE(d.cover_image_url, '') = ''
+               OR d.cover_image_url LIKE '/kids_assets/%'
                OR (SELECT COUNT(*) FROM kids_story_scene sc WHERE sc.story_item_id = s.id) <= 1
+               OR EXISTS (
+                    SELECT 1 FROM kids_story_scene sc2
+                    WHERE sc2.story_item_id = s.id
+                      AND (sc2.scene_image_url LIKE '/kids_assets/%' OR sc2.scene_image_url = '/api/kids/art/story_bg_1.png' OR COALESCE(sc2.scene_image_url, '') = '')
+               )
             ORDER BY s.sort_order ASC, s.id ASC;")).ToList();
 
         if (legacyStories.Count == 0) return;
@@ -167,6 +206,24 @@ internal static class KidsMediaRepairSeeder
                         Title = title, Moral = moral
                     });
             }
+            else
+            {
+                var sceneIds = (await db.QueryAsync<string>(
+                    "SELECT id FROM kids_story_scene WHERE story_item_id = @Id ORDER BY scene_order ASC;",
+                    new { Id = id })).ToList();
+                for (int sIdx = 0; sIdx < sceneIds.Count; sIdx++)
+                {
+                    string sceneImg = sIdx == 0
+                        ? coverArt
+                        : $"/api/kids/art/story_bg_{((idx + sIdx) % 9) + 2}.png";
+                    await db.ExecuteAsync(@"
+                        UPDATE kids_story_scene
+                        SET scene_image_url = @Img
+                        WHERE id = @SceneId
+                          AND (COALESCE(scene_image_url, '') = '' OR scene_image_url LIKE '/kids_assets/%' OR scene_image_url = '/api/kids/art/story_bg_1.png');",
+                        new { SceneId = sceneIds[sIdx], Img = sceneImg });
+                }
+            }
             idx++;
         }
     }
@@ -180,44 +237,63 @@ internal static class KidsMediaRepairSeeder
 
         string[] palette = { "#2563EB", "#10B981", "#F59E0B", "#EC4899", "#8B5CF6", "#0EA5E9", "#EF4444" };
 
-        // 1. Habits with empty image_url
+        static string ResolveBadgeSlug(string itemId, string? existingUrl)
+        {
+            if (!string.IsNullOrWhiteSpace(existingUrl) && existingUrl.StartsWith("/kids-media/badges/", StringComparison.OrdinalIgnoreCase))
+            {
+                var fn = Path.GetFileNameWithoutExtension(existingUrl);
+                if (!string.IsNullOrWhiteSpace(fn)) return fn;
+            }
+            return itemId;
+        }
+
+        // 1. Habits with empty or local badge image_url
         var habits = (await db.QueryAsync<dynamic>(@"
-            SELECT s.id, s.title_en, s.emoji FROM kids_study_item s
+            SELECT s.id, s.title_en, s.emoji, h.image_url FROM kids_study_item s
             JOIN kids_habit_detail h ON h.item_id = s.id
-            WHERE COALESCE(h.image_url, '') = '';")).ToList();
+            WHERE COALESCE(h.image_url, '') = '' OR h.image_url LIKE '/kids-media/badges/%';")).ToList();
         int i = 0;
         foreach (var h in habits)
         {
             string id = (string)h.id;
-            string url = $"/kids-media/badges/{id}.svg";
-            await WriteBadgeSvgAsync(badgesDir, id, (string)(h.emoji ?? "🌟"), (string)(h.title_en ?? "Good Habit"), palette[i++ % palette.Length]);
-            await db.ExecuteAsync("UPDATE kids_habit_detail SET image_url = @Url WHERE item_id = @Id;", new { Id = id, Url = url });
+            string? existingUrl = (string?)h.image_url;
+            string slug = ResolveBadgeSlug(id, existingUrl);
+            string url = $"/kids-media/badges/{slug}.svg";
+            await WriteBadgeSvgAsync(badgesDir, slug, (string)(h.emoji ?? "🌟"), (string)(h.title_en ?? "Good Habit"), palette[i++ % palette.Length]);
+            if (string.IsNullOrWhiteSpace(existingUrl))
+                await db.ExecuteAsync("UPDATE kids_habit_detail SET image_url = @Url WHERE item_id = @Id;", new { Id = id, Url = url });
         }
 
-        // 2. Curiosity / Everyday Knowledge with empty image_url
+        // 2. Curiosity / Everyday Knowledge with empty or local badge image_url
         var curiosity = (await db.QueryAsync<dynamic>(@"
-            SELECT s.id, s.title_en, s.emoji FROM kids_study_item s
+            SELECT s.id, s.title_en, s.emoji, c.image_url FROM kids_study_item s
             JOIN kids_curiosity_detail c ON c.item_id = s.id
-            WHERE COALESCE(c.image_url, '') = '';")).ToList();
+            WHERE COALESCE(c.image_url, '') = '' OR c.image_url LIKE '/kids-media/badges/%';")).ToList();
         foreach (var c in curiosity)
         {
             string id = (string)c.id;
-            string url = $"/kids-media/badges/{id}.svg";
-            await WriteBadgeSvgAsync(badgesDir, id, (string)(c.emoji ?? "🌍"), (string)(c.title_en ?? "Everyday GK"), palette[i++ % palette.Length]);
-            await db.ExecuteAsync("UPDATE kids_curiosity_detail SET image_url = @Url WHERE item_id = @Id;", new { Id = id, Url = url });
+            string? existingUrl = (string?)c.image_url;
+            string slug = ResolveBadgeSlug(id, existingUrl);
+            string url = $"/kids-media/badges/{slug}.svg";
+            await WriteBadgeSvgAsync(badgesDir, slug, (string)(c.emoji ?? "🌍"), (string)(c.title_en ?? "Everyday GK"), palette[i++ % palette.Length]);
+            if (string.IsNullOrWhiteSpace(existingUrl))
+                await db.ExecuteAsync("UPDATE kids_curiosity_detail SET image_url = @Url WHERE item_id = @Id;", new { Id = id, Url = url });
         }
 
-        // 3. Quizzes with empty image_url
+        // 3. Quizzes with empty or local badge image_url
         var quizzes = (await db.QueryAsync<dynamic>(@"
-            SELECT s.id, s.title_en, s.emoji FROM kids_study_item s
+            SELECT s.id, s.title_en, s.emoji, q.image_url FROM kids_study_item s
             JOIN kids_quiz_detail q ON q.item_id = s.id
-            WHERE COALESCE(q.image_url, '') = '';")).ToList();
+            WHERE COALESCE(q.image_url, '') = '' OR q.image_url LIKE '/kids-media/badges/%';")).ToList();
         foreach (var q in quizzes)
         {
             string id = (string)q.id;
-            string url = $"/kids-media/badges/{id}.svg";
-            await WriteBadgeSvgAsync(badgesDir, id, (string)(q.emoji ?? "❓"), (string)(q.title_en ?? "Quiz"), palette[i++ % palette.Length]);
-            await db.ExecuteAsync("UPDATE kids_quiz_detail SET image_url = @Url WHERE item_id = @Id;", new { Id = id, Url = url });
+            string? existingUrl = (string?)q.image_url;
+            string slug = ResolveBadgeSlug(id, existingUrl);
+            string url = $"/kids-media/badges/{slug}.svg";
+            await WriteBadgeSvgAsync(badgesDir, slug, (string)(q.emoji ?? "❓"), (string)(q.title_en ?? "Quiz"), palette[i++ % palette.Length]);
+            if (string.IsNullOrWhiteSpace(existingUrl))
+                await db.ExecuteAsync("UPDATE kids_quiz_detail SET image_url = @Url WHERE item_id = @Id;", new { Id = id, Url = url });
         }
     }
 

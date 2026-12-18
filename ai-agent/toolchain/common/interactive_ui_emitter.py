@@ -56,6 +56,31 @@ class InteractiveUiEmitterMixin:
                         "ui_sheet",
                         f"📱 BOTTOM SHEET [{payload['action']}]: component={payload['component']} | id={payload['sheet_id']} | title={payload['title']} | subtitle={payload['subtitle']}"
                     )
+                comp = str(payload.get("component") or "bottom_sheet").lower()
+                is_story_comp = comp in ("story", "story_scene")
+                is_moral_update = (
+                    payload["action"] == "update"
+                    and is_story_comp
+                    and bool((payload.get("story_scene") or {}).get("is_moral"))
+                )
+                if payload["action"] == "open" or (payload["action"] == "update" and (comp == "story" or is_moral_update)):
+                    msg_type = (
+                        "story_card" if is_story_comp
+                        else "quiz_question" if comp in ("visual_image_quiz", "quiz")
+                        else "bottom_sheet"
+                    )
+                    summary_txt = str(payload.get("title") or payload.get("subtitle") or comp).strip()
+                    if hasattr(self, "persist_structured_turn"):
+                        self.persist_structured_turn(
+                            role="assistant",
+                            content=summary_txt,
+                            source="voice",
+                            msg_type=msg_type,
+                            payload_obj=payload,
+                            agent_task="bottom_sheet_sync",
+                            tool_name=comp,
+                            tool_reason=f"Voice opened/updated {comp} bottom sheet ({payload.get('sheet_id')})",
+                        )
                 return True
             except Exception as e:
                 logger.warning(f"⚠️ [InteractiveUI] Failed to publish sheet packet: {e}")

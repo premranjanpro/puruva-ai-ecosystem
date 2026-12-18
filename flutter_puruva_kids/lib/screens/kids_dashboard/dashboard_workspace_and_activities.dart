@@ -219,6 +219,15 @@ extension _DashboardWorkspaceAndActivitiesExt on _KidsInteractiveDashboardScreen
       _updateKaraokeWords(explanation);
     });
 
+    _persistDashboardTimelineEvent(
+      sender: 'ai',
+      msgType: 'bottom_sheet',
+      content: title.isNotEmpty ? title : 'Curiosity Card',
+      payload: _activeInteractiveSheetData,
+      agentTask: 'dashboard_curiosity_sheet',
+      toolName: 'media_card',
+    );
+
     // Speak aloud (via LiveKit remote agent or fallback TTS)
     _speakText(explanation);
 
@@ -1070,6 +1079,19 @@ extension _DashboardWorkspaceAndActivitiesExt on _KidsInteractiveDashboardScreen
       _liveSubtitle = dialogue;
       _updateKaraokeWords(dialogue);
     });
+
+    final sheetObj = isComponentSheet ? _activeInteractiveSheetData : _activeQuizQuestionData;
+    final mType = isComponentSheet
+        ? ((selectedItem['component']?.toString() == 'story') ? 'story_card' : 'bottom_sheet')
+        : 'quiz_question';
+    _persistDashboardTimelineEvent(
+      sender: 'ai',
+      msgType: mType,
+      content: (selectedItem['title'] ?? selectedItem['question'] ?? activityTitle).toString(),
+      payload: sheetObj,
+      agentTask: 'dashboard_activity_open',
+      toolName: activityId,
+    );
 
     // Universally vocalize the question / full story using TTS & LiveKit
     String speechText = dialogue;

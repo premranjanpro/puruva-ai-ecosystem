@@ -42,12 +42,18 @@ export default function TelemetryDetailsModal({ inspectingMsg, onClose }) {
   const ragUsed = Boolean(ragTrace.rag_used ?? inspectingMsg.rag_used);
   const embeddingInfo = ragTrace.embedding_info || inspectingMsg.embedding_info || "—";
 
+  const inTok = Number(inspectingMsg.input_tokens ?? 0);
+  const outTok = Number(inspectingMsg.output_tokens ?? 0);
+  const totTok = Number(inspectingMsg.total_tokens ?? (inTok + outTok));
+  const estCostUsd = inspectingMsg.cost_usd ?? ((inTok * 0.00000059) + (outTok * 0.00000079));
+  const toolLabel = inspectingMsg.tools_called || inspectingMsg.tool_called || inspectingMsg.tool_name || "none";
+
   const handleCopy = () => {
     const trace = {
       id: inspectingMsg.id,
       role: inspectingMsg.role,
       agent_task: inspectingMsg.agent_task,
-      tool_called: inspectingMsg.tool_called,
+      tool_called: toolLabel,
       request_payload: reqPayload,
       response_payload: resPayload,
     };
@@ -163,12 +169,12 @@ export default function TelemetryDetailsModal({ inspectingMsg, onClose }) {
                   gap: 10,
                 }}
               >
-                <StatBox label="INPUT TOKENS" value={inspectingMsg.input_tokens ?? 0} color="#2563eb" />
-                <StatBox label="OUTPUT TOKENS" value={inspectingMsg.output_tokens ?? 0} color="#7c3aed" />
-                <StatBox label="TOTAL TOKENS" value={inspectingMsg.total_tokens ?? 0} color="#9333ea" />
+                <StatBox label="INPUT TOKENS" value={inTok} color="#2563eb" />
+                <StatBox label="OUTPUT TOKENS" value={outTok} color="#7c3aed" />
+                <StatBox label="TOTAL TOKENS" value={totTok} color="#9333ea" />
                 <StatBox
                   label="TOKEN BILL"
-                  value={`$${Number(inspectingMsg.cost_usd || 0).toFixed(5)}`}
+                  value={`$${Number(estCostUsd || 0).toFixed(5)}`}
                   color="#059669"
                 />
                 <StatBox
@@ -205,7 +211,7 @@ export default function TelemetryDetailsModal({ inspectingMsg, onClose }) {
                   <span>
                     <strong>🔧 Tool Called:</strong>{" "}
                     <code style={{ background: "#e0e7ff", padding: "2px 6px", borderRadius: 4 }}>
-                      {inspectingMsg.tool_called || "none"}
+                      {toolLabel}
                     </code>
                   </span>
                 </div>
@@ -232,6 +238,19 @@ export default function TelemetryDetailsModal({ inspectingMsg, onClose }) {
                     <strong>🧠 Memory Hits / Ctx Tokens:</strong> {memoryHits} memories • {ctxTokens} ctx tokens
                   </span>
                 </div>
+                {inspectingMsg.tool_reason && (
+                  <div>
+                    <strong>💡 Tool / Route Reason:</strong> {inspectingMsg.tool_reason}
+                  </div>
+                )}
+                {inspectingMsg.tool_args && (
+                  <div>
+                    <strong>📥 Tool Args:</strong>{" "}
+                    <code style={{ background: "#e2e8f0", padding: "2px 6px", borderRadius: 4, wordBreak: "break-word" }}>
+                      {inspectingMsg.tool_args}
+                    </code>
+                  </div>
+                )}
               </div>
             </div>
           )}

@@ -88,6 +88,7 @@ services:
       ORT_NUM_THREADS: "2"
       USE_DENSE_EMBEDDINGS: "true"
       EMBEDDING_MODEL: "intfloat/multilingual-e5-small"
+      CTX_ANSWER_CACHE: "${CTX_ANSWER_CACHE:-on}"
     volumes:
       - C:/Users/pc/.cache/huggingface:/root/.cache/huggingface
     depends_on:
@@ -116,6 +117,7 @@ services:
       ORT_NUM_THREADS: "2"
       USE_DENSE_EMBEDDINGS: "false"
       EMBEDDING_MODEL: "intfloat/multilingual-e5-small"
+      CTX_ANSWER_CACHE: "${CTX_ANSWER_CACHE:-on}"
     volumes:
       - C:/Users/pc/.cache/huggingface:/root/.cache/huggingface
     depends_on:

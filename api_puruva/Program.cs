@@ -87,6 +87,22 @@ app.UseExceptionHandler(errApp =>
         if (feature?.Error != null)
         {
             logger.LogError(feature.Error, "Unhandled exception for {Method} {Path}", context.Request.Method, context.Request.Path);
+            try
+            {
+                using var errScope = app.Services.CreateScope();
+                var errDb = errScope.ServiceProvider.GetRequiredService<IDbConnection>();
+                await Dapper.SqlMapper.ExecuteAsync(
+                    errDb,
+                    @"INSERT INTO system_error_logs (service, level, message, stack_trace, metadata_json)
+                      VALUES ('api_puruva', 'ERROR', @Msg, @Stack, @Meta::jsonb)",
+                    new
+                    {
+                        Msg = $"{context.Request.Method} {context.Request.Path}: {feature.Error.Message}",
+                        Stack = feature.Error.ToString(),
+                        Meta = System.Text.Json.JsonSerializer.Serialize(new { traceId = context.TraceIdentifier, path = context.Request.Path.ToString() })
+                    });
+            }
+            catch { }
         }
         context.Response.StatusCode = 500;
         context.Response.ContentType = "application/problem+json";
@@ -180,7 +196,12 @@ using (var scope = app.Services.CreateScope())
         ALTER TABLE ai_call_message ADD COLUMN IF NOT EXISTS tools_called TEXT;
         ALTER TABLE ai_call_message ADD COLUMN IF NOT EXISTS memory_hits INT DEFAULT 0;
         ALTER TABLE ai_call_message ADD COLUMN IF NOT EXISTS ctx_tokens INT DEFAULT 0;
+        ALTER TABLE ai_call_message ADD COLUMN IF NOT EXISTS source VARCHAR(20) NOT NULL DEFAULT 'voice';
+        ALTER TABLE ai_call_message ADD COLUMN IF NOT EXISTS msg_type VARCHAR(40) NOT NULL DEFAULT 'text';
+        ALTER TABLE ai_call_message ADD COLUMN IF NOT EXISTS payload_json JSONB NULL;
+        ALTER TABLE ai_call_message ADD COLUMN IF NOT EXISTS stars_delta INT NOT NULL DEFAULT 0;
         CREATE INDEX IF NOT EXISTS idx_ai_call_msg_user ON ai_call_message(user_id, persona_id, created_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_ai_call_msg_user_created ON ai_call_message(user_id, created_at DESC);
         CREATE INDEX IF NOT EXISTS idx_ai_call_msg_session ON ai_call_message(call_session_id, created_at);
         CREATE TABLE IF NOT EXISTS app_setting (
             key VARCHAR(120) PRIMARY KEY,

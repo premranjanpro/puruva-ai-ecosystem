@@ -64,35 +64,68 @@ extension _DashboardPanelsAndControlsExt on _KidsInteractiveDashboardScreenState
                             ),
                           ],
                         ),
-                        // Call Timer & Pause/Connection status
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
-                          decoration: BoxDecoration(
-                            color: _isAiPaused ? const Color(0x33f59e0b) : Colors.white.withOpacity(0.08),
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(color: _isAiPaused ? const Color(0xfff59e0b) : Colors.white.withOpacity(0.12)),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                width: 6,
-                                height: 6,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: _isAiPaused ? Colors.amber : (_isConnected ? const Color(0xff10b981) : Colors.amber),
-                                ),
+                        // Call Timer, Connection status & Always-Visible End Call Button
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+                              decoration: BoxDecoration(
+                                color: _isAiPaused ? const Color(0x33f59e0b) : Colors.white.withOpacity(0.08),
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(color: _isAiPaused ? const Color(0xfff59e0b) : Colors.white.withOpacity(0.12)),
                               ),
-                              const SizedBox(width: 5),
-                              ValueListenableBuilder<int>(
-                                valueListenable: _callDurationNotifier,
-                                builder: (_, secs, __) => Text(
-                                  _isAiPaused ? 'PAUSED' : _formatDuration(secs),
-                                  style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.bold),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 6,
+                                    height: 6,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: _isAiPaused ? Colors.amber : (_isConnected ? const Color(0xff10b981) : Colors.amber),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 5),
+                                  ValueListenableBuilder<int>(
+                                    valueListenable: _callDurationNotifier,
+                                    builder: (_, secs, __) => Text(
+                                      _isAiPaused ? 'PAUSED' : _formatDuration(secs),
+                                      style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.bold),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (_isConnected) ...[
+                              const SizedBox(width: 6),
+                              GestureDetector(
+                                onTap: () => _disconnectCall(showSummary: true),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xffef4444).withOpacity(0.88),
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.call_end_rounded, color: Colors.white, size: 14),
+                                      SizedBox(width: 3),
+                                      Text(
+                                        'End',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ],
-                          ),
+                          ],
                         ),
                       ],
                     ),
@@ -539,6 +572,25 @@ extension _DashboardPanelsAndControlsExt on _KidsInteractiveDashboardScreenState
                 final correctIdx = curr['correct_index'] as int? ?? 0;
                 final isRight = optIdx == correctIdx;
                 final earned = isRight ? (curr['stars'] as int? ?? 2) : 1;
+
+                // Persist locally-triggered quiz answers (when offline or local menu quiz)
+                if (_room == null || curr['id'] != null) {
+                  _persistDashboardTimelineEvent(
+                    sender: 'kid',
+                    msgType: 'quiz_answer',
+                    content: 'Quiz Answer: $optText',
+                    starsDelta: isRight ? earned : 0,
+                    agentTask: 'dashboard_quiz_answer',
+                    toolName: 'kids_quiz_bottom_sheet',
+                    payload: {
+                      'item_id': curr['id']?.toString() ?? '',
+                      'question': curr['question']?.toString() ?? '',
+                      'selected_option_text': optText,
+                      'is_correct': isRight,
+                      'stars_earned': isRight ? earned : 0,
+                    },
+                  );
+                }
                 
                 Future.delayed(const Duration(milliseconds: 250), () {
                   if (!mounted) return;
@@ -600,6 +652,22 @@ extension _DashboardPanelsAndControlsExt on _KidsInteractiveDashboardScreenState
                 });
                 _room?.localParticipant?.publishData(utf8.encode(payload), reliable: true);
               } catch (_) {}
+
+              if (_room == null && optId != 'sheet_timeout') {
+                _persistDashboardTimelineEvent(
+                  sender: 'kid',
+                  msgType: 'quiz_answer',
+                  content: 'Selected: ${optText.isNotEmpty ? optText : optId}',
+                  agentTask: 'dashboard_sheet_tap',
+                  toolName: _activeInteractiveSheetData?['component']?.toString() ?? 'bottom_sheet',
+                  payload: {
+                    'sheet_id': _activeInteractiveSheetData?['sheet_id'],
+                    'component': _activeInteractiveSheetData?['component'],
+                    'selected_option_id': optId,
+                    'selected_option_text': optText,
+                  },
+                );
+              }
 
               if (optId == 'hread_listen' || optId == 'eread_listen') {
                 final d = _activeInteractiveSheetData?['dialogue'] as String? ?? optText;

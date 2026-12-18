@@ -90,6 +90,54 @@ class BaseToolContext(llm.FunctionContext):
         except Exception:
             pass
 
+    def persist_structured_turn(
+        self,
+        role: str,
+        content: str,
+        *,
+        source: str = "voice",
+        msg_type: str = "text",
+        payload_obj: Optional[Dict[str, Any]] = None,
+        stars_delta: int = 0,
+        agent_task: Optional[str] = None,
+        tool_name: Optional[str] = None,
+        tool_reason: Optional[str] = None,
+    ):
+        """Persists structured UI/activity events (bottom sheets, stories, quiz taps, rewards) into unified ai_call_message timeline."""
+        if not self.api_base_url or (not self.call_session_id and not self.user_id):
+            return
+        if not content or not str(content).strip():
+            return
+        try:
+            import asyncio, aiohttp
+            persona_id = getattr(self, "persona_id", None) or "persona_role_kids_learning"
+            payload_json = json.dumps(payload_obj, ensure_ascii=False) if payload_obj is not None else None
+            body: Dict[str, Any] = {
+                "callId": self.call_session_id or None,
+                "userId": self.user_id or None,
+                "personaId": persona_id,
+                "role": role,
+                "content": str(content).strip(),
+                "source": source,
+                "msgType": msg_type,
+                "payloadJson": payload_json,
+                "starsDelta": int(stars_delta or 0),
+                "agentTask": agent_task or msg_type,
+                "toolName": tool_name or "none",
+                "toolReason": tool_reason or f"Voice event {source}:{msg_type}",
+                "responsePayload": payload_json,
+            }
+
+            async def _post():
+                url = f"{self.api_base_url}/api/ai/memory/append-turn"
+                async with aiohttp.ClientSession() as sess:
+                    await sess.post(url, json=body, timeout=aiohttp.ClientTimeout(total=3.0))
+
+            loop = asyncio.get_running_loop()
+            loop.create_task(_post())
+        except Exception:
+            pass
+
     def request_disconnect(self, reason: str = "user_requested"):
         """
         Flags that the call should be disconnected after assistant's goodbye speech completes.

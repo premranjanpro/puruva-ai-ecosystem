@@ -199,24 +199,47 @@ class VideoPlayerBubble extends StatefulWidget {
 }
 
 class _VideoPlayerBubbleState extends State<VideoPlayerBubble> {
-  late final VideoPlayerController _controller;
+  late VideoPlayerController _controller;
   bool _initialized = false;
+  bool _hasError = false;
+  String _errorMessage = '';
   bool _completed = false;
 
   @override
   void initState() {
     super.initState();
-    _controller = VideoPlayerController.networkUrl(Uri.parse(widget.videoUrl))
-      ..initialize().then((_) {
-        if (!mounted) return;
-        setState(() => _initialized = true);
-      });
+    _initController();
+  }
+
+  void _initController() {
+    _initialized = false;
+    _hasError = false;
+    _errorMessage = '';
+    _controller = VideoPlayerController.networkUrl(Uri.parse(widget.videoUrl));
     _controller.addListener(_onTick);
+    _controller.initialize().then((_) {
+      if (!mounted) return;
+      setState(() => _initialized = true);
+    }).catchError((Object err) {
+      if (!mounted) return;
+      setState(() {
+        _hasError = true;
+        _errorMessage = err.toString();
+      });
+    });
   }
 
   void _onTick() {
-    if (!_initialized || _completed) return;
+    if (!mounted) return;
     final val = _controller.value;
+    if (val.hasError && !_hasError) {
+      setState(() {
+        _hasError = true;
+        _errorMessage = val.errorDescription ?? 'Video load failed';
+      });
+      return;
+    }
+    if (!_initialized || _completed) return;
     if (val.duration > Duration.zero && val.position >= val.duration) {
       _completed = true;
       widget.onVideoCompleted();
@@ -232,6 +255,43 @@ class _VideoPlayerBubbleState extends State<VideoPlayerBubble> {
 
   @override
   Widget build(BuildContext context) {
+    if (_hasError) {
+      return Container(
+        height: 160,
+        padding: const EdgeInsets.all(14),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: const Color(0xFF0D1117),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.redAccent.withOpacity(0.45)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.videocam_off_rounded, color: Colors.orangeAccent, size: 30),
+            const SizedBox(height: 6),
+            Text(
+              'Video load nahi ho paya (${_errorMessage.split('\n').first})',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white70, fontSize: 12),
+            ),
+            const SizedBox(height: 8),
+            TextButton.icon(
+              onPressed: () {
+                _controller.removeListener(_onTick);
+                _controller.dispose();
+                setState(_initController);
+              },
+              icon: const Icon(Icons.refresh_rounded, size: 16, color: Color(0xFF58A6FF)),
+              label: const Text('Retry', style: TextStyle(color: Color(0xFF58A6FF))),
+            ),
+          ],
+        ),
+      );
+    }
+
     if (!_initialized) {
       return Container(
         height: 160,
@@ -244,12 +304,16 @@ class _VideoPlayerBubbleState extends State<VideoPlayerBubble> {
       );
     }
 
+    final safeAspect = (_controller.value.aspectRatio.isFinite && _controller.value.aspectRatio > 0.2)
+        ? _controller.value.aspectRatio
+        : (16 / 9);
+
     return Column(
       children: [
         ClipRRect(
           borderRadius: BorderRadius.circular(12),
           child: AspectRatio(
-            aspectRatio: _controller.value.aspectRatio,
+            aspectRatio: safeAspect,
             child: VideoPlayer(_controller),
           ),
         ),

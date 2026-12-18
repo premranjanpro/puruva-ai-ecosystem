@@ -664,6 +664,7 @@ public static class AiCallEndpoints
         // 4. End AI Call & Log Duration + Audio Recording (Enforces Caller-Pays Wallet Deduction)
         app.MapPost("/api/ai/calls/{callId:guid}/end", async (Guid callId, EndAiCallDto dto, IDbConnection db) =>
         {
+            await EnsureTablesAsync(db);
             var session = await db.QueryFirstOrDefaultAsync<dynamic>("SELECT * FROM call_session WHERE id=@callId", new { callId });
             if (session == null) return Results.NotFound("Call session not found");
 
@@ -1093,8 +1094,8 @@ public static class AiCallEndpoints
                 new { userId, personaId }) ?? "";
 
             await db.ExecuteAsync(@"
-                INSERT INTO ai_call_message(user_id, persona_id, role, content, created_at)
-                VALUES(@userId, @personaId, 'user', @Message, now())",
+                INSERT INTO ai_call_message(user_id, persona_id, role, content, source, msg_type, created_at)
+                VALUES(@userId, @personaId, 'user', @Message, 'chat', 'text', now())",
                 new { userId, personaId, dto.Message });
 
             var persona = await db.QueryFirstOrDefaultAsync<dynamic>(
@@ -1191,14 +1192,14 @@ public static class AiCallEndpoints
 
             await db.ExecuteAsync(@"
                 INSERT INTO ai_call_message(
-                    user_id, persona_id, role, content,
+                    user_id, persona_id, role, content, source, msg_type,
                     input_tokens, output_tokens, temperature, accuracy, tool_name,
                     request_payload, response_payload, agent_task, tool_args,
                     tool_result, tool_reason, rag_used, embedding_info,
                     cache_hit, tools_offered, tools_called, memory_hits, ctx_tokens,
                     created_at)
                 VALUES(
-                    @userId, @personaId, 'assistant', @reply,
+                    @userId, @personaId, 'assistant', @reply, 'chat', 'text',
                     @inputTokens, @outputTokens, @temperature, @accuracy, @toolName,
                     @requestPayload, @responsePayload, @agentTask, @toolArgs,
                     @toolResult, @ToolReason, @ragUsed, @embeddingInfo,

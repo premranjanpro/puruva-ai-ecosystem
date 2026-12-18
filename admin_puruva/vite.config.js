@@ -10,6 +10,22 @@ export default defineConfig({
         target: 'http://localhost:5063',
         changeOrigin: true,
         secure: false
+      },
+      '/kids-media': {
+        target: 'http://localhost:5063',
+        changeOrigin: true,
+        secure: false
+      },
+      '/media': {
+        target: 'http://localhost:5063',
+        changeOrigin: true,
+        secure: false
+      },
+      '/hubs': {
+        target: 'http://localhost:5063',
+        changeOrigin: true,
+        ws: true,
+        secure: false
       }
     }
   }

@@ -695,6 +695,26 @@ class KidsVisualQuizGamesMixin:
         except Exception:
             pass
 
+        if hasattr(self, "persist_structured_turn"):
+            self.persist_structured_turn(
+                role="user",
+                content=f"Quiz Answer: {selected_answer}",
+                source="voice",
+                msg_type="quiz_answer",
+                payload_obj={
+                    "topic": quiz.get("topic", "quiz"),
+                    "question": quiz.get("question", ""),
+                    "selected_option_text": selected_answer,
+                    "correct_answer": correct_full,
+                    "is_correct": bool(is_correct),
+                    "stars_earned": 10 if is_correct else 0,
+                },
+                stars_delta=10 if is_correct else 0,
+                agent_task="visual_quiz_evaluation",
+                tool_name="evaluate_visual_quiz_answer",
+                tool_reason="Evaluated child's visual quiz answer during voice call",
+            )
+
         if is_correct:
             quiz["answered"] = True
             self._add_star_and_check_level(bonus=10, reason="visual_quiz_correct")

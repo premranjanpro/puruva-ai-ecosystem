@@ -23,7 +23,19 @@ internal static class AiCallsSchemaAndHelpers
                 created_at TIMESTAMPTZ DEFAULT NOW()
             );
             ALTER TABLE call_session ADD COLUMN IF NOT EXISTS telephony_provider VARCHAR(50) DEFAULT 'livekit';
+            ALTER TABLE call_session ADD COLUMN IF NOT EXISTS billable_seconds INT NOT NULL DEFAULT 0;
+            ALTER TABLE call_session ADD COLUMN IF NOT EXISTS total_amount NUMERIC(10,2) NOT NULL DEFAULT 0.00;
+            ALTER TABLE call_session ADD COLUMN IF NOT EXISTS llm_provider VARCHAR(50) DEFAULT 'groq';
+            ALTER TABLE call_session ADD COLUMN IF NOT EXISTS llm_model VARCHAR(120) DEFAULT '';
+            ALTER TABLE call_session ADD COLUMN IF NOT EXISTS latency_telemetry JSONB NOT NULL DEFAULT '{}'::jsonb;
+            ALTER TABLE call_session ADD COLUMN IF NOT EXISTS connected_at TIMESTAMPTZ NULL;
+            ALTER TABLE call_session ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
             ALTER TABLE ai_campaign ADD COLUMN IF NOT EXISTS telephony_provider VARCHAR(50) DEFAULT 'livekit';
+            ALTER TABLE ai_campaign ADD COLUMN IF NOT EXISTS title VARCHAR(200) NOT NULL DEFAULT '';
+            ALTER TABLE ai_campaign ADD COLUMN IF NOT EXISTS persona_id VARCHAR(100) NOT NULL DEFAULT '';
+            ALTER TABLE ai_campaign ADD COLUMN IF NOT EXISTS campaign_type VARCHAR(50) NOT NULL DEFAULT 'general';
+            ALTER TABLE ai_campaign ADD COLUMN IF NOT EXISTS custom_prompt TEXT NOT NULL DEFAULT '';
+            ALTER TABLE ai_campaign ADD COLUMN IF NOT EXISTS custom_questions JSONB NOT NULL DEFAULT '[]'::jsonb;
 
             CREATE TABLE IF NOT EXISTS ai_call_message (
                 id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -52,17 +64,32 @@ internal static class AiCallsSchemaAndHelpers
             ALTER TABLE ai_call_message ADD COLUMN IF NOT EXISTS tools_called TEXT NULL;
             ALTER TABLE ai_call_message ADD COLUMN IF NOT EXISTS memory_hits INT NOT NULL DEFAULT 0;
             ALTER TABLE ai_call_message ADD COLUMN IF NOT EXISTS ctx_tokens INT NOT NULL DEFAULT 0;
+            ALTER TABLE ai_call_message ADD COLUMN IF NOT EXISTS source VARCHAR(20) NOT NULL DEFAULT 'voice';
+            ALTER TABLE ai_call_message ADD COLUMN IF NOT EXISTS msg_type VARCHAR(40) NOT NULL DEFAULT 'text';
+            ALTER TABLE ai_call_message ADD COLUMN IF NOT EXISTS payload_json JSONB NULL;
+            ALTER TABLE ai_call_message ADD COLUMN IF NOT EXISTS stars_delta INT NOT NULL DEFAULT 0;
             CREATE INDEX IF NOT EXISTS idx_ai_call_msg_user ON ai_call_message(user_id, persona_id, created_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_ai_call_msg_user_created ON ai_call_message(user_id, created_at DESC);
 
             CREATE TABLE IF NOT EXISTS ai_user_memory (
                 user_id UUID NOT NULL,
                 persona_id VARCHAR(100) NOT NULL,
                 memory_summary TEXT NOT NULL DEFAULT '',
+                last_topic TEXT NOT NULL DEFAULT '',
+                last_user_statement TEXT NOT NULL DEFAULT '',
+                last_opening_style VARCHAR(80) NOT NULL DEFAULT 'default',
+                user_name VARCHAR(150) NOT NULL DEFAULT '',
+                child_name VARCHAR(150) NOT NULL DEFAULT '',
                 last_call_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
                 total_calls INT NOT NULL DEFAULT 1,
                 updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
                 PRIMARY KEY (user_id, persona_id)
             );
+            ALTER TABLE ai_user_memory ADD COLUMN IF NOT EXISTS last_topic TEXT NOT NULL DEFAULT '';
+            ALTER TABLE ai_user_memory ADD COLUMN IF NOT EXISTS last_user_statement TEXT NOT NULL DEFAULT '';
+            ALTER TABLE ai_user_memory ADD COLUMN IF NOT EXISTS last_opening_style VARCHAR(80) NOT NULL DEFAULT 'default';
+            ALTER TABLE ai_user_memory ADD COLUMN IF NOT EXISTS user_name VARCHAR(150) NOT NULL DEFAULT '';
+            ALTER TABLE ai_user_memory ADD COLUMN IF NOT EXISTS child_name VARCHAR(150) NOT NULL DEFAULT '';
 
             CREATE TABLE IF NOT EXISTS ai_call_rating (
                 id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -302,7 +329,11 @@ public record AppendTurnDto(
     string? ToolsOffered = null,
     string? ToolsCalled = null,
     int MemoryHits = 0,
-    int CtxTokens = 0
+    int CtxTokens = 0,
+    string? Source = "voice",
+    string? MsgType = "text",
+    string? PayloadJson = null,
+    int StarsDelta = 0
 );
 public record SaveAiMemoryDto(string? CallId, string? UserId, string PersonaId, List<AiTurnDto>? Turns, string? MemorySummary, string? LastTopic = null, string? LastUserStatement = null, string? LastOpeningStyle = null, string? UserName = null);
 public record RateAiCallDto(int Rating, string? PersonaId, string? Takeaways, string? Feedback);

@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../services/api_client.dart';
 import '../services/kids_sheet_coordinator.dart';
 import '../services/mystery_box_service.dart';
 
@@ -32,6 +34,14 @@ class _MysteryBoxSheetState extends State<MysteryBoxSheet> {
   final _answerController = TextEditingController();
 
   late MysteryChallenge _challenge;
+  int? _dbBoxId;
+  String _badgeEmoji = '🎁';
+  String _rarity = 'common';
+  String? _rewardBadgeTitle;
+  String _surpriseMessage = '';
+  String? _imageUrl;
+  String _animationTheme = 'gold_sparkle';
+  bool _hasQuest = true;
   bool _boxOpened = false;
   int _hintLevel = 0;
   bool _solved = false;
@@ -41,6 +51,70 @@ class _MysteryBoxSheetState extends State<MysteryBoxSheet> {
   void initState() {
     super.initState();
     _challenge = _service.nextChallenge();
+    _loadDbBox();
+  }
+
+  Future<void> _loadDbBox() async {
+    final uid = ApiClient.user?['id']?.toString() ?? '';
+    if (uid.isEmpty) return;
+    try {
+      final res = await ApiClient.get(
+        '/api/kids/mystery-boxes/next?userId=${Uri.encodeComponent(uid)}',
+      );
+      if (!mounted || res is! Map || res['available'] != true) return;
+      final box = res['box'];
+      if (box is! Map) return;
+      final m = Map<String, dynamic>.from(box);
+      final rawId = m['id'];
+      final dbId = rawId is int ? rawId : int.tryParse(rawId?.toString() ?? '');
+      final title = (m['title'] ?? 'Mystery Box').toString();
+      final q = (m['questQuestion'] ?? '').toString().trim();
+      final ans = (m['questAnswer'] ?? '').toString().trim();
+      List<String> opts = const [];
+      if (m['questOptions'] is List) {
+        opts = (m['questOptions'] as List).map((e) => e.toString()).toList();
+      } else if (m['questOptionsJson'] != null) {
+        try {
+          final parsed = jsonDecode(m['questOptionsJson'].toString());
+          if (parsed is List) {
+            opts = parsed.map((e) => e.toString()).toList();
+          }
+        } catch (_) {}
+      }
+      final rawStars = m['rewardStars'];
+      final stars = rawStars is int
+          ? rawStars
+          : (int.tryParse(rawStars?.toString() ?? '') ?? 5);
+
+      setState(() {
+        _dbBoxId = dbId;
+        _badgeEmoji = (m['badgeEmoji'] ?? '🎁').toString();
+        _rarity = (m['rarity'] ?? 'common').toString().toLowerCase();
+        final badgeTitle = m['rewardBadgeTitle']?.toString().trim();
+        _rewardBadgeTitle =
+            (badgeTitle != null && badgeTitle.isNotEmpty) ? badgeTitle : null;
+        _surpriseMessage = (m['surpriseMessage'] ?? '').toString();
+        final img = m['imageUrl']?.toString().trim();
+        _imageUrl = (img != null && img.isNotEmpty) ? img : null;
+        _animationTheme =
+            (m['animationTheme'] ?? 'gold_sparkle').toString().toLowerCase();
+        _hasQuest = q.isNotEmpty && (opts.isNotEmpty || ans.isNotEmpty);
+        _challenge = MysteryChallenge(
+          id: dbId != null ? 'db_$dbId' : _challenge.id,
+          title: title,
+          question: q.isNotEmpty ? q : title,
+          options: opts,
+          acceptedAnswers: ans.isNotEmpty ? [ans.toLowerCase()] : const [],
+          hint: ans.isNotEmpty
+              ? 'Think about: ${ans[0].toUpperCase()}...'
+              : 'Tap your best choice!',
+          rewardStars: stars,
+          worldTag: 'mystery',
+        );
+      });
+    } catch (_) {
+      // Keep local MysteryBoxService fallback challenge silently.
+    }
   }
 
   @override
@@ -51,16 +125,51 @@ class _MysteryBoxSheetState extends State<MysteryBoxSheet> {
 
   Future<void> _submitAnswer(String answer) async {
     if (_solved) return;
-    final isCorrect = _service.evaluateAnswer(_challenge, answer);
+    final isCorrect = !_hasQuest || _service.evaluateAnswer(_challenge, answer);
     if (isCorrect) {
       HapticFeedback.heavyImpact();
+      final uid = ApiClient.user?['id']?.toString() ?? '';
       setState(() {
         _solved = true;
-        _feedback = 'Woohoo! +${_challenge.rewardStars} Stars earned!';
+        _feedback = _surpriseMessage.isNotEmpty
+            ? _surpriseMessage
+            : 'Woohoo! +${_challenge.rewardStars} Stars earned!';
       });
       widget.onRewardEarned?.call(_challenge.rewardStars);
-      // Persist reward in background so celebration never blocks on network
-      _service.awardStars(_challenge).timeout(const Duration(seconds: 4)).catchError((_) => false);
+      // Persist reward + timeline event in background so celebration never blocks on network
+      if (_dbBoxId != null && uid.isNotEmpty) {
+        ApiClient.post('/api/kids/mystery-boxes/claim', {
+          'userId': uid,
+          'mysteryBoxId': _dbBoxId,
+        }).timeout(const Duration(seconds: 4)).catchError((_) => <String, dynamic>{});
+      } else {
+        _service.awardStars(_challenge).timeout(const Duration(seconds: 4)).catchError((_) => false);
+      }
+      if (uid.isNotEmpty) {
+        ApiClient.post('/api/kids/chat/messages', {
+          'userId': uid,
+          'peerId': 'puruva_ai',
+          'sender': 'kid',
+          'msgType': 'mystery_box',
+          'content': '$_badgeEmoji ${_challenge.title} (+${_challenge.rewardStars} ⭐)',
+          'starsDelta': _challenge.rewardStars,
+          'source': 'voice',
+          'agentTask': 'mystery_box_reward',
+          'toolName': 'mystery_box_sheet',
+          'payloadJson': jsonEncode({
+            'id': _dbBoxId ?? _challenge.id,
+            'title': _challenge.title,
+            'badgeEmoji': _badgeEmoji,
+            'rarity': _rarity,
+            'rewardBadgeTitle': _rewardBadgeTitle,
+            'animationTheme': _animationTheme,
+            'imageUrl': _imageUrl,
+            'question': _challenge.question,
+            'surpriseMessage': _surpriseMessage.isNotEmpty ? _surpriseMessage : answer,
+            'rewardStars': _challenge.rewardStars,
+          }),
+        }).catchError((_) => <String, dynamic>{});
+      }
     } else {
       HapticFeedback.lightImpact();
       setState(() {
@@ -71,6 +180,13 @@ class _MysteryBoxSheetState extends State<MysteryBoxSheet> {
 
   void _nextBox() {
     setState(() {
+      _dbBoxId = null;
+      _badgeEmoji = '🎁';
+      _rarity = 'common';
+      _rewardBadgeTitle = null;
+      _surpriseMessage = '';
+      _imageUrl = null;
+      _hasQuest = true;
       _challenge = _service.nextChallenge(excludeId: _challenge.id);
       _boxOpened = true;
       _hintLevel = 0;
@@ -78,6 +194,33 @@ class _MysteryBoxSheetState extends State<MysteryBoxSheet> {
       _feedback = '';
       _answerController.clear();
     });
+    _loadDbBox();
+  }
+
+  Color get _rarityAccent {
+    switch (_rarity) {
+      case 'legendary':
+        return const Color(0xfff59e0b);
+      case 'epic':
+        return const Color(0xffc084fc);
+      case 'rare':
+        return const Color(0xff38bdf8);
+      default:
+        return const Color(0xffa78bfa);
+    }
+  }
+
+  String get _rarityBadgeLabel {
+    switch (_rarity) {
+      case 'legendary':
+        return '👑 LEGENDARY';
+      case 'epic':
+        return '🌟 EPIC';
+      case 'rare':
+        return '💎 RARE';
+      default:
+        return '✨ MYSTERY';
+    }
   }
 
   @override
@@ -104,17 +247,33 @@ class _MysteryBoxSheetState extends State<MysteryBoxSheet> {
               ),
             ),
             if (!_boxOpened) ...[
-              const Text('🎁', style: TextStyle(fontSize: 64)),
-              const SizedBox(height: 10),
-              const Text(
-                'Daily Mystery Box!',
-                style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.bold),
+              Text(_badgeEmoji, style: const TextStyle(fontSize: 64)),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: _rarityAccent.withOpacity(0.18),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: _rarityAccent.withOpacity(0.7)),
+                ),
+                child: Text(
+                  _rarityBadgeLabel,
+                  style: TextStyle(color: _rarityAccent, fontSize: 11, fontWeight: FontWeight.w800),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                _challenge.title,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 6),
-              const Text(
-                'Tap to open your surprise learning puzzle and win shiny stars!',
+              Text(
+                _hasQuest
+                    ? 'Tap to open and solve the surprise quest to win +${_challenge.rewardStars} ⭐!'
+                    : 'Tap to reveal your surprise reward (+${_challenge.rewardStars} ⭐)!',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white70, fontSize: 13.5),
+                style: const TextStyle(color: Colors.white70, fontSize: 13.5),
               ),
               const SizedBox(height: 18),
               ElevatedButton.icon(
@@ -125,18 +284,34 @@ class _MysteryBoxSheetState extends State<MysteryBoxSheet> {
                 icon: const Icon(Icons.card_giftcard_rounded),
                 label: const Text('Open Mystery Box'),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xfff59e0b),
+                  backgroundColor: _rarityAccent,
                   foregroundColor: Colors.black,
                   padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 13),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                 ),
               ),
             ] else if (_solved) ...[
-              const Text('🌟🎉🌟', style: TextStyle(fontSize: 48)),
+              Text('$_badgeEmoji 🎉 +${_challenge.rewardStars} ⭐', style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w800, color: Color(0xfffbbf24))),
+              if (_rewardBadgeTitle != null) ...[
+                const SizedBox(height: 8),
+                Chip(
+                  backgroundColor: const Color(0x33f59e0b),
+                  side: const BorderSide(color: Color(0xfff59e0b)),
+                  label: Text('🏅 Badge Unlocked: $_rewardBadgeTitle', style: const TextStyle(color: Color(0xfffde68a), fontWeight: FontWeight.w700)),
+                ),
+              ],
+              if (_imageUrl != null) ...[
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.network(_imageUrl!, height: 96, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+                ),
+              ],
               const SizedBox(height: 10),
               Text(
                 _feedback,
-                style: const TextStyle(color: Color(0xff34d399), fontSize: 20, fontWeight: FontWeight.bold),
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Color(0xff34d399), fontSize: 18, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 8),
               const Text(
@@ -165,12 +340,33 @@ class _MysteryBoxSheetState extends State<MysteryBoxSheet> {
                 ],
               ),
             ] else ...[
+              if (!_hasQuest) ...[
+                Text(
+                  _challenge.title,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Color(0xfffbbf24), fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 12),
+                ElevatedButton.icon(
+                  onPressed: () => _submitAnswer(_challenge.title),
+                  icon: const Icon(Icons.auto_awesome),
+                  label: Text('Reveal Surprise (+${_challenge.rewardStars} ⭐)'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xff10b981),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 13),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                ),
+              ] else ...[
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    _challenge.title,
-                    style: const TextStyle(color: Color(0xfffbbf24), fontSize: 16, fontWeight: FontWeight.bold),
+                  Expanded(
+                    child: Text(
+                      _challenge.title,
+                      style: const TextStyle(color: Color(0xfffbbf24), fontSize: 16, fontWeight: FontWeight.bold),
+                    ),
                   ),
                   TextButton.icon(
                     onPressed: () => setState(() => _hintLevel = (_hintLevel + 1) % 3),
@@ -252,6 +448,7 @@ class _MysteryBoxSheetState extends State<MysteryBoxSheet> {
               if (_feedback.isNotEmpty) ...[
                 const SizedBox(height: 10),
                 Text(_feedback, style: const TextStyle(color: Color(0xfffbbf24), fontSize: 13)),
+              ],
               ],
             ],
           ],

@@ -216,7 +216,9 @@ class KidsContentClient:
                     chosen = sk
                     break
         if chosen is None:
-            chosen = random.choice(pool)
+            excl = exclude_ids or set()
+            unseen = [sk for sk in pool if str(sk.get("id", "")) not in excl] or pool
+            chosen = random.choice(unseen)
         regions = list(chosen.get("regions") or [])
         for idx, reg in enumerate(regions):
             geom = _parse_json_field(reg.get("geometry_json"), {})
@@ -276,11 +278,25 @@ class KidsContentClient:
         age: Optional[int] = None,
         difficulty: str = "",
         exclude_ids: Optional[Set[str]] = None,
+        option_count: int = 0,
     ) -> Optional[Dict[str, Any]]:
         await self.ensure_synced()
         if not self._questions:
             return None
         pool = self._filter_items(self._questions, topic=topic, age=age, difficulty=difficulty, exclude_ids=exclude_ids)
+        if option_count in (2, 3, 4):
+            opt_matched = [
+                it for it in pool
+                if len(_parse_json_field(it.get("options_json"), [])) == option_count
+            ]
+            if not opt_matched:
+                all_opt_matched = [
+                    it for it in self._questions
+                    if len(_parse_json_field(it.get("options_json"), [])) == option_count
+                ]
+                opt_matched = all_opt_matched
+            if opt_matched:
+                pool = opt_matched
         if not pool:
             return None
         chosen = random.choice(pool)
@@ -318,10 +334,28 @@ class KidsContentClient:
         pool = self._filter_items(self._puzzles, topic=topic, age=age, difficulty=difficulty, exclude_ids=exclude_ids)
         if mode:
             m_low = mode.lower().strip()
-            mode_matched = [
-                it for it in pool
-                if str(_parse_json_field(it.get("puzzle_config_json"), {}).get("mode", "")).lower() == m_low
-            ]
+            jigsaw_aliases = {"jigsaw", "jigsaw_grid", "swap", "image_swap"}
+            order_aliases = {"order_sequence", "slide_order", "sequence", "slides"}
+            want_jigsaw = m_low in jigsaw_aliases
+            want_order = m_low in order_aliases
+            mode_matched = []
+            for it in pool:
+                cfg_mode = str(_parse_json_field(it.get("puzzle_config_json"), {}).get("mode", "")).lower()
+                ptype = str(it.get("puzzle_type", "")).lower()
+                if want_jigsaw and cfg_mode in jigsaw_aliases:
+                    mode_matched.append(it)
+                elif want_order and (cfg_mode in order_aliases or ptype in order_aliases):
+                    mode_matched.append(it)
+                elif not want_jigsaw and not want_order and m_low in (cfg_mode, ptype):
+                    mode_matched.append(it)
+            if not mode_matched and want_jigsaw:
+                mode_matched = [it for it in pool if str(it.get("puzzle_type", "")).lower() in jigsaw_aliases]
+            if not mode_matched:
+                for it in self._puzzles:
+                    cfg_mode = str(_parse_json_field(it.get("puzzle_config_json"), {}).get("mode", "")).lower()
+                    ptype = str(it.get("puzzle_type", "")).lower()
+                    if (want_jigsaw and (cfg_mode in jigsaw_aliases or ptype in jigsaw_aliases)) or (want_order and (cfg_mode in order_aliases or ptype in order_aliases)):
+                        mode_matched.append(it)
             if mode_matched:
                 pool = mode_matched
         if not pool:
@@ -383,7 +417,13 @@ class KidsContentClient:
         kind_map = {
             "alphabet": self._alphabets,
             "varnamala": self._varnamala,
+            "swar": [it for it in self._varnamala if str(it.get("group_kind") or "").lower() == "swar"] or self._varnamala,
+            "vyanjan": [it for it in self._varnamala if str(it.get("group_kind") or "").lower() == "vyanjan"] or self._varnamala,
             "counting": self._counting,
+            "maths_table": self._maths_tables,
+            "maths": self._maths_tables,
+            "table": self._maths_tables,
+            "tables": self._maths_tables,
             "weekdays": self._weekdays,
             "weekday": self._weekdays,
             "months": self._months,
@@ -394,18 +434,29 @@ class KidsContentClient:
         source = kind_map.get(k, self._counting)
         if not source:
             return None
-        pool = source
+        pool = list(source)
         if age is not None:
-            age_filtered = [it for it in source if int(it.get("age_min") or 3) <= age <= int(it.get("age_max") or 12)]
+            age_filtered = [it for it in pool if int(it.get("age_min") or 3) <= age <= int(it.get("age_max") or 12)]
             if age_filtered:
                 pool = age_filtered
 
-        # Series first (sort_order ASC); automatically transitions to random once series_index >= len(pool) or mode=='random'
-        effective_mode = "random" if (mode == "random" or series_index >= len(pool)) else "series"
+        excl = exclude_ids or set()
+        effective_mode = "random" if mode == "random" else "series"
         if effective_mode == "series":
-            chosen = pool[max(0, series_index % len(pool))]
+            if excl and series_index == 0:
+                seen_orders = [int(it.get("sort_order") or 0) for it in pool if str(it.get("id", "")) in excl]
+                max_order = max(seen_orders) if seen_orders else -1
+                candidates = [it for it in pool if str(it.get("id", "")) not in excl and int(it.get("sort_order") or 0) > max_order]
+                if not candidates:
+                    candidates = [it for it in pool if str(it.get("id", "")) not in excl]
+                chosen = candidates[0] if candidates else pool[0]
+            elif series_index >= len(pool):
+                unseen = [it for it in pool if str(it.get("id", "")) not in excl] or pool
+                chosen = random.choice(unseen)
+                effective_mode = "random"
+            else:
+                chosen = pool[max(0, series_index % len(pool))]
         else:
-            excl = exclude_ids or set()
             rem = [it for it in pool if str(it.get("id", "")) not in excl] or pool
             chosen = random.choice(rem)
 
@@ -525,6 +576,51 @@ class KidsContentClient:
         except Exception as e:
             logger.warning(f"[KidsContentClient] get_child_memory failed: {e}")
         return []
+
+    async def pick_rhyme(self, topic: str = "", exclude_ids: Optional[Set[str]] = None) -> Optional[Dict[str, Any]]:
+        await self.ensure_synced()
+        if not self._rhymes:
+            return None
+        excl = exclude_ids or set()
+        pool = [it for it in self._rhymes if str(it.get("id", "")) not in excl] or list(self._rhymes)
+        chosen = random.choice(pool)
+        return {
+            "id": str(chosen.get("id", "")),
+            "title": str(chosen.get("title") or chosen.get("title_en") or "Fun Rhyme"),
+            "lyrics_lines_json": chosen.get("lyrics_lines_json"),
+            "ai_persona_hint": str(chosen.get("ai_persona_hint") or ""),
+        }
+
+    async def pick_media(self, subtype: str = "video", exclude_ids: Optional[Set[str]] = None) -> Optional[Dict[str, Any]]:
+        await self.ensure_synced()
+        sub = (subtype or "video").lower().strip()
+        src = self._videos if sub == "video" else (self._instruments if sub in ("instrument", "music", "instrumental") else self._flashcards)
+        if not src:
+            return None
+        excl = exclude_ids or set()
+        pool = [it for it in src if str(it.get("id", "")) not in excl] or list(src)
+        chosen = random.choice(pool)
+        return {
+            "id": str(chosen.get("id", "")),
+            "subtype": sub,
+            "title": str(chosen.get("title") or "Kids Media"),
+            "title_hi": str(chosen.get("title_hi") or ""),
+            "media_url": str(chosen.get("media_url") or ""),
+        }
+
+    async def get_seen_item_ids(self, user_id: str) -> Set[str]:
+        if not user_id:
+            return set()
+        url = f"{API_BASE_URL}/api/kids/learning/seen-ids"
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.get(url, params={"userId": user_id}, timeout=aiohttp.ClientTimeout(total=1.5)) as resp:
+                    if resp.status == 200:
+                        data = await resp.json()
+                        return {str(x).strip() for x in (data.get("seen_ids") or []) if str(x).strip()}
+        except Exception as e:
+            logger.debug(f"[KidsContentClient] get_seen_item_ids skipped: {e}")
+        return set()
 
     async def save_child_memory(self, user_id: str, fact_key: str, fact_value: str) -> Dict[str, Any]:
         url = f"{API_BASE_URL}/api/kids/memory"

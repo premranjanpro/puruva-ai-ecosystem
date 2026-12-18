@@ -34,8 +34,9 @@ logger = logging.getLogger("text_chat_server")
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    RagRetriever.get_instance()
-    logger.info("Puruva AI Brain Service initialized (RAG + LangGraph + MCP ready).")
+    import asyncio
+    asyncio.create_task(asyncio.to_thread(RagRetriever.get_instance))
+    logger.info("Puruva AI Brain Service listening (background RAG indexing started).")
     yield
 
 
@@ -145,14 +146,17 @@ async def rag_search(req: RagSearchRequest) -> Dict[str, Any]:
 
 @app.post("/embed")
 async def embed_text(payload: Dict[str, Any]) -> Dict[str, Any]:
+    from fastapi import HTTPException
     text = str(payload.get("text") or "").strip()
     if not text:
         raise HTTPException(status_code=400, detail="text is required")
+    is_query = bool(payload.get("is_query", False))
     from sentence_transformers import SentenceTransformer
     global _EMBED_MODEL
     if "_EMBED_MODEL" not in globals() or _EMBED_MODEL is None:
         _EMBED_MODEL = SentenceTransformer("intfloat/multilingual-e5-small")
-    vec = _EMBED_MODEL.encode(f"passage: {text}", normalize_embeddings=True).tolist()
+    prefix = "query: " if is_query else "passage: "
+    vec = _EMBED_MODEL.encode(f"{prefix}{text}", normalize_embeddings=True).tolist()
     return {"success": True, "embedding": vec, "dim": len(vec), "model": "intfloat/multilingual-e5-small"}
 
 

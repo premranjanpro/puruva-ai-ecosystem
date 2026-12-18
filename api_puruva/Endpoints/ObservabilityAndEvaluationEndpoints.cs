@@ -119,6 +119,12 @@ public static class ObservabilityAndEvaluationEndpoints
                 outcome_type TEXT NOT NULL DEFAULT 'stars',
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             );
+            ALTER TABLE kids_mystery_boxes ADD COLUMN IF NOT EXISTS rarity TEXT NOT NULL DEFAULT 'rare';
+            ALTER TABLE kids_mystery_boxes ADD COLUMN IF NOT EXISTS reward_badge_title TEXT NOT NULL DEFAULT 'Mystery Explorer 🏅';
+            ALTER TABLE kids_mystery_boxes ADD COLUMN IF NOT EXISTS animation_theme TEXT NOT NULL DEFAULT 'golden_chest';
+            ALTER TABLE kids_mystery_boxes ADD COLUMN IF NOT EXISTS quest_question TEXT NOT NULL DEFAULT '';
+            ALTER TABLE kids_mystery_boxes ADD COLUMN IF NOT EXISTS quest_options_json JSONB NOT NULL DEFAULT '[]'::jsonb;
+            ALTER TABLE kids_mystery_boxes ADD COLUMN IF NOT EXISTS quest_answer TEXT NOT NULL DEFAULT '';
             CREATE TABLE IF NOT EXISTS kids_user_mystery_claims (
                 id SERIAL PRIMARY KEY,
                 user_id TEXT NOT NULL,

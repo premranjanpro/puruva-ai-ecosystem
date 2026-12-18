@@ -70,6 +70,7 @@ class KnowledgeIndexer:
             ("instrument", "kids_media_detail", client._instruments),
             ("flashcard", "kids_media_detail", client._flashcards),
         ]
+        batch = []
         for stype, stable, rows in collections:
             for idx, it in enumerate(rows):
                 item_id = str(it.get("id") or f"{stype}_{idx}")
@@ -81,12 +82,14 @@ class KnowledgeIndexer:
                 ]
                 text = " ".join(p for p in text_parts if p).strip()
                 if text:
-                    store.add_document(
-                        doc_id=f"{stype}_{item_id}",
-                        text=text[:1500],
-                        category="kids",
-                        metadata={"source_table": stable, "source_type": stype, "item_id": item_id},
-                    )
+                    batch.append({
+                        "doc_id": f"{stype}_{item_id}",
+                        "text": text[:1500],
+                        "category": "kids",
+                        "metadata": {"source_table": stable, "source_type": stype, "item_id": item_id},
+                    })
+        if batch:
+            store.add_documents(batch)
 
     @classmethod
     def _index_optional_persona_file(cls, filepath: str, category: str, store: VectorStore) -> None:

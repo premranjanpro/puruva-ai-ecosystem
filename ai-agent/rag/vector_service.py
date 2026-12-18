@@ -31,8 +31,9 @@ AI_SERVICE_TOKEN = os.getenv("AI_SERVICE_TOKEN", "")
 
 def _service_headers() -> Dict[str, str]:
     return {"X-Service-Token": AI_SERVICE_TOKEN} if AI_SERVICE_TOKEN else {}
-VECTOR_DIM = 768  # must match kids_knowledge_vectors.embedding vector(768)
+VECTOR_DIM = 384  # matches kids_knowledge_vectors, ai_answer_cache, ai_conversation_memory vector(384)
 DEFAULT_GEMINI_MODEL = "gemini-embedding-001"
+AI_BRAIN_URL = (os.getenv("AI_AGENT_HTTP_URL") or os.getenv("AI_BRAIN_URL") or "http://ai-brain:8090").rstrip("/")
 _PROVIDER_CACHE_TTL_SEC = 60.0
 
 _provider_cache: Dict[str, Any] = {"at": 0.0, "items": []}
@@ -98,15 +99,50 @@ async def _embed_with_gemini(text: str, model: str, api_key: str) -> Optional[Li
     return None
 
 
-async def embed_text(text: str) -> Optional[List[float]]:
-    """Return a 768-dim embedding from the active DB-configured provider, or None if unavailable."""
+async def _embed_local(text: str, is_query: bool = False) -> Optional[List[float]]:
+    """Compute a 384-d normalized E5 embedding locally (in-process if loaded, else via ai-brain /embed)."""
+    try:
+        from rag.retriever import RagRetriever
+
+        embedder = getattr(RagRetriever.get_instance(), "embedder", None)
+        if embedder is not None and getattr(embedder, "_dense_model", None) is not None and getattr(embedder, "dim", 0) == VECTOR_DIM:
+            vec = embedder.embed_query(text) if is_query else embedder.embed_passage(text)
+            if isinstance(vec, list) and len(vec) == VECTOR_DIM:
+                return _normalize([float(v) for v in vec])
+    except Exception as exc:
+        logger.debug(f"[VectorService] in-process dense embedder unavailable, trying HTTP: {exc}")
+
+    for base_url in dict.fromkeys([AI_BRAIN_URL, "http://ai-brain:8090", "http://localhost:8090"]):
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.post(
+                    f"{base_url}/embed",
+                    json={"text": text[:4000], "is_query": is_query},
+                    timeout=aiohttp.ClientTimeout(total=4),
+                ) as resp:
+                    if resp.status == 200:
+                        data = await resp.json()
+                        vals = data.get("embedding") or data.get("vector")
+                        if isinstance(vals, list) and len(vals) == VECTOR_DIM:
+                            return _normalize([float(v) for v in vals])
+        except Exception:
+            continue
+    return None
+
+
+async def embed_text(text: str, is_query: bool = False) -> Optional[List[float]]:
+    """Return a 384-dim embedding from the active DB-configured provider, or None if unavailable."""
     if not text or not text.strip():
         return None
     for prov in await _active_embedding_providers():
         name = str(prov.get("provider") or "").lower()
         key = str(prov.get("api_key") or "").strip()
         try:
-            if name == "gemini":
+            if name == "local":
+                vec = await _embed_local(text, is_query=is_query)
+                if vec:
+                    return vec
+            elif name == "gemini":
                 vec = await _embed_with_gemini(text, str(prov.get("model_name") or ""), key)
                 if vec:
                     return vec
@@ -114,9 +150,13 @@ async def embed_text(text: str) -> Optional[List[float]]:
                 logger.warning(f"[VectorService] embedding provider '{name}' is not supported yet; skipping")
         except Exception as e:
             logger.warning(f"[VectorService] embedding via '{name}' failed, trying next provider: {e}")
+    # Safe local E5 fallback if pool fetch returned nothing
+    vec = await _embed_local(text, is_query=is_query)
+    if vec:
+        return vec
     logger.error(
-        "[VectorService] No working embedding provider. Add an active 'embedding' provider with an "
-        "API key in Admin → AI Models."
+        "[VectorService] No working embedding provider. Add an active 'embedding' provider "
+        "in Admin -> AI Models."
     )
     return None
 
@@ -156,7 +196,7 @@ async def semantic_search(
     min_score: float = 0.45,
 ) -> List[Dict[str, Any]]:
     """Embed a child's query and run cosine-similarity search against pgvector."""
-    query_vec = await embed_text(query)
+    query_vec = await embed_text(query, is_query=True)
     if not query_vec:
         return []
     url = f"{API_BASE_URL}/api/kids/rag/search"

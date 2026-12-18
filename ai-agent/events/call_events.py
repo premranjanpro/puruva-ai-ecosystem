@@ -134,6 +134,17 @@ class CallLifecycleHandler:
                                 from core.observability import log_study_usage
                                 item_type = str(payload.get("item_type") or payload.get("domain") or "study").strip()
                                 duration_sec = int(payload.get("duration_seconds") or 0)
+                                if self.tools_ctx and hasattr(self.tools_ctx, "persist_structured_turn"):
+                                    self.tools_ctx.persist_structured_turn(
+                                        role="user",
+                                        content=f"Opened Study Card: {title}",
+                                        source="voice",
+                                        msg_type="study_card",
+                                        payload_obj=payload,
+                                        agent_task="study_item_opened",
+                                        tool_name=item_type or "study_card",
+                                        tool_reason="Child manually tapped study item during voice call",
+                                    )
                                 asyncio.create_task(log_study_usage(
                                     item_id=item_id,
                                     user_id=user_id,
@@ -201,6 +212,17 @@ class CallLifecycleHandler:
                         self.watchdog.on_user_interaction("screen_tap")
                     opt_id = payload.get("selected_option_id") or payload.get("option_index")
                     opt_text = payload.get("selected_option_text") or payload.get("option_text")
+                    if str(opt_id) != "sheet_timeout" and comp not in ("visual_image_quiz", "") and p_type != "quiz_answer" and self.tools_ctx and hasattr(self.tools_ctx, "persist_structured_turn"):
+                        self.tools_ctx.persist_structured_turn(
+                            role="user",
+                            content=f"Selected: {opt_text or opt_id}",
+                            source="voice",
+                            msg_type="quiz_answer",
+                            payload_obj=payload,
+                            agent_task="bottom_sheet_tap",
+                            tool_name=comp or "interactive_sheet",
+                            tool_reason="Child tapped an option on the Voice bottom sheet",
+                        )
                     if str(opt_id) == "sheet_timeout" and hasattr(self, "tools_ctx") and hasattr(self.tools_ctx, "handle_bottom_sheet_closure"):
                         async def _handle_timeout():
                             try:
@@ -262,74 +284,6 @@ class CallLifecycleHandler:
                             except Exception as ex:
                                 logger.error(f"[CallLifecycle] Visual quiz tap error: {ex}")
                         asyncio.create_task(_handle_visual_quiz_tap())
-                    elif p_type == "topic_request":
-                        if self.watchdog:
-                            self.watchdog.on_user_interaction("topic_tap")
-                        topic = str(payload.get("topic") or "").lower()
-                        title = payload.get("title", "")
-                        explanation = payload.get("explanation") or payload.get("speech") or ""
-                        question = payload.get("question") or payload.get("selected_question") or title
-
-                        async def _handle_topic():
-                            try:
-                                speech = ""
-                                if explanation:
-                                    speech = f"Arrey waah! Kitna pyara sawaal poochha aapne! {explanation}"
-                                elif "curiosity" in topic:
-                                    if hasattr(self.tools_ctx, "answer_kids_curiosity"):
-                                        speech = await self.tools_ctx.answer_kids_curiosity(question_or_topic=question)
-                                    else:
-                                        speech = f"Arrey waah! {question} ke baare mein jaante hain!"
-                                elif "tic_tac_toe" in topic or "game" in topic:
-                                    if hasattr(self.tools_ctx, "play_tic_tac_toe"):
-                                        speech = await self.tools_ctx.play_tic_tac_toe(action="start")
-                                    else:
-                                        speech = "Chalo Zero-Kaata khelte hain! Aap ho X aur main hoon O!"
-                                elif "memory" in topic:
-                                    if hasattr(self.tools_ctx, "play_memory_game"):
-                                        speech = await self.tools_ctx.play_memory_game(action="start")
-                                    else:
-                                        speech = "Chalo animal memory match khelte hain!"
-                                elif "abcd" in topic or "alphabet" in topic:
-                                    if hasattr(self.tools_ctx, "show_alphabet_flashcard"):
-                                        speech = await self.tools_ctx.show_alphabet_flashcard(letter="A")
-                                    else:
-                                        speech = "Chalo A for Apple aur B for Ball seekhte hain! A makes the sound Ah! Can you say Ah?"
-                                elif "story" in topic or "kahani" in topic:
-                                    if hasattr(self.tools_ctx, "narrate_story"):
-                                        speech = await self.tools_ctx.narrate_story(topic="Sher aur Chuha")
-                                    else:
-                                        speech = "Ek jungle mein ek bada sher rehta tha aur ek chhota chuha! Ek din chuhe ne sher ki jaan bachayi!"
-                                elif "math" in topic or "quiz" in topic:
-                                    if hasattr(self.tools_ctx, "start_visual_image_quiz"):
-                                        speech = await self.tools_ctx.start_visual_image_quiz(topic="random")
-                                    else:
-                                        speech = "Chalo ek mazedaar quiz khelte hain! Screen par dekho aur sahi answer batao!"
-                                elif "rhyme" in topic or "song" in topic:
-                                    if hasattr(self.tools_ctx, "recite_rhyme"):
-                                        speech = await self.tools_ctx.recite_rhyme(title="Chanda Mama Door Ke")
-                                    else:
-                                        speech = "Chanda mama door ke, puye pakaayein boor ke! Aap khaao thaali mein, munne ko do pyaali mein!"
-                                elif "habit" in topic or "good" in topic:
-                                    if hasattr(self.tools_ctx, "teach_good_habit"):
-                                        speech = await self.tools_ctx.teach_good_habit()
-                                    else:
-                                        speech = "Har roz subah jaldi uthkar brush karna chahiye aur sabko Good Morning bolna chahiye!"
-                                elif "hindi" in topic:
-                                    if hasattr(self.tools_ctx, "teach_hindi_varnamala"):
-                                        speech = await self.tools_ctx.teach_hindi_varnamala(letter="क")
-                                    else:
-                                        speech = "क से कमल, हमारा राष्ट्रीय फूल! ख से खरगोश, प्यारा-प्यारा गाजर खाने वाला!"
-                                else:
-                                    if hasattr(self.tools_ctx, "start_visual_image_quiz"):
-                                        speech = await self.tools_ctx.start_visual_image_quiz(topic=topic)
-                                    else:
-                                        speech = f"Waah! Chalo {title} shuru karte hain!"
-                                if speech and self.agent and hasattr(self.agent, "say"):
-                                    await self.agent.say(speech, allow_interruptions=True)
-                            except Exception as ex:
-                                logger.error(f"[CallLifecycle] topic_request error: {ex}")
-                        asyncio.create_task(_handle_topic())
                     elif comp == "tic_tac_toe" and hasattr(self, "tools_ctx") and hasattr(self.tools_ctx, "play_tic_tac_toe"):
                         async def _handle_ttt():
                             try:
@@ -612,6 +566,74 @@ class CallLifecycleHandler:
                         asyncio.create_task(_handle_sing())
                     elif hasattr(self, "tools_ctx") and self.tools_ctx and hasattr(self.tools_ctx, "validate_quiz_answer"):
                         asyncio.create_task(self.tools_ctx.validate_quiz_answer(f"Option {opt_id}"))
+                elif p_type == "topic_request":
+                    if self.watchdog:
+                        self.watchdog.on_user_interaction("topic_tap")
+                    topic = str(payload.get("topic") or "").lower()
+                    title = payload.get("title", "")
+                    explanation = payload.get("explanation") or payload.get("speech") or ""
+                    question = payload.get("question") or payload.get("selected_question") or title
+
+                    async def _handle_topic():
+                        try:
+                            speech = ""
+                            if explanation:
+                                speech = f"Arrey waah! Kitna pyara sawaal poochha aapne! {explanation}"
+                            elif "curiosity" in topic:
+                                if hasattr(self.tools_ctx, "answer_kids_curiosity"):
+                                    speech = await self.tools_ctx.answer_kids_curiosity(question_or_topic=question)
+                                else:
+                                    speech = f"Arrey waah! {question} ke baare mein jaante hain!"
+                            elif "tic_tac_toe" in topic or "game" in topic:
+                                if hasattr(self.tools_ctx, "play_tic_tac_toe"):
+                                    speech = await self.tools_ctx.play_tic_tac_toe(action="start")
+                                else:
+                                    speech = "Chalo Zero-Kaata khelte hain! Aap ho X aur main hoon O!"
+                            elif "memory" in topic:
+                                if hasattr(self.tools_ctx, "play_memory_game"):
+                                    speech = await self.tools_ctx.play_memory_game(action="start")
+                                else:
+                                    speech = "Chalo animal memory match khelte hain!"
+                            elif "abcd" in topic or "alphabet" in topic:
+                                if hasattr(self.tools_ctx, "show_alphabet_flashcard"):
+                                    speech = await self.tools_ctx.show_alphabet_flashcard(letter="A")
+                                else:
+                                    speech = "Chalo A for Apple aur B for Ball seekhte hain! A makes the sound Ah! Can you say Ah?"
+                            elif "story" in topic or "kahani" in topic:
+                                if hasattr(self.tools_ctx, "narrate_story"):
+                                    speech = await self.tools_ctx.narrate_story(topic="Sher aur Chuha")
+                                else:
+                                    speech = "Ek jungle mein ek bada sher rehta tha aur ek chhota chuha! Ek din chuhe ne sher ki jaan bachayi!"
+                            elif "math" in topic or "quiz" in topic:
+                                if hasattr(self.tools_ctx, "start_visual_image_quiz"):
+                                    speech = await self.tools_ctx.start_visual_image_quiz(topic="random")
+                                else:
+                                    speech = "Chalo ek mazedaar quiz khelte hain! Screen par dekho aur sahi answer batao!"
+                            elif "rhyme" in topic or "song" in topic:
+                                if hasattr(self.tools_ctx, "recite_rhyme"):
+                                    speech = await self.tools_ctx.recite_rhyme(title="Chanda Mama Door Ke")
+                                else:
+                                    speech = "Chanda mama door ke, puye pakaayein boor ke! Aap khaao thaali mein, munne ko do pyaali mein!"
+                            elif "habit" in topic or "good" in topic:
+                                if hasattr(self.tools_ctx, "teach_good_habit"):
+                                    speech = await self.tools_ctx.teach_good_habit()
+                                else:
+                                    speech = "Har roz subah jaldi uthkar brush karna chahiye aur sabko Good Morning bolna chahiye!"
+                            elif "hindi" in topic:
+                                if hasattr(self.tools_ctx, "teach_hindi_varnamala"):
+                                    speech = await self.tools_ctx.teach_hindi_varnamala(letter="क")
+                                else:
+                                    speech = "क से कमल, हमारा राष्ट्रीय फूल! ख से खरगोश, प्यारा-प्यारा गाजर खाने वाला!"
+                            else:
+                                if hasattr(self.tools_ctx, "start_visual_image_quiz"):
+                                    speech = await self.tools_ctx.start_visual_image_quiz(topic=topic)
+                                else:
+                                    speech = f"Waah! Chalo {title} shuru karte hain!"
+                            if speech and self.agent and hasattr(self.agent, "say"):
+                                await self.agent.say(speech, allow_interruptions=True)
+                        except Exception as ex:
+                            logger.error(f"[CallLifecycle] topic_request error: {ex}")
+                    asyncio.create_task(_handle_topic())
                 elif p_type in ["interactive_ui_dismissed", "interactive_ui_timeout"]:
                     comp = payload.get("component", "media")
                     if hasattr(self.tools_ctx, "cancel_quiz_timer"):
@@ -634,18 +656,22 @@ class CallLifecycleHandler:
                 logger.debug(f"[CallLifecycle] Notice on data packet parse: {e}")
 
         # 5. Start background dialogue synchronizer
+        self._last_synced_idx = 0
         self._sync_task = asyncio.create_task(self._sync_turns_periodically())
+
+    async def _flush_pending_turns(self):
+        """Flushes any unsynced dialogue turns immediately to backend."""
+        while self._last_synced_idx < len(self.session.turns):
+            turn = self.session.turns[self._last_synced_idx]
+            self._last_synced_idx += 1
+            await self._append_single_turn(turn["role"], turn["content"], turn.get("telemetry"))
 
     async def _sync_turns_periodically(self):
         """Syncs dialogue turns to backend every 2.5 seconds to guarantee zero transcript loss."""
-        last_synced_idx = 0
         while not self.disconnect_event.is_set():
             try:
                 await asyncio.sleep(2.5)
-                while last_synced_idx < len(self.session.turns):
-                    turn = self.session.turns[last_synced_idx]
-                    last_synced_idx += 1
-                    await self._append_single_turn(turn["role"], turn["content"], turn.get("telemetry"))
+                await self._flush_pending_turns()
             except asyncio.CancelledError:
                 break
             except Exception as e:
@@ -661,6 +687,8 @@ class CallLifecycleHandler:
             "personaId": self.session.persona_id,
             "role": role,
             "content": content,
+            "source": "voice",
+            "msgType": "text",
         }
         if telemetry and isinstance(telemetry, dict):
             mapping = {
@@ -759,8 +787,12 @@ class CallLifecycleHandler:
             logger.error(f"[CallLifecycle] Error in _finalize_learning_report: {e}")
 
     async def wait_for_disconnect(self):
-        """Awaits call termination and cleans up background sync."""
+        """Awaits call termination, flushes remaining turns, and cleans up background sync."""
         await self.disconnect_event.wait()
+        try:
+            await self._flush_pending_turns()
+        except Exception as e:
+            logger.debug(f"[CallLifecycle] Final turn flush notice: {e}")
         await self._finalize_learning_report()
         if self._sync_task:
             self._sync_task.cancel()
