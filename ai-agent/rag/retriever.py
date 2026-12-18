@@ -5,6 +5,7 @@ Serves as the unified retrieval layer for LLM prompts, tool execution, and dynam
 
 import os
 import logging
+import threading
 from typing import List, Dict, Any, Optional
 
 from rag.embeddings import FastSemanticEmbedder
@@ -17,6 +18,7 @@ class RagRetriever:
     """Singleton RAG Retriever with in-memory semantic search."""
 
     _instance: Optional["RagRetriever"] = None
+    _instance_lock = threading.Lock()
 
     def __init__(self, data_dir: Optional[str] = None):
         if not data_dir:
@@ -29,9 +31,16 @@ class RagRetriever:
         self._initialize()
 
     @classmethod
+    def peek_instance(cls) -> Optional["RagRetriever"]:
+        """Returns the initialized singleton without blocking cold-start indexing."""
+        return cls._instance
+
+    @classmethod
     def get_instance(cls, data_dir: Optional[str] = None) -> "RagRetriever":
         if cls._instance is None:
-            cls._instance = cls(data_dir)
+            with cls._instance_lock:
+                if cls._instance is None:
+                    cls._instance = cls(data_dir)
         return cls._instance
 
     def _initialize(self):

@@ -80,13 +80,24 @@ class CreateAdventureRequest(BaseModel):
 
 @app.get("/health")
 async def health() -> Dict[str, Any]:
-    retriever = RagRetriever.get_instance()
+    tools = await get_default_tool_client().list_tools()
+    retriever = RagRetriever.peek_instance()
+    if retriever is None:
+        return {
+            "status": "ok",
+            "rag_indexed": False,
+            "rag_initializing": True,
+            "rag_chunks": 0,
+            "embedding_backend": "initializing",
+            "embedding_dim": 384,
+            "mcp_tools": tools,
+        }
     embedder = getattr(retriever, "embedder", None)
     dense_active = getattr(embedder, "_dense_model", None) is not None
-    tools = await get_default_tool_client().list_tools()
     return {
         "status": "ok",
         "rag_indexed": retriever.is_indexed,
+        "rag_initializing": not retriever.is_indexed,
         "rag_chunks": retriever.store.count(),
         "embedding_backend": "dense_multilingual" if dense_active else "deterministic_local",
         "embedding_dim": getattr(embedder, "dim", 128),
@@ -139,8 +150,11 @@ async def chat_endpoint(req: TextChatRequest) -> Dict[str, Any]:
 
 @app.post("/rag/search")
 async def rag_search(req: RagSearchRequest) -> Dict[str, Any]:
-    retriever = RagRetriever.get_instance()
-    matches = retriever.retrieve(query=req.query, category=req.category, top_k=req.top_k)
+    import asyncio
+    retriever = await asyncio.to_thread(RagRetriever.get_instance)
+    matches = await asyncio.to_thread(
+        retriever.retrieve, query=req.query, category=req.category, top_k=req.top_k
+    )
     return {"success": True, "matches": matches}
 
 
