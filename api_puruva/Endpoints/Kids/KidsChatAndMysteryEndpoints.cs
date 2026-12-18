@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.Caching.Memory;
 using PruvaVoice.Api.Hubs;
 
 namespace PruvaVoice.Api.Endpoints.Kids;
@@ -348,22 +349,41 @@ public static class KidsChatAndMysteryEndpoints
             return item is null ? Results.NotFound(new { error = "No matching item" }) : Results.Ok(item);
         });
 
-        app.MapPost("/api/kids/tts", async ([FromBody] JsonElement body, IHttpClientFactory httpFactory) =>
+        app.MapPost("/api/kids/tts", async ([FromBody] JsonElement body, IHttpClientFactory httpFactory, IMemoryCache cache) =>
         {
-            var text = body.TryGetProperty("text", out var tEl) ? tEl.GetString() : "";
-            var voice = body.TryGetProperty("voice", out var vEl) ? vEl.GetString() : "hi-IN-SwaraNeural";
+            var text = (body.TryGetProperty("text", out var tEl) ? tEl.GetString() : "")?.Trim() ?? "";
+            var voice = (body.TryGetProperty("voice", out var vEl) ? vEl.GetString() : "hi-IN-SwaraNeural")?.Trim() ?? "hi-IN-SwaraNeural";
             if (string.IsNullOrWhiteSpace(text))
                 return Results.BadRequest(new { error = "text is required" });
 
-            var client = httpFactory.CreateClient();
-            client.Timeout = TimeSpan.FromSeconds(15);
-            var aiBrainUrl = Environment.GetEnvironmentVariable("AI_AGENT_HTTP_URL") ?? "http://ai-brain:8090";
-            var resp = await client.PostAsJsonAsync($"{aiBrainUrl.TrimEnd('/')}/tts", new { text, voice });
-            if (!resp.IsSuccessStatusCode)
-                return Results.StatusCode((int)resp.StatusCode);
+            var cacheKey = $"kids_tts_{voice}_{text}";
+            if (cache.TryGetValue(cacheKey, out byte[]? cachedBytes) && cachedBytes is { Length: > 0 })
+                return Results.File(cachedBytes, "audio/mpeg");
 
-            var audioBytes = await resp.Content.ReadAsByteArrayAsync();
-            return Results.File(audioBytes, "audio/mpeg");
+            try
+            {
+                var client = httpFactory.CreateClient();
+                client.Timeout = TimeSpan.FromSeconds(22);
+                var aiBrainUrl = Environment.GetEnvironmentVariable("AI_AGENT_HTTP_URL") ?? "http://ai-brain:8090";
+                var resp = await client.PostAsJsonAsync($"{aiBrainUrl.TrimEnd('/')}/tts", new { text, voice });
+                if (!resp.IsSuccessStatusCode)
+                    return Results.StatusCode((int)resp.StatusCode);
+
+                var audioBytes = await resp.Content.ReadAsByteArrayAsync();
+                if (audioBytes.Length > 0 && text.Length <= 220)
+                {
+                    cache.Set(cacheKey, audioBytes, TimeSpan.FromMinutes(30));
+                }
+                return Results.File(audioBytes, "audio/mpeg");
+            }
+            catch (TaskCanceledException)
+            {
+                return Results.StatusCode(504);
+            }
+            catch (Exception)
+            {
+                return Results.StatusCode(502);
+            }
         }).WithTags("KidsChat");
 
         chat.MapPost("/answer", async ([FromBody] ChatAnswerRequest req, IDbConnection db) =>

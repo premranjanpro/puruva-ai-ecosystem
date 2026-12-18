@@ -33,6 +33,22 @@ class KnowledgeIndexer:
         # Index unified typed sync collections from PostgreSQL
         cls._index_from_kids_client(client, vector_store)
 
+        if vector_store.count() - initial_count < 60:
+            # Offline/test fallback: index CurriculumLoader lessons so RAG always has kids curriculum chunks
+            from rag.curriculum_loader import CurriculumLoader
+            fallback_lessons = CurriculumLoader().load_all_lessons()
+            fb_batch = [
+                {
+                    "doc_id": f"fb_{it['topic_id']}",
+                    "text": f"{it['title']} {it['content']}",
+                    "category": "kids",
+                    "metadata": {"source_table": "offline_curriculum", "item_id": it["topic_id"]},
+                }
+                for it in fallback_lessons
+            ]
+            if fb_batch:
+                vector_store.add_documents(fb_batch)
+
         # Index non-kids persona/adult JSON files if present under data/romantic or data/younger
         cls._index_optional_persona_file(os.path.join(data_dir, "romantic", "shayari_and_poetry.json"), "romantic", vector_store)
         cls._index_optional_persona_file(os.path.join(data_dir, "romantic", "romantic_songs.json"), "romantic", vector_store)

@@ -177,6 +177,12 @@ public static class UpiRechargeEndpoints
         // 2. Admin retrieves all UPI recharge requests
         app.MapGet("/api/admin/payments/upi-requests", async (string? status, IDbConnection db) =>
         {
+            await db.ExecuteAsync(@"
+                ALTER TABLE upi_recharge_request ADD COLUMN IF NOT EXISTS receipt_image_url TEXT NULL;
+                ALTER TABLE upi_recharge_request ADD COLUMN IF NOT EXISTS upi_id TEXT NULL;
+                ALTER TABLE upi_recharge_request ADD COLUMN IF NOT EXISTS business_name TEXT NULL;
+                ALTER TABLE upi_recharge_request ADD COLUMN IF NOT EXISTS admin_note TEXT NULL;
+                ALTER TABLE upi_recharge_request ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ NULL;");
             var sql = @"
                 SELECT 
                     r.id,
@@ -186,11 +192,11 @@ public static class UpiRechargeEndpoints
                     u.profile_icon,
                     r.amount,
                     r.utr_number,
-                    r.receipt_image_url,
+                    COALESCE(r.receipt_image_url, r.screenshot_url) AS receipt_image_url,
                     r.upi_id,
                     r.business_name,
                     r.status,
-                    r.admin_note,
+                    COALESCE(r.admin_note, r.admin_notes) AS admin_note,
                     r.reviewed_at,
                     r.created_at,
                     r.updated_at

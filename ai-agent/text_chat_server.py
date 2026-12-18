@@ -227,8 +227,14 @@ class TtsRequest(BaseModel):
     rate: str = "+0%"
 
 
+from collections import OrderedDict
+_TTS_CACHE: "OrderedDict[tuple[str, str, str], bytes]" = OrderedDict()
+_TTS_CACHE_MAX = 150
+
+
 @app.post("/tts")
 async def synthesize_tts(req: TtsRequest):
+    import asyncio
     from fastapi import Response
     import edge_tts
 
@@ -236,12 +242,34 @@ async def synthesize_tts(req: TtsRequest):
     if not text:
         return Response(content=b"", media_type="audio/mpeg", status_code=400)
 
-    communicate = edge_tts.Communicate(text, req.voice or "en-IN-NeerjaNeural", rate=req.rate or "+0%")
-    chunks = []
-    async for chunk in communicate.stream():
-        if chunk.get("type") == "audio":
-            chunks.append(chunk["data"])
-    return Response(content=b"".join(chunks), media_type="audio/mpeg")
+    voice = (req.voice or "en-IN-NeerjaNeural").strip()
+    rate = (req.rate or "+0%").strip()
+    cache_key = (text, voice, rate)
+    cached = _TTS_CACHE.get(cache_key)
+    if cached:
+        _TTS_CACHE.move_to_end(cache_key)
+        return Response(content=cached, media_type="audio/mpeg")
+
+    async def _synth() -> bytes:
+        communicate = edge_tts.Communicate(text, voice, rate=rate)
+        chunks = []
+        async for chunk in communicate.stream():
+            if chunk.get("type") == "audio":
+                chunks.append(chunk["data"])
+        return b"".join(chunks)
+
+    try:
+        audio_bytes = await asyncio.wait_for(_synth(), timeout=18.0)
+    except asyncio.TimeoutError:
+        return Response(content=b"", media_type="audio/mpeg", status_code=504)
+    except Exception:
+        return Response(content=b"", media_type="audio/mpeg", status_code=502)
+
+    if audio_bytes:
+        _TTS_CACHE[cache_key] = audio_bytes
+        if len(_TTS_CACHE) > _TTS_CACHE_MAX:
+            _TTS_CACHE.popitem(last=False)
+    return Response(content=audio_bytes, media_type="audio/mpeg")
 
 
 @app.post("/rag/evaluate")

@@ -31,14 +31,15 @@ class TestPhase2AiStack(unittest.TestCase):
             suggest_companion_activity,
         )
 
+        import asyncio
         godot_cmd = json.loads(emit_godot_world_command(world="zoo", action="enter_world", target="lion_area"))
         self.assertEqual(godot_cmd["world"], "zoo")
         self.assertEqual(godot_cmd["destination"], "lion_area")
 
-        rag_res = json.loads(search_knowledge(query="lion", category="kids", top_k=2))
+        rag_res = json.loads(asyncio.run(search_knowledge(query="lion", category="kids", top_k=2)))
         self.assertIn("matches", rag_res)
 
-        game_res = json.loads(suggest_companion_activity(mood="playful", preference="game"))
+        game_res = json.loads(asyncio.run(suggest_companion_activity(mood="playful", preference="game")))
         self.assertEqual(game_res["type"], "game_invite")
         self.assertIn("id", game_res["game"])
 

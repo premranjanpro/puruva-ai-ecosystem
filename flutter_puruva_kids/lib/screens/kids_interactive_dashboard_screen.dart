@@ -62,7 +62,6 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
   bool _isConnecting = true;
   bool _isMuted = false;
   bool _isSpeakerOn = true;
-  bool _isCallControlsExpanded = false;
   bool _isAiPaused = false;
   bool _isAiSpeaking = false;
   bool _isUserSpeaking = false;
@@ -188,6 +187,11 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
         setState(() {
           _celebrationController.totalStars += stars;
         });
+      }
+      final mType = (msg['msg_type'] ?? msg['msgType'] ?? 'text').toString();
+      if (mType == 'mystery_box' && (ModalRoute.of(context)?.isCurrent ?? false)) {
+        _openMysteryBox();
+        return;
       }
       final txt = (msg['content'] ?? msg['text'] ?? 'New message from Puruva').toString();
       ScaffoldMessenger.of(context).showSnackBar(
@@ -772,235 +776,6 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
       await Hardware.instance.setSpeakerphoneOn(nextState);
     } catch (_) {}
     setState(() => _isSpeakerOn = nextState);
-  }
-
-  Widget _buildRoundButton({
-    required IconData icon,
-    required bool isActive,
-    required Color activeColor,
-    required String label,
-    required VoidCallback onTap,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: isActive ? activeColor.withOpacity(0.25) : Colors.white.withOpacity(0.08),
-              border: Border.all(
-                color: isActive ? activeColor : Colors.white.withOpacity(0.14),
-                width: 1.2,
-              ),
-            ),
-            child: Icon(icon, color: isActive ? activeColor : Colors.white, size: 20),
-          ),
-          const SizedBox(height: 3),
-          Text(label, style: const TextStyle(color: Colors.white60, fontSize: 10, fontWeight: FontWeight.w500)),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildMiniControlButton({
-    required IconData icon,
-    required bool isActive,
-    required Color activeColor,
-    required VoidCallback onTap,
-    double size = 32,
-    double iconSize = 16,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: isActive ? activeColor.withOpacity(0.28) : Colors.white.withOpacity(0.09),
-          border: Border.all(
-            color: isActive ? activeColor : Colors.white.withOpacity(0.18),
-            width: 1.2,
-          ),
-          boxShadow: isActive
-              ? [BoxShadow(color: activeColor.withOpacity(0.35), blurRadius: 6, offset: const Offset(0, 1))]
-              : null,
-        ),
-        child: Icon(icon, color: isActive ? activeColor : Colors.white, size: iconSize),
-      ),
-    );
-  }
-
-  Widget _buildMiniCallButton({double size = 38, double iconSize = 19}) {
-    return GestureDetector(
-      onTap: _isConnected ? () => _disconnectCall(showSummary: true) : _connectToLiveKit,
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: _isConnected ? const Color(0xffef4444) : const Color(0xff10b981),
-          boxShadow: [
-            BoxShadow(
-              color: (_isConnected ? const Color(0xffef4444) : const Color(0xff10b981)).withOpacity(0.45),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Icon(
-          _isConnected ? Icons.call_end_rounded : Icons.call_rounded,
-          color: Colors.white,
-          size: iconSize,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildFloatingCallControls() {
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 240),
-      transitionBuilder: (child, animation) {
-        return FadeTransition(
-          opacity: animation,
-          child: ScaleTransition(
-            scale: animation,
-            alignment: Alignment.bottomRight,
-            child: child,
-          ),
-        );
-      },
-      child: !_isCallControlsExpanded
-          ? GestureDetector(
-              key: const ValueKey('collapsed_call_btn'),
-              onTap: () {
-                HapticFeedback.selectionClick();
-                setState(() => _isCallControlsExpanded = true);
-              },
-              child: Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: const LinearGradient(
-                    colors: [Color(0xff3b82f6), Color(0xff8b5cf6)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xff8b5cf6).withOpacity(0.55),
-                      blurRadius: 10,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
-                  border: Border.all(color: Colors.white.withOpacity(0.35), width: 1.5),
-                ),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    const Icon(
-                      Icons.call_rounded,
-                      color: Colors.white,
-                      size: 20,
-                    ),
-                    if (_isMuted)
-                      Positioned(
-                        top: 3,
-                        right: 3,
-                        child: Container(
-                          width: 9,
-                          height: 9,
-                          decoration: const BoxDecoration(
-                            color: Colors.amber,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            )
-          : Container(
-              key: const ValueKey('expanded_call_panel_vertical'),
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xf5161233), Color(0xf5281b4d)],
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                ),
-                borderRadius: BorderRadius.circular(28),
-                border: Border.all(color: Colors.white.withOpacity(0.25), width: 1.2),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0xaa000000),
-                    blurRadius: 16,
-                    offset: Offset(0, 4),
-                  ),
-                  BoxShadow(
-                    color: Color(0x448b5cf6),
-                    blurRadius: 10,
-                  ),
-                ],
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // 1. Speaker Toggle Button (Top)
-                  _buildMiniControlButton(
-                    icon: _isSpeakerOn ? Icons.volume_up_rounded : Icons.phone_in_talk_rounded,
-                    isActive: _isSpeakerOn,
-                    activeColor: const Color(0xff8b5cf6),
-                    onTap: _toggleSpeaker,
-                    size: 38,
-                    iconSize: 19,
-                  ),
-                  const SizedBox(height: 8),
-
-                  // 2. Mute Button (Middle)
-                  _buildMiniControlButton(
-                    icon: _isMuted ? Icons.mic_off_rounded : Icons.mic_rounded,
-                    isActive: _isMuted,
-                    activeColor: Colors.amber,
-                    onTap: _toggleMute,
-                    size: 38,
-                    iconSize: 19,
-                  ),
-                  const SizedBox(height: 8),
-
-                  // 3. Call End / Reconnect Button
-                  _buildMiniCallButton(size: 38, iconSize: 19),
-                  const SizedBox(height: 8),
-
-                  // 4. Collapse / Close Button (Bottom, in place of trigger)
-                  GestureDetector(
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      setState(() => _isCallControlsExpanded = false);
-                    },
-                    child: Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: Colors.white.withOpacity(0.14),
-                      ),
-                      child: const Icon(
-                        Icons.close_rounded,
-                        color: Colors.white70,
-                        size: 18,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-    );
   }
 
   void _promptParentMathUnlock(BuildContext context) {

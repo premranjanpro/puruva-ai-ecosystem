@@ -532,6 +532,53 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
     _speakNeural(text);
   }
 
+  void _openImageLightbox(String url, String title) {
+    if (url.isEmpty) return;
+    showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: const Color(0xFF0D1117),
+        insetPadding: const EdgeInsets.all(16),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 8, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title.isNotEmpty ? title : 'Image Preview',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded, color: Colors.white70),
+                    onPressed: () => Navigator.of(ctx).pop(),
+                  ),
+                ],
+              ),
+            ),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 420),
+              child: InteractiveViewer(
+                minScale: 0.8,
+                maxScale: 4.0,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+                  child: Image.network(url, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _triggerFireworks(int starsAdded) {
     _stars.value += starsAdded;
     _fireworkStars.value = starsAdded;
@@ -1122,9 +1169,12 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
               const Text('👨‍🏫 Puruva Admin', style: TextStyle(color: Color(0xFFF472B6), fontSize: 10.5, fontWeight: FontWeight.w700)),
               if (imgSrc.isNotEmpty) ...[
                 const SizedBox(height: 6),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: Image.network(imgSrc, height: 170, width: double.infinity, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+                GestureDetector(
+                  onTap: () => _openImageLightbox(imgSrc, caption.isNotEmpty ? caption : '🖼️ Puruva Image'),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.network(imgSrc, height: 170, width: double.infinity, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+                  ),
                 ),
               ],
               if (caption.isNotEmpty) ...[
@@ -1234,9 +1284,12 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
               ),
               if (imgSrc.isNotEmpty) ...[
                 const SizedBox(height: 8),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: Image.network(imgSrc, height: 140, width: double.infinity, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+                GestureDetector(
+                  onTap: () => _openImageLightbox(imgSrc, '🎨 $title'),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.network(imgSrc, height: 140, width: double.infinity, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+                  ),
                 ),
               ],
               if (fb.isNotEmpty) ...[

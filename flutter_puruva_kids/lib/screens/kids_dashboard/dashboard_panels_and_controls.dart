@@ -506,33 +506,6 @@ extension _DashboardPanelsAndControlsExt on _KidsInteractiveDashboardScreenState
     );
   }
 
-  Color _getHeaderBadgeColor() {
-    if (_isMenuOpen) return const Color(0xffa855f7);
-    if (_activeQuizQuestionData != null) return const Color(0xfff97316);
-    if (_activeInteractiveSheetData != null) return const Color(0xff06b6d4);
-    if (_isAiSpeaking) return const Color(0xffec4899);
-    if (_selectedCategory == 'AI Mode') return const Color(0xff3b82f6);
-    return const Color(0xff10b981);
-  }
-
-  String _getHeaderBadgeEmoji() {
-    if (_isMenuOpen) return '🧭';
-    if (_activeQuizQuestionData != null) return '🎯';
-    if (_activeInteractiveSheetData != null) return '✨';
-    if (_isAiSpeaking) return '🎶';
-    if (_selectedCategory == 'AI Mode') return '🤖';
-    return '👂';
-  }
-
-  String _getHeaderBadgeTitle() {
-    if (_isMenuOpen) return 'Puruva Menu';
-    if (_activeQuizQuestionData != null) return 'Live Quiz Arena';
-    if (_activeInteractiveSheetData != null) return 'Interactive Activity';
-    if (_isAiSpeaking) return 'Puruva AI Speaking';
-    if (_selectedCategory == 'AI Mode') return 'AI Mode • Ask Anything';
-    return 'Listening to You';
-  }
-
   Widget _buildRightPanelContent() {
     // 1. Menu view if user opened the menu
     if (_isMenuOpen) {
@@ -1082,49 +1055,4 @@ extension _DashboardPanelsAndControlsExt on _KidsInteractiveDashboardScreenState
       ),
     );
   }
-
-  Widget _buildSyncedNotificationPill(Map<String, dynamic> notif) {
-    final emoji = (notif['emoji'] ?? '🔔').toString();
-    final title = (notif['title'] ?? '').toString();
-    final body = (notif['body'] ?? '').toString();
-    final actionType = (notif['action_type'] ?? 'open_dashboard').toString();
-    return GestureDetector(
-      onTap: () {
-        HapticFeedback.lightImpact();
-        if (actionType == 'open_mystery_box') {
-          _openMysteryBox();
-        } else if (actionType == 'open_adventure') {
-          Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => AdventureMapScreen(callId: _currentCallId)),
-          );
-        } else {
-          _speakText('$title. $body');
-        }
-      },
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: const Color(0x22fbbf24),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: const Color(0x55fbbf24)),
-        ),
-        child: Row(
-          children: [
-            Text(emoji, style: const TextStyle(fontSize: 14)),
-            const SizedBox(width: 7),
-            Expanded(
-              child: Text(
-                '$title — $body',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Color(0xfffde68a), fontSize: 11.5, fontWeight: FontWeight.w600),
-              ),
-            ),
-            const Icon(Icons.chevron_right_rounded, color: Color(0xfffbbf24), size: 16),
-          ],
-        ),
-      ),
-    );
-  }
-
 }

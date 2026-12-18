@@ -57,6 +57,9 @@ class CallUsageTracker:
         return round(stt_cost + tts_cost + llm_cost, 4)
 
     async def flush(self, billed_amount: float = 0.0) -> bool:
+        if "kids" in str(self.persona_id or "").lower():
+            logger.debug(f"[BillingReporter] Skipping wallet billing flush for free kids persona={self.persona_id}")
+            return True
         duration_seconds = max(1, int(time.monotonic() - self.started_at))
         payload = {
             "callId": self.call_id,
@@ -82,6 +85,8 @@ class CallUsageTracker:
             return False
 
     async def start_periodic_tick(self, on_exhausted, interval_seconds: int = 30):
+        if "kids" in str(self.persona_id or "").lower():
+            return
         import asyncio
         while True:
             await asyncio.sleep(interval_seconds)

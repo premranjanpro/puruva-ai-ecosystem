@@ -27,8 +27,13 @@ public static class AdminSettingsEndpoints
         // Get all credentials/integrations (across all tabs: fcm, otp, livekit, payment, upi, model)
         admin.MapGet("/api/admin/integrations", async (string? type, IDbConnection db) =>
         {
+            await db.ExecuteAsync(@"
+                ALTER TABLE integration_credential ADD COLUMN IF NOT EXISTS display_name TEXT NOT NULL DEFAULT '';
+                ALTER TABLE integration_credential ADD COLUMN IF NOT EXISTS priority INT NOT NULL DEFAULT 1;");
             var sql = @"
-                SELECT id, provider_type, provider_name, display_name, config_json, priority, is_active, created_at, updated_at 
+                SELECT id, provider_type, provider_name,
+                       COALESCE(NULLIF(display_name, ''), provider_name, provider_type) AS display_name,
+                       config_json::text AS config_json, priority, is_active, created_at, updated_at 
                 FROM integration_credential 
                 WHERE (@type IS NULL OR provider_type = @type)
                 ORDER BY provider_type, priority ASC, created_at ASC";
@@ -61,8 +66,13 @@ public static class AdminSettingsEndpoints
             string cacheKey = $"{ActiveCredentialsCacheKey}_{type}";
             if (!cache.TryGetValue(cacheKey, out IEnumerable<object>? activeList))
             {
+                await db.ExecuteAsync(@"
+                    ALTER TABLE integration_credential ADD COLUMN IF NOT EXISTS display_name TEXT NOT NULL DEFAULT '';
+                    ALTER TABLE integration_credential ADD COLUMN IF NOT EXISTS priority INT NOT NULL DEFAULT 1;");
                 var sql = @"
-                    SELECT id, provider_type, provider_name, display_name, config_json, priority, is_active
+                    SELECT id, provider_type, provider_name,
+                           COALESCE(NULLIF(display_name, ''), provider_name, provider_type) AS display_name,
+                           config_json::text AS config_json, priority, is_active
                     FROM integration_credential 
                     WHERE provider_type = @type AND is_active = true
                     ORDER BY priority ASC, created_at ASC";

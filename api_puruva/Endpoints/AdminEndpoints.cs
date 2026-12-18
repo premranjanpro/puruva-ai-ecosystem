@@ -32,8 +32,22 @@ public static class AdminEndpoints
         var admin = app.MapGroup("").RequireAuthorization("AdminOnly");
         admin.MapGet("/api/admin/dashboard", async (IDbConnection db) =>
         {
-            var row = await db.QueryFirstOrDefaultAsync("SELECT * FROM v_admin_dashboard");
-            return Results.Ok(row);
+            var hasView = await db.ExecuteScalarAsync<string?>("SELECT to_regclass('public.v_admin_dashboard')::text;");
+            if (!string.IsNullOrEmpty(hasView))
+            {
+                var row = await db.QueryFirstOrDefaultAsync("SELECT * FROM v_admin_dashboard");
+                return Results.Ok(row);
+            }
+
+            var summary = await db.QueryFirstOrDefaultAsync<dynamic>(@"
+                SELECT
+                    (SELECT COUNT(*)::int FROM app_user WHERE role <> 'admin') AS total_users,
+                    (SELECT COUNT(*)::int FROM user_presence WHERE status = 'online' AND updated_at >= now() - interval '2 minutes') AS online_users,
+                    (SELECT COUNT(*)::int FROM call_session) AS total_calls,
+                    (SELECT COUNT(*)::int FROM call_session WHERE status IN ('connected', 'ringing')) AS active_calls,
+                    (SELECT COUNT(*)::int FROM ai_call_message WHERE persona_id LIKE '%kids%' OR persona_id = 'persona_role_kids_learning') AS total_kids_messages,
+                    (SELECT COALESCE(SUM(total_stars), 0)::int FROM kids_learning_progress) AS total_stars_awarded;");
+            return Results.Ok(summary);
         });
 
         admin.MapGet("/api/admin/users", async (IDbConnection db) =>
@@ -154,6 +168,8 @@ public static class AdminEndpoints
 
         admin.MapGet("/api/admin/withdrawals", async (IDbConnection db) =>
         {
+            var reg = await db.ExecuteScalarAsync<string?>("SELECT to_regclass('public.host_withdrawal_request')::text;");
+            if (string.IsNullOrEmpty(reg)) return Results.Ok(Array.Empty<object>());
             var rows = await db.QueryAsync("SELECT wr.*,u.username,pm.upi_id,pm.qr_image_url FROM host_withdrawal_request wr JOIN app_user u ON u.id=wr.host_user_id LEFT JOIN host_payout_method pm ON pm.id=wr.payout_method_id ORDER BY requested_at DESC LIMIT 200");
             return Results.Ok(rows);
         });
@@ -540,6 +556,8 @@ public static class AdminEndpoints
         // Host categories CRUD
         admin.MapGet("/api/admin/categories", async (IDbConnection db) =>
         {
+            var reg = await db.ExecuteScalarAsync<string?>("SELECT to_regclass('public.host_category')::text;");
+            if (string.IsNullOrEmpty(reg)) return Results.Ok(Array.Empty<object>());
             var rows = await db.QueryAsync("SELECT * FROM host_category ORDER BY sort_order, name");
             return Results.Ok(rows);
         });
@@ -588,6 +606,11 @@ public static class AdminEndpoints
         // Notification Campaigns CRUD
         admin.MapGet("/api/admin/notifications", async (IDbConnection db) =>
         {
+            await db.ExecuteAsync(@"
+                ALTER TABLE notification_campaign ADD COLUMN IF NOT EXISTS target_user_id UUID NULL;
+                ALTER TABLE notification_campaign ADD COLUMN IF NOT EXISTS image_url TEXT DEFAULT '';
+                ALTER TABLE notification_campaign ADD COLUMN IF NOT EXISTS target_type VARCHAR(40) DEFAULT 'all';
+                ALTER TABLE notification_campaign ADD COLUMN IF NOT EXISTS schedule_time TIMESTAMPTZ NULL;");
             var rows = await db.QueryAsync("SELECT nc.*, u.username AS target_username FROM notification_campaign nc LEFT JOIN app_user u ON u.id = nc.target_user_id ORDER BY nc.created_at DESC");
             return Results.Ok(rows);
         });

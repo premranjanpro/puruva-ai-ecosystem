@@ -107,7 +107,7 @@ class KidsContentClient:
                             pass
                     return True
         except Exception as e:
-            logger.warning(f"[KidsContentClient] API unreachable; using cached content: {e}")
+            logger.warning(f"[KidsContentClient] API unreachable; using fallback/cached content: {e}")
             return bool(self._questions or self._puzzles or self._stories or self._drawing_sketches)
 
     def _apply_sync_payload(self, data: Dict[str, Any]) -> None:
@@ -134,6 +134,18 @@ class KidsContentClient:
         self._instruments = list(data.get("instruments") or [])
         self._flashcards = list(data.get("flashcards") or [])
         self._keyword_routes = list(data.get("keyword_routes") or [])
+        for cat_item in (data.get("learning_catalog_items") or []):
+            if not isinstance(cat_item, dict):
+                continue
+            enriched = dict(cat_item)
+            enriched.setdefault("source", "api")
+            ctype = str(enriched.get("content_type") or "quiz").lower()
+            if ctype == "story":
+                if not any(s.get("id") == enriched.get("id") for s in self._stories):
+                    self._stories.append(enriched)
+            else:
+                if not any(q.get("id") == enriched.get("id") for q in self._questions):
+                    self._questions.append(enriched)
         logger.info(
             f"🔄 [KidsContentClient] Synced typed API v={self._version}: "
             f"{len(self._questions)} quizzes, {len(self._drawing_sketches)} drawings, "
@@ -147,18 +159,24 @@ class KidsContentClient:
             return True
         self._last_check = now
         import urllib.request
-        url = f"{API_BASE_URL}/api/kids/content/sync"
-        for attempt in range(4):
-            try:
-                with urllib.request.urlopen(url, timeout=15) as resp:
-                    data = json.loads(resp.read().decode("utf-8"))
-                if isinstance(data, dict) and not data.get("up_to_date"):
-                    self._apply_sync_payload(data)
-                return True
-            except Exception as e:
-                logger.warning(f"[KidsContentClient] blocking sync attempt {attempt+1}/4 failed: {e}")
-                if attempt < 3:
-                    time.sleep(2.0)
+        urls = [f"{API_BASE_URL}/api/kids/content/sync"]
+        if "http://api:8080" in API_BASE_URL and "http://localhost:5063/api/kids/content/sync" not in urls:
+            urls.append("http://localhost:5063/api/kids/content/sync")
+        for url in urls:
+            attempts = 4 if url == urls[0] and len(urls) == 1 else 2
+            for attempt in range(attempts):
+                try:
+                    with urllib.request.urlopen(url, timeout=10) as resp:
+                        data = json.loads(resp.read().decode("utf-8"))
+                    if isinstance(data, dict) and not data.get("up_to_date"):
+                        self._apply_sync_payload(data)
+                    return True
+                except Exception as e:
+                    logger.warning(f"[KidsContentClient] blocking sync ({url}) attempt {attempt+1}/{attempts} failed: {e}")
+                    if "getaddrinfo failed" in str(e).lower() or "name or service not known" in str(e).lower():
+                        break
+                    if attempt < attempts - 1:
+                        time.sleep(0.5)
         return False
 
     def match_keyword_route(self, text: str, intent_hint: str = "") -> Optional[Dict[str, Any]]:

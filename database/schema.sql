@@ -674,7 +674,9 @@ CREATE TABLE public.integration_credential (
     is_active boolean DEFAULT true NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     provider_name text DEFAULT 'mock'::text,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    display_name text DEFAULT ''::text NOT NULL,
+    priority integer DEFAULT 1 NOT NULL
 );
 
 
@@ -1666,7 +1668,11 @@ CREATE TABLE public.notification_campaign (
     body text,
     target_role character varying(64) DEFAULT 'all'::character varying,
     status character varying(32) DEFAULT 'sent'::character varying,
-    created_at timestamp with time zone DEFAULT now() NOT NULL
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    target_user_id uuid,
+    image_url text DEFAULT ''::text,
+    target_type character varying(40) DEFAULT 'all'::character varying,
+    schedule_time timestamp with time zone
 );
 
 
@@ -1853,7 +1859,12 @@ CREATE TABLE public.upi_recharge_request (
     screenshot_url text,
     admin_notes text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    receipt_image_url text,
+    upi_id text,
+    business_name text,
+    admin_note text,
+    reviewed_at timestamp with time zone
 );
 
 
