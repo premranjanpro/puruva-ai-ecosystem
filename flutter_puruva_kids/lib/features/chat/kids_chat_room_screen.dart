@@ -768,38 +768,6 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
       return;
     }
 
-    try {
-      final res = await http.get(
-        Uri.parse(
-          '${widget.apiBaseUrl}/api/kids/chat/search?q=${Uri.encodeComponent(text)}',
-        ),
-      );
-      if (res.statusCode == 200) {
-        final data = jsonDecode(res.body) as Map<String, dynamic>;
-        if (data['found'] == true && data['item'] is Map<String, dynamic>) {
-          final item = data['item'] as Map<String, dynamic>;
-          _appendBubble({
-            'sender': 'ai',
-            'type': 'study_card',
-            'item': item,
-            'answered': false,
-            'sceneIndex': 0,
-            'riddleRevealed': false,
-          }, persist: false);
-          _persistMessage(
-            'ai',
-            (item['title'] ?? 'Study Card').toString(),
-            msgType: 'study_card',
-            payloadJson: jsonEncode(item),
-          );
-          final speakText =
-              (item['voiceText'] ?? item['speakText'] ?? item['title'] ?? '').toString();
-          if (speakText.isNotEmpty) _speakNeural(speakText);
-          return;
-        }
-      }
-    } catch (_) {}
-
     setState(() => _isThinking = true);
     try {
       final aiRes = await http

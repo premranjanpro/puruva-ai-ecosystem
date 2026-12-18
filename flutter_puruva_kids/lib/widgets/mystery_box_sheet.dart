@@ -9,19 +9,24 @@ import '../services/mystery_box_service.dart';
 /// 1. Tap to open box -> 2. Answer via Tap OR Typing -> 3. Celebrate & Persist Stars.
 class MysteryBoxSheet extends StatefulWidget {
   final void Function(int starsEarned)? onRewardEarned;
+  final Map<String, dynamic>? initialBox;
 
-  const MysteryBoxSheet({super.key, this.onRewardEarned});
+  const MysteryBoxSheet({super.key, this.onRewardEarned, this.initialBox});
 
   static Future<void> show(
     BuildContext context, {
     void Function(int starsEarned)? onRewardEarned,
+    Map<String, dynamic>? initialBox,
   }) {
     return KidsSheetCoordinator.instance.show(
       context: context,
       sheetId: 'mystery_box',
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => MysteryBoxSheet(onRewardEarned: onRewardEarned),
+      builder: (_) => MysteryBoxSheet(
+        onRewardEarned: onRewardEarned,
+        initialBox: initialBox,
+      ),
     );
   }
 
@@ -51,7 +56,67 @@ class _MysteryBoxSheetState extends State<MysteryBoxSheet> {
   void initState() {
     super.initState();
     _challenge = _service.nextChallenge();
-    _loadDbBox();
+    if (widget.initialBox != null && widget.initialBox!.isNotEmpty) {
+      _applyBoxMap(widget.initialBox!, updateState: false);
+    } else {
+      _loadDbBox();
+    }
+  }
+
+  void _applyBoxMap(Map<String, dynamic> m, {bool updateState = true}) {
+    final rawId = m['id'];
+    final dbId = rawId is int ? rawId : int.tryParse(rawId?.toString() ?? '');
+    final title = (m['title'] ?? 'Mystery Box').toString();
+    final q = (m['questQuestion'] ?? '').toString().trim();
+    final ans = (m['questAnswer'] ?? '').toString().trim();
+    List<String> opts = const [];
+    if (m['questOptions'] is List) {
+      opts = (m['questOptions'] as List).map((e) => e.toString()).toList();
+    } else if (m['questOptionsJson'] != null) {
+      try {
+        final parsed = jsonDecode(m['questOptionsJson'].toString());
+        if (parsed is List) {
+          opts = parsed.map((e) => e.toString()).toList();
+        }
+      } catch (_) {}
+    }
+    final rawStars = m['rewardStars'];
+    final stars = rawStars is int
+        ? rawStars
+        : (int.tryParse(rawStars?.toString() ?? '') ?? 5);
+
+    void applyFields() {
+      _dbBoxId = dbId;
+      _badgeEmoji = (m['badgeEmoji'] ?? '🎁').toString();
+      _rarity = (m['rarity'] ?? 'common').toString().toLowerCase();
+      final badgeTitle = m['rewardBadgeTitle']?.toString().trim();
+      _rewardBadgeTitle =
+          (badgeTitle != null && badgeTitle.isNotEmpty) ? badgeTitle : null;
+      _surpriseMessage = (m['surpriseMessage'] ?? '').toString();
+      final img = m['imageUrl']?.toString().trim();
+      _imageUrl = (img != null && img.isNotEmpty) ? img : null;
+      _animationTheme =
+          (m['animationTheme'] ?? 'gold_sparkle').toString().toLowerCase();
+      _hasQuest = q.isNotEmpty && (opts.isNotEmpty || ans.isNotEmpty);
+      _challenge = MysteryChallenge(
+        id: dbId != null ? 'db_$dbId' : _challenge.id,
+        title: title,
+        question: q.isNotEmpty ? q : title,
+        options: opts,
+        acceptedAnswers: ans.isNotEmpty ? [ans.toLowerCase()] : const [],
+        hint: ans.isNotEmpty
+            ? 'Think about: ${ans[0].toUpperCase()}...'
+            : 'Tap your best choice!',
+        rewardStars: stars,
+        worldTag: 'mystery',
+      );
+    }
+
+    if (updateState) {
+      setState(applyFields);
+    } else {
+      applyFields();
+    }
   }
 
   Future<void> _loadDbBox() async {
@@ -64,54 +129,7 @@ class _MysteryBoxSheetState extends State<MysteryBoxSheet> {
       if (!mounted || res is! Map || res['available'] != true) return;
       final box = res['box'];
       if (box is! Map) return;
-      final m = Map<String, dynamic>.from(box);
-      final rawId = m['id'];
-      final dbId = rawId is int ? rawId : int.tryParse(rawId?.toString() ?? '');
-      final title = (m['title'] ?? 'Mystery Box').toString();
-      final q = (m['questQuestion'] ?? '').toString().trim();
-      final ans = (m['questAnswer'] ?? '').toString().trim();
-      List<String> opts = const [];
-      if (m['questOptions'] is List) {
-        opts = (m['questOptions'] as List).map((e) => e.toString()).toList();
-      } else if (m['questOptionsJson'] != null) {
-        try {
-          final parsed = jsonDecode(m['questOptionsJson'].toString());
-          if (parsed is List) {
-            opts = parsed.map((e) => e.toString()).toList();
-          }
-        } catch (_) {}
-      }
-      final rawStars = m['rewardStars'];
-      final stars = rawStars is int
-          ? rawStars
-          : (int.tryParse(rawStars?.toString() ?? '') ?? 5);
-
-      setState(() {
-        _dbBoxId = dbId;
-        _badgeEmoji = (m['badgeEmoji'] ?? '🎁').toString();
-        _rarity = (m['rarity'] ?? 'common').toString().toLowerCase();
-        final badgeTitle = m['rewardBadgeTitle']?.toString().trim();
-        _rewardBadgeTitle =
-            (badgeTitle != null && badgeTitle.isNotEmpty) ? badgeTitle : null;
-        _surpriseMessage = (m['surpriseMessage'] ?? '').toString();
-        final img = m['imageUrl']?.toString().trim();
-        _imageUrl = (img != null && img.isNotEmpty) ? img : null;
-        _animationTheme =
-            (m['animationTheme'] ?? 'gold_sparkle').toString().toLowerCase();
-        _hasQuest = q.isNotEmpty && (opts.isNotEmpty || ans.isNotEmpty);
-        _challenge = MysteryChallenge(
-          id: dbId != null ? 'db_$dbId' : _challenge.id,
-          title: title,
-          question: q.isNotEmpty ? q : title,
-          options: opts,
-          acceptedAnswers: ans.isNotEmpty ? [ans.toLowerCase()] : const [],
-          hint: ans.isNotEmpty
-              ? 'Think about: ${ans[0].toUpperCase()}...'
-              : 'Tap your best choice!',
-          rewardStars: stars,
-          worldTag: 'mystery',
-        );
-      });
+      _applyBoxMap(Map<String, dynamic>.from(box));
     } catch (_) {
       // Keep local MysteryBoxService fallback challenge silently.
     }

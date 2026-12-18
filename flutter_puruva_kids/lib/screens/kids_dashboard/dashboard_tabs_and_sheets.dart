@@ -30,11 +30,12 @@ extension _DashboardTabsAndSheetsExt on _KidsInteractiveDashboardScreenState {
     );
   }
 
-  void _openMysteryBox() {
+  void _openMysteryBox({Map<String, dynamic>? initialBox}) {
     HapticFeedback.mediumImpact();
     _applyState(() => _isMenuOpen = false);
     MysteryBoxSheet.show(
       context,
+      initialBox: initialBox,
       onRewardEarned: (stars) {
         _celebrationController.triggerReward(starsEarned: stars);
       },

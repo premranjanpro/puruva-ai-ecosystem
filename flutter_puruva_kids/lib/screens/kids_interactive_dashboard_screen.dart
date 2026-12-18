@@ -188,15 +188,27 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
           _celebrationController.totalStars += stars;
         });
       }
+      if (!(ModalRoute.of(context)?.isCurrent ?? false)) return;
       final mType = (msg['msg_type'] ?? msg['msgType'] ?? 'text').toString();
-      if (mType == 'mystery_box' && (ModalRoute.of(context)?.isCurrent ?? false)) {
-        _openMysteryBox();
+      if (mType == 'mystery_box') {
+        Map<String, dynamic>? pushedBox;
+        final rawPayload = msg['payload_json'] ?? msg['payloadJson'];
+        if (rawPayload is Map) {
+          pushedBox = Map<String, dynamic>.from(rawPayload);
+        } else if (rawPayload is String && rawPayload.trim().startsWith('{')) {
+          try {
+            final parsed = jsonDecode(rawPayload);
+            if (parsed is Map) pushedBox = Map<String, dynamic>.from(parsed);
+          } catch (_) {}
+        }
+        _openMysteryBox(initialBox: pushedBox);
         return;
       }
       final txt = (msg['content'] ?? msg['text'] ?? 'New message from Puruva').toString();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          duration: const Duration(seconds: 5),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 3),
           backgroundColor: const Color(0xFF4F46E5),
           content: Text('👨‍🏫 Puruva: $txt', maxLines: 2, overflow: TextOverflow.ellipsis),
           action: SnackBarAction(
