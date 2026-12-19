@@ -54,12 +54,13 @@ class _AiCallingScreenState extends State<AiCallingScreen> with SingleTickerProv
   bool _isMuted = false;
   bool _isSpeakerOn = true;
   bool _isAiSpeaking = false;
-  double _currentAudioLevel = 0.0;
+  final ValueNotifier<double> _audioLevelNotifier = ValueNotifier<double>(0.0);
+  DateTime _lastAudioUpdate = DateTime.fromMillisecondsSinceEpoch(0);
   String _liveSubtitle = '';
   String _statusText = 'Ringing...';
 
   Timer? _callTimer;
-  int _callDurationSeconds = 0;
+  final ValueNotifier<int> _callDurationNotifier = ValueNotifier<int>(0);
   Map<String, dynamic>? _lastLearningReport;
   Map<String, dynamic>? _activeCharacter;
   final StarCelebrationController _celebrationController = StarCelebrationController();
@@ -202,15 +203,20 @@ class _AiCallingScreenState extends State<AiCallingScreen> with SingleTickerProv
             maxLevel = s.audioLevel;
           }
         }
-        setState(() {
-          _isAiSpeaking = remoteSpeaking;
-          _currentAudioLevel = maxLevel;
-          if (remoteSpeaking) {
-            _statusText = 'AI is speaking...';
-          } else if (_isConnected) {
-            _statusText = 'Listening to you...';
-          }
-        });
+        final now = DateTime.now();
+        if (now.difference(_lastAudioUpdate).inMilliseconds >= 75 || (maxLevel == 0.0 && _audioLevelNotifier.value != 0.0)) {
+          _lastAudioUpdate = now;
+          _audioLevelNotifier.value = maxLevel;
+        }
+        final nextStatus = remoteSpeaking
+            ? 'AI is speaking...'
+            : (_isConnected ? 'Listening to you...' : _statusText);
+        if (_isAiSpeaking != remoteSpeaking || _statusText != nextStatus) {
+          setState(() {
+            _isAiSpeaking = remoteSpeaking;
+            _statusText = nextStatus;
+          });
+        }
       })
       ..on<DataReceivedEvent>((event) {
         if (!mounted) return;
@@ -386,9 +392,7 @@ class _AiCallingScreenState extends State<AiCallingScreen> with SingleTickerProv
   void _startTimer() {
     _callTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) return;
-      setState(() {
-        _callDurationSeconds++;
-      });
+      _callDurationNotifier.value++;
     });
   }
 
@@ -427,7 +431,7 @@ class _AiCallingScreenState extends State<AiCallingScreen> with SingleTickerProv
       HapticFeedback.mediumImpact();
     } catch (_) {}
 
-    final duration = _callDurationSeconds;
+    final duration = _callDurationNotifier.value;
     final callId = widget.callId ?? '';
     if (callId.isNotEmpty) {
       AiCallService.endAiCall(callId, duration);
@@ -812,9 +816,12 @@ class _AiCallingScreenState extends State<AiCallingScreen> with SingleTickerProv
                               ),
                             ),
                             const SizedBox(width: 8),
-                            Text(
-                              _formatDuration(_callDurationSeconds),
-                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                            ValueListenableBuilder<int>(
+                              valueListenable: _callDurationNotifier,
+                              builder: (context, seconds, _) => Text(
+                                _formatDuration(seconds),
+                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                              ),
                             ),
                           ],
                         ),
@@ -895,13 +902,16 @@ class _AiCallingScreenState extends State<AiCallingScreen> with SingleTickerProv
                 // Animated Visualizer & Lip-Syncing Avatar Centerpiece
                 Center(
                   child: isKidsPersona
-                      ? AnimatedLipSyncCharacter(
-                          isAiSpeaking: _isAiSpeaking,
-                          audioLevel: _currentAudioLevel,
-                          character: _activeCharacter,
-                          themeColor: color,
-                          size: 190,
-                          emotion: _characterEmotion,
+                      ? ValueListenableBuilder<double>(
+                          valueListenable: _audioLevelNotifier,
+                          builder: (context, audioLevel, _) => AnimatedLipSyncCharacter(
+                            isAiSpeaking: _isAiSpeaking,
+                            audioLevel: audioLevel,
+                            character: _activeCharacter,
+                            themeColor: color,
+                            size: 190,
+                            emotion: _characterEmotion,
+                          ),
                         )
                       : Stack(
                           alignment: Alignment.center,
@@ -1033,12 +1043,15 @@ class _AiCallingScreenState extends State<AiCallingScreen> with SingleTickerProv
             const SizedBox(height: 20),
 
             // Live Amplitude-Reactive Soundwave (60 FPS RepaintBoundary)
-            DynamicVoiceWaveform(
-              audioLevel: _currentAudioLevel,
-              isSpeaking: _isAiSpeaking,
-              primaryColor: color,
-              height: 42,
-              barCount: 9,
+            ValueListenableBuilder<double>(
+              valueListenable: _audioLevelNotifier,
+              builder: (context, audioLevel, _) => DynamicVoiceWaveform(
+                audioLevel: audioLevel,
+                isSpeaking: _isAiSpeaking,
+                primaryColor: color,
+                height: 42,
+                barCount: 9,
+              ),
             ),
 
             // Live Closed Caption / Subtitle Card

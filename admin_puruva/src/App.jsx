@@ -2107,7 +2107,7 @@ function App() {
       </header>
 
       {/* Main Panel Content */}
-      <main>
+      <main style={window.location.hash.includes('/puruva_kids/progress') ? { maxWidth: '100%', width: '100%', padding: 0, margin: 0 } : undefined}>
         {tab === 'dashboard' && (
           <DashboardView
             stats={stats}

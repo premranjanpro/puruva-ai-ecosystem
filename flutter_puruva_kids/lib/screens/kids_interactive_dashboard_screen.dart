@@ -92,7 +92,9 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
   String _lastKidTranscription = '';
   String _activeSpeakerRole = 'assistant'; // 'assistant' | 'user' | 'idle'
   List<String> _karaokeWords = [];
-  int _highlightedWordIndex = 0;
+  List<String> _cleanKaraokeWords = [];
+  final ValueNotifier<int> _highlightedWordNotifier = ValueNotifier<int>(0);
+  static final RegExp _nonWordRegex = RegExp(r'[^\w\s]');
   Timer? _karaokeTimer;
 
   // Interactive Content State
@@ -270,9 +272,9 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
       });
       _flutterTts.setCompletionHandler(() {
         if (mounted) {
+          _highlightedWordNotifier.value = _karaokeWords.isNotEmpty ? _karaokeWords.length - 1 : 0;
           setState(() {
             _isAiSpeaking = false;
-            _highlightedWordIndex = _karaokeWords.isNotEmpty ? _karaokeWords.length - 1 : 0;
           });
         }
       });
@@ -280,13 +282,13 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
         if (mounted) setState(() => _isAiSpeaking = false);
       });
       _flutterTts.setProgressHandler((String text, int start, int end, String word) {
-        if (!mounted || _karaokeWords.isEmpty) return;
-        final cleanCurrent = word.replaceAll(RegExp(r'[^\w\s]'), '').toLowerCase();
-        for (int i = 0; i < _karaokeWords.length; i++) {
-          final cleanW = _karaokeWords[i].replaceAll(RegExp(r'[^\w\s]'), '').toLowerCase();
+        if (!mounted || _cleanKaraokeWords.isEmpty) return;
+        final cleanCurrent = word.replaceAll(_nonWordRegex, '').toLowerCase();
+        for (int i = 0; i < _cleanKaraokeWords.length; i++) {
+          final cleanW = _cleanKaraokeWords[i];
           if (cleanW.isNotEmpty && (cleanW == cleanCurrent || cleanW.startsWith(cleanCurrent))) {
-            if (i >= _highlightedWordIndex) {
-              setState(() => _highlightedWordIndex = i);
+            if (i >= _highlightedWordNotifier.value) {
+              _highlightedWordNotifier.value = i;
             }
             break;
           }
@@ -325,10 +327,12 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
 
   void _updateKaraokeWords(String text) {
     final words = text.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    final cleanWords = words.map((w) => w.replaceAll(_nonWordRegex, '').toLowerCase()).toList(growable: false);
     _karaokeTimer?.cancel();
+    _highlightedWordNotifier.value = 0;
     setState(() {
       _karaokeWords = words;
-      _highlightedWordIndex = 0;
+      _cleanKaraokeWords = cleanWords;
     });
 
     if (words.isNotEmpty) {
@@ -338,8 +342,8 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
           t.cancel();
           return;
         }
-        if (_highlightedWordIndex < _karaokeWords.length - 1) {
-          setState(() => _highlightedWordIndex++);
+        if (_highlightedWordNotifier.value < _karaokeWords.length - 1) {
+          _highlightedWordNotifier.value++;
         } else {
           t.cancel();
         }
@@ -1090,6 +1094,67 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
     } catch (_) {}
   }
 
+  Widget _buildSingleLineKaraokeBar() {
+    if (_liveSubtitle.isEmpty && _karaokeWords.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return RepaintBoundary(
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 220),
+        child: Container(
+          key: ValueKey<String>(_isAiSpeaking ? 'ai_$_liveSubtitle' : 'user_$_liveSubtitle'),
+          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          decoration: BoxDecoration(
+            color: const Color(0xff141129).withOpacity(0.88),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: (_isAiSpeaking ? const Color(0xffa78bfa) : Colors.cyanAccent).withOpacity(0.35),
+            ),
+          ),
+          child: _isAiSpeaking && _karaokeWords.isNotEmpty
+              ? ValueListenableBuilder<int>(
+                  valueListenable: _highlightedWordNotifier,
+                  builder: (context, activeIndex, _) {
+                    final start = (activeIndex - 3).clamp(0, _karaokeWords.length);
+                    final end = (start + 8).clamp(0, _karaokeWords.length);
+                    final visibleWords = _karaokeWords.sublist(start, end);
+                    return Text.rich(
+                      TextSpan(
+                        children: [
+                          for (int i = 0; i < visibleWords.length; i++)
+                            TextSpan(
+                              text: '${visibleWords[i]}${i < visibleWords.length - 1 ? ' ' : ''}',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: (start + i) == activeIndex ? FontWeight.w700 : FontWeight.w500,
+                                color: (start + i) == activeIndex ? const Color(0xfffde047) : Colors.white70,
+                              ),
+                            ),
+                        ],
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                    );
+                  },
+                )
+              : Text(
+                  _liveSubtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    color: Colors.cyanAccent,
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return PopScope(
@@ -1149,6 +1214,12 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
                 },
               ),
               // Floating Confetti & Flying Stars Celebration Overlay
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 8,
+                child: IgnorePointer(child: Center(child: _buildSingleLineKaraokeBar())),
+              ),
               StarCelebrationOverlay(controller: _celebrationController),
             ],
           ),

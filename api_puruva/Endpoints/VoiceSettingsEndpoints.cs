@@ -16,7 +16,9 @@ public static class VoiceSettingsEndpoints
         decimal MinInterruptionDuration,
         bool AllowInterruptions,
         string? ResponseLength,
-        decimal MinSpeechDuration
+        decimal MinSpeechDuration,
+        bool? LlmCacheEnabled = true,
+        decimal? RagMinScore = 0.25m
     );
 
     public static void MapVoiceSettingsEndpoints(this WebApplication app)
@@ -50,7 +52,9 @@ public static class VoiceSettingsEndpoints
                     minInterruptionDuration = 0.25m,
                     allowInterruptions = true,
                     responseLength = "short",
-                    minSpeechDuration = 0.10m
+                    minSpeechDuration = 0.10m,
+                    llmCacheEnabled = true,
+                    ragMinScore = 0.25m
                 });
             }
 

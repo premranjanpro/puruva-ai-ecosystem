@@ -578,6 +578,34 @@ async def _run_godot_event_listener(
                     "action": response.action,
                 })
 
+            # Unified LangGraph StudyGraph for adaptive study turns (Alphabets, Varnamala, Maths, Tables)
+            from orchestrator.study_adapters import RedisRateLimiter, RedisStudySessionStore, live_llm_fn, live_rag_fn
+            from orchestrator.study_graph import StudyGraph
+            if not hasattr(handle_intent, "_study_graph"):
+                _rl = RedisRateLimiter()
+                handle_intent._study_graph = StudyGraph(rag_fn=live_rag_fn, llm_fn=live_llm_fn, rate_limit_fn=_rl.allow)  # type: ignore[attr-defined]
+                handle_intent._study_store = RedisStudySessionStore()  # type: ignore[attr-defined]
+            _sg: StudyGraph = handle_intent._study_graph  # type: ignore[attr-defined]
+            _store: RedisStudySessionStore = handle_intent._study_store  # type: ignore[attr-defined]
+            _uid = str(getattr(puruva_ctx, "user_id", "") or "voice_user")
+            _session_key = f"{_uid}:persona_role_kids_learning"
+            _existing = await _store.load(_session_key)
+            if _existing or _sg.registry.resolve_topic(text):
+                _study_out = await _sg.ainvoke({
+                    **(_existing or {}),
+                    "session_id": _session_key,
+                    "user_id": _uid,
+                    "channel": "voice",
+                    "user_message": text,
+                })
+                _saved = await _store.save(_session_key, _study_out)
+                return _aiohttp_web.json_response({
+                    "status": "ok",
+                    "speech": _study_out.get("response_text", ""),
+                    "ui_action": _study_out.get("ui_action"),
+                    "study_state": _saved,
+                })
+
             # Fallback to unified LangGraph + MCP workflow so voice and text stay consistent
             from workflows.companion_workflow import run_companion_workflow
             wf_res = await run_companion_workflow(

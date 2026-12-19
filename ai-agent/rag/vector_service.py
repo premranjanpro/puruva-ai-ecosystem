@@ -31,7 +31,7 @@ AI_SERVICE_TOKEN = os.getenv("AI_SERVICE_TOKEN", "")
 
 def _service_headers() -> Dict[str, str]:
     return {"X-Service-Token": AI_SERVICE_TOKEN} if AI_SERVICE_TOKEN else {}
-VECTOR_DIM = 384  # matches kids_knowledge_vectors, ai_answer_cache, ai_conversation_memory vector(384)
+VECTOR_DIM = int(os.getenv("EMBEDDING_DIM", "768"))  # matches kids_knowledge_vectors, ai_answer_cache, ai_conversation_memory vector(768)
 DEFAULT_GEMINI_MODEL = "gemini-embedding-001"
 AI_BRAIN_URL = (os.getenv("AI_AGENT_HTTP_URL") or os.getenv("AI_BRAIN_URL") or "http://ai-brain:8090").rstrip("/")
 _PROVIDER_CACHE_TTL_SEC = 60.0
@@ -100,7 +100,7 @@ async def _embed_with_gemini(text: str, model: str, api_key: str) -> Optional[Li
 
 
 async def _embed_local(text: str, is_query: bool = False) -> Optional[List[float]]:
-    """Compute a 384-d normalized E5 embedding locally (in-process if loaded, else via ai-brain /embed)."""
+    """Compute a 768-d normalized E5 embedding locally (in-process if loaded, else via ai-brain /embed)."""
     try:
         from rag.retriever import RagRetriever
 
@@ -131,7 +131,7 @@ async def _embed_local(text: str, is_query: bool = False) -> Optional[List[float
 
 
 async def embed_text(text: str, is_query: bool = False) -> Optional[List[float]]:
-    """Return a 384-dim embedding from the active DB-configured provider, or None if unavailable."""
+    """Return a 768-dim embedding from the active DB-configured provider, or None if unavailable."""
     if not text or not text.strip():
         return None
     for prov in await _active_embedding_providers():

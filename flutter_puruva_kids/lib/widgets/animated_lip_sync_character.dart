@@ -116,102 +116,121 @@ class _AnimatedLipSyncCharacterState extends State<AnimatedLipSyncCharacter>
     final charData = widget.character ?? {};
     final charName = (charData['name']?.toString() ?? 'Puruva').toLowerCase();
     final color = widget.themeColor;
-    return AnimatedBuilder(
-      animation: Listenable.merge([_idleFloatController, _mouthController, _blinkController]),
-      builder: (context, child) {
-        // Dynamic Emotion Head Tilt & Bounce
-        double tiltAngle = 0.0;
-        if (widget.emotion == 'curious') {
-          tiltAngle = 0.068; // Inquisitive, attentive head tilt!
-        } else if (widget.emotion == 'celebrating') {
-          tiltAngle = math.sin(_idleFloatController.value * math.pi * 2) * 0.045;
-        }
+    final staticGlowAndBg = RepaintBoundary(
+      child: Stack(
+        alignment: Alignment.center,
+        clipBehavior: Clip.none,
+        children: [
+          Container(
+            width: widget.size + 40,
+            height: widget.size + 40,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(
+                  color: color.withOpacity(widget.isAiSpeaking ? 0.4 : 0.18),
+                  blurRadius: widget.isAiSpeaking ? 24 : 12,
+                  spreadRadius: widget.isAiSpeaking ? 4 : 2,
+                ),
+              ],
+            ),
+          ),
+          Container(
+            width: widget.size,
+            height: widget.size,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(
+                colors: [
+                  color.withOpacity(0.24),
+                  const Color(0xff181433),
+                ],
+              ),
+              border: Border.all(
+                color: widget.isAiSpeaking ? color : color.withOpacity(0.55),
+                width: widget.isAiSpeaking ? 4.0 : 2.5,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
 
-        // Idle floating + celebrating excited bounce
-        final floatOffset = math.sin(_idleFloatController.value * math.pi) * 6.0 +
-            (widget.emotion == 'celebrating' ? math.sin(_idleFloatController.value * math.pi * 4) * 6.0 : 0.0);
-        final scale = 1.0 + (widget.isAiSpeaking ? 0.04 : 0.02) * math.sin(_idleFloatController.value * math.pi) +
-            (widget.emotion == 'celebrating' ? 0.03 : 0.0);
+    final staticHeadphones = RepaintBoundary(
+      child: SizedBox(
+        width: widget.size,
+        height: widget.size,
+        child: IgnorePointer(
+          child: CustomPaint(
+            size: Size(widget.size, widget.size),
+            painter: _HeadphonesPainter(
+              size: widget.size,
+              themeColor: color,
+              audioLevel: widget.audioLevel,
+              isAiSpeaking: widget.isAiSpeaking,
+            ),
+          ),
+        ),
+      ),
+    );
 
-        return Transform.translate(
-          offset: Offset(0, floatOffset),
-          child: Transform.rotate(
-            angle: tiltAngle,
-            child: Transform.scale(
-              scale: scale,
-              child: Stack(
-                alignment: Alignment.center,
-                clipBehavior: Clip.none,
-                children: [
-                  // Outer Pulsing Neon Glow Ring
-                  Container(
-                    width: widget.size + 40,
-                    height: widget.size + 40,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: color.withOpacity(widget.isAiSpeaking ? 0.55 : 0.22),
-                          blurRadius: widget.isAiSpeaking ? 48 : 24,
-                          spreadRadius: widget.isAiSpeaking ? 10 : 4,
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: Listenable.merge([_idleFloatController, _mouthController, _blinkController]),
+        child: staticGlowAndBg,
+        builder: (context, child) {
+          // Dynamic Emotion Head Tilt & Bounce
+          double tiltAngle = 0.0;
+          if (widget.emotion == 'curious') {
+            tiltAngle = 0.068; // Inquisitive, attentive head tilt!
+          } else if (widget.emotion == 'celebrating') {
+            tiltAngle = math.sin(_idleFloatController.value * math.pi * 2) * 0.045;
+          }
+
+          // Idle floating + celebrating excited bounce
+          final floatOffset = math.sin(_idleFloatController.value * math.pi) * 6.0 +
+              (widget.emotion == 'celebrating' ? math.sin(_idleFloatController.value * math.pi * 4) * 6.0 : 0.0);
+          final scale = 1.0 + (widget.isAiSpeaking ? 0.04 : 0.02) * math.sin(_idleFloatController.value * math.pi) +
+              (widget.emotion == 'celebrating' ? 0.03 : 0.0);
+
+          return Transform.translate(
+            offset: Offset(0, floatOffset),
+            child: Transform.rotate(
+              angle: tiltAngle,
+              child: Transform.scale(
+                scale: scale,
+                child: Stack(
+                  alignment: Alignment.center,
+                  clipBehavior: Clip.none,
+                  children: [
+                    if (child != null) child,
+
+                    // Unified Synchronized Character Face (Eyes, Viseme Mouth, Cheeks)
+                    ClipOval(
+                      child: SizedBox(
+                        width: widget.size,
+                        height: widget.size,
+                        child: CustomPaint(
+                          size: Size(widget.size, widget.size),
+                          painter: _PuruvaSynchronizedAvatarPainter(
+                            charName: charName,
+                            themeColor: color,
+                            emotion: widget.emotion,
+                            isAiSpeaking: widget.isAiSpeaking,
+                            mouthOpen: widget.isAiSpeaking
+                                ? (_mouthController.value * 0.65 + widget.audioLevel * 0.35).clamp(0.0, 1.0)
+                                : 0.0,
+                            visemeIndex: _visemeIndex,
+                            blinkAmount: _blinkController.value,
+                            idlePhase: _idleFloatController.value,
+                          ),
                         ),
-                      ],
+                      ),
                     ),
-                  ),
 
-                  // Unified Synchronized Character Face (Face, Blinking Eyes, Viseme Mouth, Cheeks & Glow)
-                  Container(
-                    width: widget.size,
-                    height: widget.size,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: RadialGradient(
-                        colors: [
-                          color.withOpacity(0.24),
-                          const Color(0xff181433),
-                        ],
-                      ),
-                      border: Border.all(
-                        color: widget.isAiSpeaking ? color : color.withOpacity(0.55),
-                        width: widget.isAiSpeaking ? 4.0 : 2.5,
-                      ),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: CustomPaint(
-                      size: Size(widget.size, widget.size),
-                      painter: _PuruvaSynchronizedAvatarPainter(
-                        charName: charName,
-                        themeColor: color,
-                        emotion: widget.emotion,
-                        isAiSpeaking: widget.isAiSpeaking,
-                        mouthOpen: widget.isAiSpeaking
-                            ? (_mouthController.value * 0.65 + widget.audioLevel * 0.35).clamp(0.0, 1.0)
-                            : 0.0,
-                        visemeIndex: _visemeIndex,
-                        blinkAmount: _blinkController.value,
-                        idlePhase: _idleFloatController.value,
-                      ),
-                    ),
-                  ),
+                    staticHeadphones,
 
-                  // Synchronized Wireless AI Headphones & Boom Mic (Aligned 1:1 with Avatar 200x200 box)
-                  SizedBox(
-                    width: widget.size,
-                    height: widget.size,
-                    child: IgnorePointer(
-                      child: CustomPaint(
-                        size: Size(widget.size, widget.size),
-                        painter: _HeadphonesPainter(
-                          size: widget.size,
-                          themeColor: color,
-                          audioLevel: widget.audioLevel,
-                          isAiSpeaking: widget.isAiSpeaking,
-                        ),
-                      ),
-                    ),
-                  ),
-
-                  // Celebration Sparkles Over Head
+                    // Celebration Sparkles Over Head
                   if (widget.emotion == 'celebrating') ...[
                     Positioned(
                       top: -12,
@@ -230,6 +249,7 @@ class _AnimatedLipSyncCharacterState extends State<AnimatedLipSyncCharacter>
         ),
       );
     },
+    ),
   );
   }
 

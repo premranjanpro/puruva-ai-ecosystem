@@ -25,14 +25,47 @@ class DynamicVoiceWaveform extends StatefulWidget {
 
 class _DynamicVoiceWaveformState extends State<DynamicVoiceWaveform> with SingleTickerProviderStateMixin {
   late AnimationController _animController;
+  late List<double> _envelopes;
 
   @override
   void initState() {
     super.initState();
+    _envelopes = _computeEnvelopes(widget.barCount);
     _animController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1200),
-    )..repeat();
+    );
+    _syncAnimationState();
+  }
+
+  @override
+  void didUpdateWidget(covariant DynamicVoiceWaveform oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.barCount != widget.barCount) {
+      _envelopes = _computeEnvelopes(widget.barCount);
+    }
+    if (oldWidget.isSpeaking != widget.isSpeaking ||
+        (oldWidget.audioLevel < 0.02) != (widget.audioLevel < 0.02)) {
+      _syncAnimationState();
+    }
+  }
+
+  void _syncAnimationState() {
+    final active = widget.isSpeaking || widget.audioLevel >= 0.02;
+    if (active) {
+      if (!_animController.isAnimating) _animController.repeat();
+    } else {
+      if (_animController.isAnimating) _animController.stop();
+    }
+  }
+
+  static List<double> _computeEnvelopes(int barCount) {
+    if (barCount <= 1) return [1.0];
+    final half = (barCount - 1) / 2;
+    return List<double>.generate(barCount, (i) {
+      final norm = (i - half) / half;
+      return 1.0 - (norm * norm) * 0.5;
+    }, growable: false);
   }
 
   @override
@@ -55,6 +88,7 @@ class _DynamicVoiceWaveformState extends State<DynamicVoiceWaveform> with Single
               isSpeaking: widget.isSpeaking,
               primaryColor: widget.primaryColor,
               barCount: widget.barCount,
+              envelopes: _envelopes,
             ),
           );
         },
@@ -69,6 +103,7 @@ class _WaveformPainter extends CustomPainter {
   final bool isSpeaking;
   final Color primaryColor;
   final int barCount;
+  final List<double> envelopes;
 
   _WaveformPainter({
     required this.phase,
@@ -76,29 +111,35 @@ class _WaveformPainter extends CustomPainter {
     required this.isSpeaking,
     required this.primaryColor,
     required this.barCount,
+    required this.envelopes,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
     const barWidth = 4.5;
     final totalSpacing = size.width - (barCount * barWidth);
-    final gap = totalSpacing / (barCount - 1);
+    final gap = barCount > 1 ? totalSpacing / (barCount - 1) : 0.0;
     final centerY = size.height / 2;
 
-    // Minimum bar height when quiet vs scaled height when speaking
     const minBarHeight = 6.0;
     final maxBarHeight = size.height * 0.95;
 
-    // Amplitude multiplier: boosted if speaking
     final baseAmp = isSpeaking ? math.max(0.25, audioLevel) : math.max(0.08, audioLevel * 0.5);
+
+    final paint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          primaryColor.withOpacity(isSpeaking ? 0.95 : 0.45),
+          Colors.white.withOpacity(isSpeaking ? 0.9 : 0.3),
+          primaryColor.withOpacity(isSpeaking ? 0.85 : 0.35),
+        ],
+      ).createShader(Offset.zero & size);
 
     for (int i = 0; i < barCount; i++) {
       final x = i * (barWidth + gap);
-
-      // Bell curve envelope so middle bars are naturally taller
-      final centerFactor = 1.0 - math.pow((i - (barCount - 1) / 2) / ((barCount - 1) / 2), 2).abs() * 0.5;
-
-      // Harmonic sine wave oscillation
+      final centerFactor = envelopes[i];
       final waveFactor = math.sin(phase + (i * 0.75)).abs();
       final targetHeight = minBarHeight + (maxBarHeight - minBarHeight) * baseAmp * centerFactor * (0.5 + 0.5 * waveFactor);
 
@@ -111,25 +152,16 @@ class _WaveformPainter extends CustomPainter {
         const Radius.circular(2.25),
       );
 
-      final paint = Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            primaryColor.withOpacity(isSpeaking ? 0.95 : 0.45),
-            Colors.white.withOpacity(isSpeaking ? 0.9 : 0.3),
-            primaryColor.withOpacity(isSpeaking ? 0.85 : 0.35),
-          ],
-        ).createShader(barRect.outerRect);
-
       canvas.drawRRect(barRect, paint);
     }
   }
 
   @override
   bool shouldRepaint(covariant _WaveformPainter oldDelegate) {
-    return oldDelegate.phase != phase ||
-        oldDelegate.audioLevel != audioLevel ||
-        oldDelegate.isSpeaking != isSpeaking;
+    return (oldDelegate.phase - phase).abs() > 0.001 ||
+        (oldDelegate.audioLevel - audioLevel).abs() > 0.01 ||
+        oldDelegate.isSpeaking != isSpeaking ||
+        oldDelegate.primaryColor != primaryColor ||
+        oldDelegate.barCount != barCount;
   }
 }

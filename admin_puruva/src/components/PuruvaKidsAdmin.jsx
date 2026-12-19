@@ -635,18 +635,31 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
     }
   };
 
+  const isProgressFull = routeSubTab === 'progress';
+
   return (
-    <div style={{ padding: '20px 24px 40px', maxWidth: '1360px', margin: '0 auto', color: '#0f172a' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '12px', paddingBottom: '14px', borderBottom: '1px solid #e2e8f0' }}>
-        <div>
-          <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '10px', fontSize: '22px', color: '#0f172a' }}>
+    <div style={{
+      padding: isProgressFull ? 0 : '20px 24px 40px',
+      maxWidth: isProgressFull ? '100%' : '1360px',
+      margin: isProgressFull ? 0 : '0 auto',
+      height: isProgressFull ? 'calc(100vh - 56px)' : undefined,
+      display: isProgressFull ? 'flex' : undefined,
+      flexDirection: isProgressFull ? 'column' : undefined,
+      overflow: isProgressFull ? 'hidden' : undefined,
+      color: '#0f172a',
+    }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: isProgressFull ? 0 : '20px', flexWrap: 'wrap', gap: '8px', padding: isProgressFull ? '6px 12px' : '0 0 14px 0', borderBottom: '1px solid #e2e8f0', background: isProgressFull ? '#f8fafc' : undefined }}>
+        {!isProgressFull && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px', fontSize: '22px', color: '#0f172a' }}>
             <Sparkles size={22} color="#d97706" />
             Puruva Kids Admin Workspace
           </h2>
-          <p style={{ margin: '6px 0 0', color: '#475569', fontSize: '13px' }}>
+          <p style={{ margin: 0, color: '#475569', fontSize: '13px' }}>
             Session-Wise Kids Conversations • Unified Persona: <code style={{ color: '#2563eb' }}>persona_role_kids_learning</code> • Strict <code style={{ color: '#2563eb' }}>app_type = puruva_kids</code>
           </p>
         </div>
+        )}
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           {contentSyncVersion && (
             <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', padding: '7px 12px', borderRadius: '10px', fontSize: '12px', color: '#1d4ed8', fontWeight: 600 }}>
@@ -680,10 +693,50 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
               Flush
             </button>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: '#ecfdf5', border: '1px solid #a7f3d0', padding: '8px 14px', borderRadius: '10px', fontSize: '12px', color: '#047857', fontWeight: 600 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: '#ecfdf5', border: '1px solid #a7f3d0', padding: '6px 12px', borderRadius: '10px', fontSize: '12px', color: '#047857', fontWeight: 600 }}>
             <Shield size={15} />
             Adult Personas, Wallet &amp; Host Calling Blocked
           </div>
+          {isProgressFull && (
+            <>
+              <input
+                type="text"
+                value={userIdInput}
+                onChange={(e) => setUserIdInput(e.target.value)}
+                placeholder="Child User UUID..."
+                style={{ padding: '6px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#fff', color: '#0f172a', fontSize: '12px', width: '160px' }}
+              />
+              <button
+                type="button"
+                onClick={fetchChildProgress}
+                style={{ padding: '6px 12px', borderRadius: '8px', border: 'none', background: '#0f766e', color: '#fff', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
+              >
+                Fetch Progress
+              </button>
+              <select
+                value={sessionDateFilter}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setSessionDateFilter(v);
+                  loadKidsSessions(v);
+                }}
+                style={{ padding: '6px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#fff', color: '#0f172a', fontSize: '12px', width: '120px' }}
+              >
+                <option value="today">Today</option>
+                <option value="7d">Last 7 Days</option>
+                <option value="30d">Last 30 Days</option>
+                <option value="all">All Time</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => loadKidsSessions()}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '6px 12px', borderRadius: '8px', border: 'none', background: '#2563eb', color: '#fff', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
+              >
+                <RefreshCw size={13} />
+                {sessionsLoading ? 'Refreshing...' : 'Refresh'}
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -739,12 +792,20 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
       )}
 
       {activeTab === 'sessions' && (
-      <div style={{ background: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '20px', marginBottom: '24px', color: '#0f172a', boxShadow: '0 1px 3px rgba(15, 23, 42, 0.05)' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
-          <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px', fontSize: '16px', color: '#0f172a' }}>
-            <MessageSquare size={18} color="#7c3aed" />
-            Unified Kids Timeline (Voice + Bottom Sheets + Chat)
-          </h3>
+      <div style={{
+        background: '#ffffff',
+        borderRadius: isProgressFull ? 0 : '12px',
+        border: isProgressFull ? 'none' : '1px solid #e2e8f0',
+        padding: isProgressFull ? 0 : '20px',
+        marginBottom: isProgressFull ? 0 : '24px',
+        flex: isProgressFull ? 1 : undefined,
+        display: isProgressFull ? 'flex' : undefined,
+        flexDirection: isProgressFull ? 'column' : undefined,
+        minHeight: isProgressFull ? 0 : undefined,
+        color: '#0f172a',
+        boxShadow: isProgressFull ? 'none' : '0 1px 3px rgba(15, 23, 42, 0.05)',
+      }}>
+        <div style={{ display: isProgressFull ? 'none' : 'flex', justifyContent: 'flex-end', alignItems: 'center', marginBottom: isProgressFull ? 0 : '14px', padding: isProgressFull ? '6px 12px' : 0, borderBottom: isProgressFull ? '1px solid #e2e8f0' : 'none', background: isProgressFull ? '#ffffff' : undefined }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <input
               type="text"
@@ -777,23 +838,6 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
             <button onClick={() => loadSessions()} className="btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 12px', borderRadius: '8px', fontSize: '12px' }}>
               <RefreshCw size={13} />
               {sessionsLoading ? 'Refreshing...' : 'Refresh'}
-            </button>
-            <button
-              type="button"
-              disabled={clearingAll}
-              onClick={clearAllKidsSessions}
-              style={{
-                padding: '6px 10px',
-                borderRadius: '8px',
-                border: '1px solid rgba(239,68,68,0.4)',
-                background: '#fef2f2',
-                color: '#dc2626',
-                fontSize: '12px',
-                fontWeight: 600,
-                cursor: clearingAll ? 'not-allowed' : 'pointer',
-              }}
-            >
-              {clearingAll ? 'Clearing...' : 'Clear All'}
             </button>
           </div>
         </div>
@@ -916,10 +960,10 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
           </div>
 
           {/* Right: Fixed Header + Scrollable Transcript + Fixed Composer */}
-          <div style={{ position: 'relative', background: '#0f172a', borderRadius: '10px', border: '1px solid #1e293b', display: 'flex', flexDirection: 'column', height: '650px', overflow: 'hidden' }}>
+          <div style={{ position: 'relative', background: '#ffffff', borderRadius: 0, border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', height: 'calc(100vh - 110px)', overflow: 'hidden', color: '#0f172a' }}>
             {/* FIXED TOP HEADER (Never scrolls away) */}
             {selectedSession && (
-              <div style={{ flexShrink: 0, padding: '12px 14px 10px', background: '#0b1120', borderBottom: '1px solid #1e293b', zIndex: 10 }}>
+              <div style={{ flexShrink: 0, padding: '10px 14px', background: '#1e293b', borderBottom: '1px solid #334155', zIndex: 10 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '8px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', color: '#e2e8f0', fontWeight: 700 }}>
                     <span>👤 {selectedSession.child_name || 'Child'}</span>
@@ -1157,7 +1201,7 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
                       <button
                         type="button"
                         onClick={() => { setShowMsgSuggestion(false); setInspectingMsg(m); }}
-                        style={{ border: '1px solid rgba(148,163,184,0.35)', background: 'rgba(255,255,255,0.08)', color: '#e2e8f0', borderRadius: '6px', padding: '2px 8px', fontSize: '10.5px', cursor: 'pointer', fontWeight: 600 }}
+                        style={{ border: '1px solid #cbd5e1', background: '#f8fafc', color: '#334155', borderRadius: '6px', padding: '2px 8px', fontSize: '10.5px', cursor: 'pointer', fontWeight: 600 }}
                       >
                         Details
                       </button>
@@ -1186,7 +1230,7 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
                       )}
                     </div>
                   </div>
-                  <div style={{ fontSize: '13.5px', color: '#f1f5f9', lineHeight: 1.45 }}>{m.content}</div>
+                  <div style={{ fontSize: '13.5px', color: '#0f172a', lineHeight: 1.45 }}>{m.content}</div>
                   <TimelineCardPreview
                     msg={m}
                     onPreviewImage={(url, title) => setPreviewImage({ url, title })}
@@ -1623,7 +1667,7 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
       </div>
       )}
 
-      {activeTab === 'sessions' && (
+      {activeTab === 'sessions' && !isProgressFull && (
       <div style={{ background: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '20px', color: '#0f172a', boxShadow: '0 1px 3px rgba(15, 23, 42, 0.05)' }}>
         <h3 style={{ margin: '0 0 12px', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '16px', color: '#0f172a' }}>
           <BookOpen size={18} color="#d97706" />

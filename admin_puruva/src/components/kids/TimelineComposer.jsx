@@ -497,11 +497,28 @@ export default function TimelineComposer({ session, onSent }) {
             </button>
           ))}
         </div>
-        <label style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '11px', color: '#cbd5e1', cursor: 'pointer' }}>
-          <input type="checkbox" checked={speakAloud} onChange={(e) => setSpeakAloud(e.target.checked)} />
-          <Volume2 size={12} color="#34d399" />
-          <span>Speak on Kid app</span>
-        </label>
+        <button
+          type="button"
+          onClick={() => setSpeakAloud((v) => !v)}
+          title={speakAloud ? 'Speak on Kid app: ON' : 'Speak on Kid app: OFF'}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '4px',
+            padding: '4px 8px',
+            borderRadius: '6px',
+            border: `1px solid ${speakAloud ? '#34d399' : '#475569'}`,
+            background: speakAloud ? 'rgba(16,185,129,0.18)' : 'rgba(148,163,184,0.1)',
+            color: speakAloud ? '#34d399' : '#94a3b8',
+            fontSize: '11px',
+            fontWeight: 600,
+            whiteSpace: 'nowrap',
+            cursor: 'pointer',
+          }}
+        >
+          <Volume2 size={13} />
+          <span>{speakAloud ? 'Mic ON' : 'Mic OFF'}</span>
+        </button>
       </div>
 
       {/* Staged non-text attachment chip */}

@@ -1,4 +1,4 @@
-﻿--
+--
 -- PostgreSQL database dump
 --
 
@@ -73,7 +73,7 @@ CREATE TABLE public.ai_answer_cache (
     scope_hash character varying(128) NOT NULL,
     question_norm text NOT NULL,
     question_hash character varying(64) NOT NULL,
-    question_embedding public.vector(384) NOT NULL,
+    question_embedding public.vector(768) NOT NULL,
     answer_text text NOT NULL,
     source_ids text[] DEFAULT ARRAY[]::text[],
     content_version character varying(80) DEFAULT ''::character varying,
@@ -224,7 +224,7 @@ CREATE TABLE public.ai_conversation_memory (
     kind character varying(32) DEFAULT 'fact'::character varying NOT NULL,
     text text NOT NULL,
     text_hash character varying(64) NOT NULL,
-    embedding public.vector(384) NOT NULL,
+    embedding public.vector(768) NOT NULL,
     embedding_model character varying(80) DEFAULT 'gemini-embedding-001'::character varying,
     importance double precision DEFAULT 0.5 NOT NULL,
     confidence double precision DEFAULT 0.7 NOT NULL,
@@ -1189,7 +1189,7 @@ CREATE TABLE public.kids_knowledge_vectors (
     source_id character varying(128) NOT NULL,
     title text NOT NULL,
     content_text text NOT NULL,
-    embedding public.vector(384) NOT NULL,
+    embedding public.vector(768) NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     item_id text,
     source_table character varying(64) DEFAULT 'kids_study_item'::character varying NOT NULL,

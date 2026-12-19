@@ -105,6 +105,14 @@ async def health() -> Dict[str, Any]:
     }
 
 
+from orchestrator.study_adapters import RedisRateLimiter, RedisStudySessionStore, live_llm_fn, live_rag_fn
+from orchestrator.study_graph import StudyGraph
+
+_study_rate_limiter = RedisRateLimiter()
+_study_graph = StudyGraph(rag_fn=live_rag_fn, llm_fn=live_llm_fn, rate_limit_fn=_study_rate_limiter.allow)
+_study_store = RedisStudySessionStore()
+
+
 @app.post("/chat")
 async def chat_endpoint(req: TextChatRequest) -> Dict[str, Any]:
     app_type = req.app_type
@@ -133,6 +141,26 @@ async def chat_endpoint(req: TextChatRequest) -> Dict[str, Any]:
                 },
             }
         message = guard.sanitized_text
+
+        session_key = f"{req.user_id}:{req.persona_id or 'kids'}"
+        existing_study = await _study_store.load(session_key)
+        if existing_study or _study_graph.registry.resolve_topic(message):
+            study_input = {
+                **(existing_study or {}),
+                "session_id": session_key,
+                "user_id": str(req.user_id or ""),
+                "channel": "text",
+                "user_message": message,
+            }
+            study_out = await _study_graph.ainvoke(study_input)
+            saved_state = await _study_store.save(session_key, study_out)
+            reply = sanitize_kids_output(study_out.get("response_text", ""))
+            return {
+                "success": True,
+                "reply": reply,
+                "ui_action": study_out.get("ui_action"),
+                "study_state": saved_state,
+            }
 
     result = await run_companion_workflow(
         message=message,

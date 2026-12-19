@@ -131,7 +131,7 @@ export default function TimelineCardPreview({ msg, onPreviewImage }) {
             🎨
           </div>
         )}
-        <div style={{ flex: 1, minWidth: 180, fontSize: 12, color: "#e2e8f0" }}>
+        <div style={{ flex: 1, minWidth: 180, fontSize: 12, color: "#0f172a" }}>
           <div style={{ fontWeight: 700, fontSize: 13, color: "#c7d2fe" }}>
             🎨 {title}
           </div>
@@ -141,7 +141,7 @@ export default function TimelineCardPreview({ msg, onPreviewImage }) {
             <strong style={{ color: "#fbbf24" }}>+{stars} ⭐</strong>
           </div>
           {payload.ai_feedback && (
-            <div style={{ marginTop: 6, color: "#cbd5e1", fontStyle: "italic" }}>
+            <div style={{ marginTop: 6, color: "#334155", fontStyle: "italic" }}>
               “{payload.ai_feedback}”
             </div>
           )}
@@ -177,7 +177,7 @@ export default function TimelineCardPreview({ msg, onPreviewImage }) {
           background: "rgba(139, 92, 246, 0.14)",
           border: "1px solid rgba(167, 139, 250, 0.4)",
           fontSize: 12,
-          color: "#e2e8f0",
+          color: "#0f172a",
         }}
       >
         <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
@@ -200,7 +200,7 @@ export default function TimelineCardPreview({ msg, onPreviewImage }) {
               📖 {title} {scenes.length > 0 ? `(${scenes.length} scenes)` : ""}
             </div>
             {narr && (
-              <div style={{ marginTop: 4, color: "#cbd5e1", lineHeight: 1.4 }}>
+              <div style={{ marginTop: 4, color: "#334155", lineHeight: 1.4 }}>
                 {narr.slice(0, 220)}
                 {narr.length > 220 ? "..." : ""}
               </div>
@@ -250,7 +250,7 @@ export default function TimelineCardPreview({ msg, onPreviewImage }) {
           <strong>Tap / Answer:</strong> {chosen}
         </span>
         {isCorrect === true && (
-          <span style={{ color: "#6ee7b7", fontWeight: 700 }}>✅ Correct (+{stars} ⭐)</span>
+          <span style={{ color: "#047857", fontWeight: 700 }}>✅ Correct (+{stars} ⭐)</span>
         )}
         {isCorrect === false && (
           <span style={{ color: "#fca5a5", fontWeight: 700 }}>
@@ -293,7 +293,7 @@ export default function TimelineCardPreview({ msg, onPreviewImage }) {
           background: mType === "mystery_box" ? "rgba(168, 85, 247, 0.14)" : "rgba(14, 165, 233, 0.12)",
           border: mType === "mystery_box" ? "1px solid rgba(192, 132, 252, 0.45)" : "1px solid rgba(56, 189, 248, 0.35)",
           fontSize: 12,
-          color: "#e2e8f0",
+          color: "#0f172a",
         }}
       >
         <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
@@ -313,7 +313,7 @@ export default function TimelineCardPreview({ msg, onPreviewImage }) {
           )}
           <div style={{ flex: 1 }}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-              <strong style={{ fontSize: 13, color: mType === "mystery_box" ? "#fde68a" : "#bae6fd" }}>
+              <strong style={{ fontSize: 13, color: mType === "mystery_box" ? "#b45309" : "#0369a1" }}>
                 {mType === "mystery_box" ? (inner.badgeEmoji || "🎁") : mType === "quiz_question" ? "❓" : "📱"} {title}
                 {mType === "mystery_box" && (inner.rewardStars || msg.stars_delta) ? ` (+${inner.rewardStars ?? msg.stars_delta} ⭐)` : ""}
               </strong>
@@ -333,7 +333,7 @@ export default function TimelineCardPreview({ msg, onPreviewImage }) {
                 </code>
               </div>
             </div>
-            {sub && <div style={{ marginTop: 4, color: "#cbd5e1" }}>{sub}</div>}
+            {sub && <div style={{ marginTop: 4, color: "#334155" }}>{sub}</div>}
             {opts.length > 0 && (
               <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
                 {opts.slice(0, 6).map((o, i) => (
@@ -345,7 +345,7 @@ export default function TimelineCardPreview({ msg, onPreviewImage }) {
                       background: "rgba(15,23,42,0.75)",
                       border: "1px solid #334155",
                       fontSize: 11,
-                      color: "#e2e8f0",
+                      color: "#0f172a",
                     }}
                   >
                     {o}

@@ -98,6 +98,40 @@ export default function VoiceTurnSettingsPanel() {
         </div>
 
         <div style={{ padding: 12, border: '1px solid #e2e8f0', borderRadius: 10 }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontWeight: 700, cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={cfg.llmCacheEnabled !== false}
+              onChange={(e) => setCfg({ ...cfg, llmCacheEnabled: e.target.checked })}
+            />
+            AI / LLM Response Caching (Study &amp; Q&amp;A Cache)
+          </label>
+          <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>
+            <strong>Fayda (Pros):</strong> Repeated questions par instant reply (&lt;50ms) aur 0 LLM token cost.{' '}
+            <strong>Nuksan (Cons):</strong> Same question par har baar wahi cached jawab aayega, naya fresh teacher phrasing nahi milega.
+          </div>
+        </div>
+
+        <div style={{ padding: 12, border: '1px solid #e2e8f0', borderRadius: 10 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
+            <span>768-d RAG Strictness (Min Similarity Score)</span>
+            <span>{Number(cfg.ragMinScore ?? 0.25).toFixed(2)}</span>
+          </div>
+          <input
+            type="range"
+            min="0.15"
+            max="0.60"
+            step="0.05"
+            value={cfg.ragMinScore ?? 0.25}
+            onChange={(e) => setCfg({ ...cfg, ragMinScore: parseFloat(e.target.value) })}
+            style={{ width: '100%', marginTop: 6 }}
+          />
+          <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>
+            Higher (0.40–0.60) keeps answers strictly grounded in your curriculum DB; lower (0.15–0.25) allows broader general LLM answers.
+          </div>
+        </div>
+
+        <div style={{ padding: 12, border: '1px solid #e2e8f0', borderRadius: 10 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
             <span>AI Speaking Speed</span>
             <span>{Number(cfg.ttsSpeed).toFixed(2)}x</span>

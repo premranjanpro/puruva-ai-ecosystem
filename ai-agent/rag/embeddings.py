@@ -1,7 +1,7 @@
 """
 rag/embeddings.py - Deterministic Multilingual Semantic Vectorizer.
 Supports:
-  1. Optional dense multilingual embeddings via sentence-transformers (paraphrase-multilingual-MiniLM-L12-v2)
+  1. Optional dense multilingual embeddings via sentence-transformers (intfloat/multilingual-e5-base, 768-dim)
      when USE_DENSE_EMBEDDINGS=true and sentence-transformers is installed.
   2. Deterministic CRC32-hashed sub-word & bi-gram semantic vectors (offline-safe, zero-dependency,
      consistent across process restarts for PostgreSQL persistence).
@@ -16,7 +16,7 @@ from typing import List, Optional
 
 logger = logging.getLogger("rag.embeddings")
 
-VECTOR_DIM = 128
+VECTOR_DIM = int(os.getenv("EMBEDDING_DIM", "768"))
 
 
 def _stable_hash(token: str) -> int:
@@ -30,7 +30,7 @@ class FastSemanticEmbedder:
     def __init__(self, dim: int = VECTOR_DIM):
         self.dim = dim
         self._dense_model: Optional[object] = None
-        self._model_name = os.getenv("EMBEDDING_MODEL", "intfloat/multilingual-e5-small")
+        self._model_name = os.getenv("EMBEDDING_MODEL", "intfloat/multilingual-e5-base")
         self._is_e5 = "e5" in self._model_name.lower()
         if os.getenv("USE_DENSE_EMBEDDINGS", "false").lower() == "true":
             try:

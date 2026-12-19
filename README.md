@@ -16,13 +16,14 @@
 - [Voice Pipeline & Latency Stack](#voice-pipeline--latency-stack)
 - [Quick Start (Docker + Flutter)](#quick-start-docker--flutter)
 - [RAG Vector Search, Telemetry & Observability](#rag-vector-search-telemetry--observability)
+- [LangGraph Orchestrator, Multi-LLM & 768-d RAG](#langgraph-orchestrator-multi-llm--768-d-rag)
 
 ---
 
 ## What's New in the Latest Release
 
 - **pgvector RAG Knowledge Base (2,010+ Active Study Items):**
-  - **Embedding Model & Dimension:** `intfloat/multilingual-e5-small` (**384-dimensional** dense vectors).
+  - **Embedding Model & Dimension:** `intfloat/multilingual-e5-base` (**768-dimensional** dense vectors).
   - **Stage 1 — Vector Search:** PostgreSQL `pgvector` HNSW index (`vector_cosine_ops`) using **Cosine Similarity** (`1 - (embedding <=> @Vec::vector)`) to retrieve top `stage1_k=10` candidates.
   - **Stage 2 — Hybrid Reranking:** `retrieve_with_rerank(..., stage1_k=10, final_k=3, min_score=0.15)` in `ai-agent/rag/retriever.py` calls `HybridReranker.rerank(query, candidates, top_k=3)` in `ai-agent/rag/reranker.py` to score and select the top 3 final context items.
   - **Final LLM Context Example:**
@@ -123,6 +124,18 @@ Every tab in the Puruva Kids Admin & App ecosystem serves a specific workflow. H
 ---
 
 ## System Architecture
+
+### LangGraph Orchestrator, Multi-LLM & 768-d RAG
+
+Voice (`ai-agent/agent.py`) aur Text (`ai-agent/text_chat_server.py`) dono ek hi decoupled **LangGraph `StateGraph`** (`ai-agent/orchestrator/study_graph.py`) use karte hain:
+
+1. **`safety_and_intent` Node:** Kids safety check karta hai aur 3 modes mein route karta hai:
+   - **`study_pack`**: Data-driven `StudyPackRegistry` (`orchestrator/study_packs.py`) + `ActivityHandlerRegistry` (`orchestrator/activity_handlers.py`) for 11 activity types (`quiz`, `puzzle`, `swap`, `yes_no`, `good_bad_habit`, `simple_question`, `story`, `video`, `drawing`, `music`, `rhymes`) with adaptive `2–10` item groups.
+   - **`casual_roleplay`**: `school_chat`, `park_chat`, `simple_chat` for natural everyday kids conversation.
+   - **`dynamic_rag_llm`**: Out-of-study-material questions ke liye **768-d `intfloat/multilingual-e5-base` RAG** + **Multi-LLM Provider Pool** (Groq / configured providers).
+2. **`rag_and_memory` Node:** `rag/vector_service.py` se 768-d cosine similarity + hybrid reranking context fetch karta hai.
+3. **`study_evaluator` Node:** Sahi jawab par praise + star, galat jawab par gentle hint + retry, aur smart kid-pacing (accuracy ke hisaab se group size `2..10` adjust).
+4. **`llm_response` Node:** Channel-aware (`voice` vs `text`) response generate karta hai.
 
 ```text
 Child (Flutter App: Voice / Tap)
