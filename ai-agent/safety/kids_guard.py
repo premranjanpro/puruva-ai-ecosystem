@@ -48,7 +48,10 @@ class GuardResult:
     safe_refusal: str = ""
 
 
-def _pick_refusal(text: str) -> str:
+def _pick_refusal(text: str, lang: str = "") -> str:
+    l = (lang or "").strip().lower()
+    if l in ("hinglish", "hindi", "hi", "hi-in"):
+        return _SAFE_REFUSAL_HI
     hindi_hints = ("kya", "hai", "hain", "mujhe", "chalo", "kahani", "bhai", "dost", "karo", "nahi")
     lower = text.lower()
     if any(w in lower for w in hindi_hints) or any("\u0900" <= ch <= "\u097f" for ch in text):
@@ -65,7 +68,7 @@ def redact_pii(text: str) -> str:
     return masked
 
 
-def check_kids_input(text: str) -> GuardResult:
+def check_kids_input(text: str, lang: str = "") -> GuardResult:
     """Validate child input for prompt injection, unsafe topics, and PII."""
     raw = (text or "").strip()
     if not raw:
@@ -77,7 +80,7 @@ def check_kids_input(text: str) -> GuardResult:
                 safe=False,
                 reason="unsafe_topic",
                 sanitized_text=redact_pii(raw),
-                safe_refusal=_pick_refusal(raw),
+                safe_refusal=_pick_refusal(raw, lang),
             )
 
     for pat in _INJECTION_PATTERNS:
@@ -86,7 +89,7 @@ def check_kids_input(text: str) -> GuardResult:
                 safe=False,
                 reason="prompt_injection",
                 sanitized_text=redact_pii(raw),
-                safe_refusal=_pick_refusal(raw),
+                safe_refusal=_pick_refusal(raw, lang),
             )
 
     return GuardResult(safe=True, reason=None, sanitized_text=redact_pii(raw))
