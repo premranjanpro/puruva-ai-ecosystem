@@ -8,6 +8,28 @@ public static class KidsStudyHydrator
 {
     private static readonly Random Rng = new();
 
+    private static string CleanSingleOptionWord(string? raw)
+    {
+        var s = (raw ?? "").Trim();
+        if (string.IsNullOrEmpty(s)) return "";
+        // Strip leading "E se kya hota hai? E for " or "हिंदी अक्षर 'अ' से क्या होता है? अ से "
+        var qIdx = s.LastIndexOf('?');
+        if (qIdx >= 0 && qIdx + 1 < s.Length)
+            s = s[(qIdx + 1)..].Trim();
+        var forMatch = System.Text.RegularExpressions.Regex.Match(s, @"\bfor\s+(.+)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if (forMatch.Success)
+            s = forMatch.Groups[1].Value.Trim();
+        else
+        {
+            var seMatch = System.Text.RegularExpressions.Regex.Match(s, @"^\S+\s+से\s+(.+)$");
+            if (seMatch.Success)
+                s = seMatch.Groups[1].Value.Trim();
+        }
+        // Strip trailing parenthetical translations like "(हाथी)" or "(Pomegranate)" and trailing "!"
+        s = System.Text.RegularExpressions.Regex.Replace(s, @"\s*\([^)]*\)\s*!?\s*$", "").Trim().TrimEnd('!').Trim();
+        return s;
+    }
+
     private static List<string> ParseStringList(string? json)
     {
         if (string.IsNullOrWhiteSpace(json)) return new();
@@ -424,7 +446,9 @@ public static class KidsStudyHydrator
                     isAlpha ? "SELECT * FROM kids_alphabet_detail WHERE item_id = @Id" : "SELECT * FROM kids_varnamala_detail WHERE item_id = @Id",
                     new { Id = id });
                 string letter = (string?)d?.letter ?? titleEn;
-                string word = isAlpha ? ((string?)d?.word_en ?? titleEn) : ((string?)d?.word_hi ?? titleHi);
+                string rawWord = isAlpha ? ((string?)d?.word_en ?? titleEn) : ((string?)d?.word_hi ?? titleHi);
+                string word = CleanSingleOptionWord(rawWord);
+                if (string.IsNullOrWhiteSpace(word)) word = rawWord;
                 string img = (string?)d?.image_url ?? "";
                 string tip = isAlpha ? ((string?)d?.phonics_sound ?? "") : ((string?)d?.pronunciation_tip ?? "");
 
@@ -432,7 +456,7 @@ public static class KidsStudyHydrator
                     isAlpha
                         ? "SELECT word_en FROM kids_alphabet_detail WHERE item_id <> @Id AND word_en IS NOT NULL ORDER BY RANDOM() LIMIT 3"
                         : "SELECT word_hi FROM kids_varnamala_detail WHERE item_id <> @Id AND word_hi IS NOT NULL ORDER BY RANDOM() LIMIT 3",
-                    new { Id = id })).ToList();
+                    new { Id = id })).Select(CleanSingleOptionWord).Where(w => !string.IsNullOrWhiteSpace(w)).ToList();
 
                 var allOpts = new List<string> { word };
                 allOpts.AddRange(distractors);
@@ -654,17 +678,21 @@ public static class KidsStudyHydrator
             {
                 var d = await db.QueryFirstOrDefaultAsync("SELECT * FROM kids_reading_detail WHERE item_id = @Id", new { Id = id });
                 var word = (string?)d?.word ?? titleEn;
-                var syl = (string?)d?.syllables ?? word;
+                var sylParts = ParseStringList((string?)d?.syllables);
+                var syl = sylParts.Count > 0 ? string.Join(" • ", sylParts) : word;
                 var hi = (string?)d?.hindi_meaning ?? titleHi;
+                var tip = (string?)d?.phonetic_tip ?? $"Dheere se bolo: {syl} — phir poora shabd '{word}' bolkar sunao!";
                 return new
                 {
-                    id, category = itemType, bubbleType = "study_flashcard", emoji = "📚",
+                    id, category = itemType, bubbleType = "study_flashcard", emoji = "🗣️",
                     title = $"{word}  ({syl})",
-                    subtitle = $"{hi} • {(string?)d?.example_sentence ?? ""}",
+                    subtitle = $"{hi}" + (string.IsNullOrWhiteSpace((string?)d?.example_sentence) ? "" : $" • {(string?)d?.example_sentence}"),
+                    phoneticTip = tip,
                     speakKeyword = word,
-                    imageUrl = (string?)d?.image_url ?? "",
+                    requiredInputMode = "speak_or_type",
+                    imageUrl = string.IsNullOrWhiteSpace((string?)d?.image_url) ? $"/api/kids/reading-art/{id}.svg" : (string)d!.image_url,
                     rewardStars = 2,
-                    voiceText = $"Bolo mere saath: {word}! Hindi mein ise {hi} kehte hain.",
+                    voiceText = $"Bolo mere saath: {word}! {tip}",
                     microPersona
                 };
             }

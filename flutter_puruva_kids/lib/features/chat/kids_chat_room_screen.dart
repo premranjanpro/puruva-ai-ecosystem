@@ -5,12 +5,13 @@ import 'dart:ui' as ui;
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:http/http.dart' as http;
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import '../../services/kids_profile_service.dart';
 import '../../services/signalr_service.dart';
-import '../../screens/kids_social_lobby_screen.dart';
+import '../../games/all_games_screen.dart';
 import '../../widgets/dynamic_interactive_bottom_sheet.dart';
 import 'fireworks_overlay.dart';
 import 'friend_quiz_widgets.dart';
@@ -314,9 +315,49 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
       };
     }
 
+    final sender = (e['sender'] ?? (e['role'] == 'user' ? 'kid' : 'ai')).toString();
+    final lowTxt = txt.toLowerCase();
+    if (sender == 'ai' && (lowTxt.contains(' ya ') || lowTxt.contains(' or ')) && lowTxt.contains('?')) {
+      final opts = <Map<String, dynamic>>[];
+      if (lowTxt.contains('kahani') || lowTxt.contains('story')) {
+        opts.add({'id': 'story', 'label': 'Kahani Sunein', 'emoji': '📖'});
+      }
+      if (lowTxt.contains('puzzle')) {
+        opts.add({'id': 'puzzle', 'label': 'Puzzle Solve', 'emoji': '🧩'});
+      }
+      if (lowTxt.contains('game') || lowTxt.contains('khel')) {
+        opts.add({'id': 'game', 'label': 'Game Khelein', 'emoji': '🎮'});
+      }
+      if (lowTxt.contains('quiz')) {
+        opts.add({'id': 'quiz', 'label': 'Quiz Khelein', 'emoji': '🎯'});
+      }
+      if (lowTxt.contains('draw') || lowTxt.contains('drawing')) {
+        opts.add({'id': 'drawing', 'label': 'Drawing Karein', 'emoji': '🎨'});
+      }
+      if (opts.length >= 2) {
+        return {
+          'id': (e['id'] ?? '').toString(),
+          'sender': 'ai',
+          'source': src,
+          'type': 'interactive_sheet',
+          'text': txt,
+          'answered': false,
+          'payload': {
+            'type': 'interactive_sheet',
+            'component': 'dynamic_choice',
+            'sheet_id': 'voice_choice_${(e['id'] ?? '').toString()}',
+            'title': 'Aage kya karein? Chuno!',
+            'subtitle': txt,
+            'input_mode': 'any',
+            'options': opts.take(4).toList(),
+          },
+        };
+      }
+    }
+
     return {
       'id': (e['id'] ?? '').toString(),
-      'sender': (e['sender'] ?? (e['role'] == 'user' ? 'kid' : 'ai')).toString(),
+      'sender': sender,
       'source': src,
       'type': 'text',
       'text': txt,
@@ -458,7 +499,8 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
       await _loadNextItem(category: _focusedCategory);
     } else if (widget.isPuruvaAi && _messages.value.isEmpty) {
       await _loadGreeting();
-      await _loadNextItem();
+      await Future.delayed(const Duration(milliseconds: 3500));
+      if (mounted) await _loadNextItem();
     } else if (widget.isPuruvaAi && _messages.value.isNotEmpty) {
       final last = _messages.value.last;
       final isUnansweredChoice = last['type'] == 'interactive_sheet' && last['answered'] != true;
@@ -751,6 +793,15 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
             (item['voiceText'] ?? item['speakText'] ?? item['question'] ?? item['title'] ?? '')
                 .toString();
         if (speakText.isNotEmpty) _speakNeural(speakText);
+        final cat = (item['category'] ?? '').toString();
+        final inputMode = (item['requiredInputMode'] ?? '').toString();
+        if (cat == 'reading_word' || inputMode == 'speak_or_type') {
+          Future.delayed(const Duration(milliseconds: 1600), () {
+            if (mounted && !_isListening) {
+              _toggleMicListening();
+            }
+          });
+        }
       }
     } catch (_) {}
 
@@ -920,7 +971,7 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
           await _loadMysteryBox();
         } else if (mcpAction is Map && (mcpAction['tool'] ?? '').toString() == 'open_game') {
           if (mounted) {
-            Navigator.of(context).push(MaterialPageRoute(builder: (_) => const KidsSocialLobbyScreen()));
+            Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AllGamesScreen()));
           }
         }
         final userMsgId = (aiData['userMessageId'] ?? '').toString();
@@ -1901,20 +1952,37 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
               ),
             ),
           if (imageUrl.isNotEmpty && renderType != 'story_scene')
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Image.network(
-                  imageUrl.startsWith('http')
-                      ? imageUrl
-                      : '${widget.apiBaseUrl}$imageUrl',
-                  height: 150,
-                  width: double.infinity,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                ),
-              ),
+            Builder(
+              builder: (_) {
+                final resolvedImgUrl = imageUrl.startsWith('http')
+                    ? imageUrl
+                    : '${widget.apiBaseUrl}$imageUrl';
+                final isSvg = resolvedImgUrl.toLowerCase().split('?').first.endsWith('.svg');
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: isSvg
+                        ? SvgPicture.network(
+                            resolvedImgUrl,
+                            height: 150,
+                            width: double.infinity,
+                            fit: BoxFit.contain,
+                            placeholderBuilder: (_) => const SizedBox(
+                              height: 150,
+                              child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                            ),
+                          )
+                        : Image.network(
+                            resolvedImgUrl,
+                            height: 150,
+                            width: double.infinity,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                          ),
+                  ),
+                );
+              },
             ),
           if (question.isNotEmpty)
             Padding(
@@ -2206,42 +2274,115 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
               crossAxisCount: 2,
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 8,
-              crossAxisSpacing: 8,
-              childAspectRatio: 2.6,
-              children: options.map((opt) {
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+              childAspectRatio: 2.3,
+              children: options.asMap().entries.map((entry) {
+                final optIdx = entry.key;
+                final opt = entry.value;
                 final label = opt['label'] ?? '';
                 final isChosen = msg['chosen'] == label;
                 final isCorrectOpt = answer.isNotEmpty && label.trim().toLowerCase() == answer.trim().toLowerCase();
-                final btnColor = answered
-                    ? (isChosen
-                        ? (isCorrectOpt ? const Color(0xFF2EA043) : const Color(0xFFDA3633))
-                        : (isCorrectOpt ? const Color(0xFF1F6F37) : const Color(0xFF21262D)))
-                    : const Color(0xFF21262D);
-                final borderColor = answered
-                    ? (isChosen
-                        ? (isCorrectOpt ? const Color(0xFF2EA043) : const Color(0xFFDA3633))
-                        : (isCorrectOpt ? const Color(0xFF2EA043) : const Color(0xFF30363D)))
-                    : const Color(0xFF30363D);
-                return ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: btnColor,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      side: BorderSide(color: borderColor),
+                const optionGradients = [
+                  [Color(0xFF1D4ED8), Color(0xFF3B82F6)],
+                  [Color(0xFF6D28D9), Color(0xFF8B5CF6)],
+                  [Color(0xFFC2410C), Color(0xFFF97316)],
+                  [Color(0xFF0F766E), Color(0xFF14B8A6)],
+                ];
+                const optionBorders = [
+                  Color(0xFF60A5FA),
+                  Color(0xFFA78BFA),
+                  Color(0xFFFDBA74),
+                  Color(0xFF5EEAD4),
+                ];
+                const optionLetters = ['A', 'B', 'C', 'D'];
+                final grad = optionGradients[optIdx % optionGradients.length];
+                final defaultBorder = optionBorders[optIdx % optionBorders.length];
+
+                final List<Color> activeGrad;
+                final Color borderColor;
+                if (answered) {
+                  if (isChosen) {
+                    activeGrad = isCorrectOpt
+                        ? const [Color(0xFF15803D), Color(0xFF2EA043)]
+                        : const [Color(0xFFB91C1C), Color(0xFFDA3633)];
+                    borderColor = isCorrectOpt ? const Color(0xFF4ADE80) : const Color(0xFFF87171);
+                  } else if (isCorrectOpt) {
+                    activeGrad = const [Color(0xFF166534), Color(0xFF22C55E)];
+                    borderColor = const Color(0xFF4ADE80);
+                  } else {
+                    activeGrad = const [Color(0xFF1E293B), Color(0xFF1E293B)];
+                    borderColor = const Color(0xFF334155);
+                  }
+                } else {
+                  activeGrad = grad;
+                  borderColor = defaultBorder;
+                }
+
+                final badge = optIdx < optionLetters.length ? optionLetters[optIdx] : '${optIdx + 1}';
+                return Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: answered ? null : () => _onQuizOptionTap(idx, label, answer),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: activeGrad,
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: borderColor, width: 1.5),
+                        boxShadow: answered
+                            ? null
+                            : [
+                                BoxShadow(
+                                  color: activeGrad.first.withOpacity(0.55),
+                                  offset: const Offset(0, 3),
+                                  blurRadius: 0,
+                                ),
+                              ],
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 24,
+                            height: 24,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: Colors.black.withOpacity(0.25),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Text(
+                              answered && isCorrectOpt
+                                  ? '✓'
+                                  : (answered && isChosen && !isCorrectOpt ? '✕' : badge),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              label,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  onPressed: answered
-                      ? null
-                      : () => _onQuizOptionTap(idx, label, answer),
-                  child: Text(
-                    label,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 12),
                   ),
                 );
               }).toList(),
@@ -2280,12 +2421,28 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
                             const SizedBox(height: 4),
                             Text((item['subtitle'] ?? '').toString(), style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
                           ],
+                          if ((item['phoneticTip'] ?? '').toString().trim().isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Text('💡 ${(item['phoneticTip'] ?? '').toString()}', style: const TextStyle(color: Color(0xFFFFD166), fontSize: 12, fontWeight: FontWeight.w600)),
+                          ],
                         ],
                       ),
                     ),
                     const SizedBox(height: 8),
                     Row(
                       children: [
+                        if (cat == 'reading_word') ...[
+                          ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: _isListening ? const Color(0xFFFF4D6D) : const Color(0xFF2563EB),
+                              foregroundColor: Colors.white,
+                            ),
+                            onPressed: _toggleMicListening,
+                            icon: Icon(_isListening ? Icons.mic : Icons.mic_none_rounded, size: 16),
+                            label: Text(_isListening ? '🎙️ Sun rahi hoon — bolo!' : '🎙️ Auto-Mic Ready'),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
                         ElevatedButton.icon(
                           style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2EA043), foregroundColor: Colors.white),
                           onPressed: () {
@@ -2318,12 +2475,12 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
                         ),
                         onPressed: _toggleMicListening,
                         icon: Icon(_isListening ? Icons.mic : Icons.mic_none_rounded, size: 18),
-                        label: Text(_isListening ? 'Listening... Bolo "$kw"' : '🎙️ Bolo "$kw"'),
+                        label: Text(_isListening ? '🎙️ Sun rahi hoon — Bolo "$kw"' : '🎙️ Auto-Mic Ready ("$kw")'),
                       ),
                       const SizedBox(width: 8),
-                      Text(
-                        'Bolne par Got it unlock hoga!',
-                        style: const TextStyle(color: Color(0xFF8B949E), fontSize: 11.5),
+                      const Text(
+                        'Bolo — main sun rahi hoon!',
+                        style: TextStyle(color: Color(0xFF8B949E), fontSize: 11.5),
                       ),
                     ],
                   );
@@ -2686,38 +2843,56 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
       );
     }
 
-    final chips = _dynamicQuickChips.isNotEmpty
+    final rawChips = _dynamicQuickChips.isNotEmpty
         ? _dynamicQuickChips.map((c) => (c['label'] ?? '', c['value'] ?? '')).toList()
         : const [
             ('🎯 Quiz', 'Quiz khelein'),
             ('📖 Story', 'Kahani sunao'),
             ('🧩 Puzzle', 'Puzzle khelein'),
             ('🎁 Mystery', 'mystery'),
-            ('👉 Next', 'next'),
           ];
+    final chips = rawChips.take(4).toList();
     return SizedBox(
       height: 42,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        itemCount: chips.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
-        itemBuilder: (_, i) {
-          final (label, query) = chips[i];
-          return ActionChip(
-            backgroundColor: const Color(0xFF21262D),
-            label: Text(label, style: const TextStyle(color: Colors.white)),
-            onPressed: () {
-              if (query == 'next') {
-                _loadNextItem();
-              } else if (query == 'mystery') {
-                _loadMysteryBox();
-              } else {
-                _handleUserText(query);
-              }
-            },
-          );
-        },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Row(
+          children: List.generate(chips.length, (i) {
+            final (label, query) = chips[i];
+            return Expanded(
+              child: Padding(
+                padding: EdgeInsets.only(right: i < chips.length - 1 ? 6 : 0),
+                child: GestureDetector(
+                  onTap: () {
+                    if (query == 'next') {
+                      _loadNextItem();
+                    } else if (query == 'mystery') {
+                      _loadMysteryBox();
+                    } else {
+                      _handleUserText(query);
+                    }
+                  },
+                  child: Container(
+                    height: 34,
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF21262D),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: const Color(0xFF30363D)),
+                    ),
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }),
+        ),
       ),
     );
   }

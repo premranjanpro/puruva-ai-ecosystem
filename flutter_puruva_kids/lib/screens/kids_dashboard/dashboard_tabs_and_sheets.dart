@@ -76,6 +76,33 @@ extension _DashboardTabsAndSheetsExt on _KidsInteractiveDashboardScreenState {
     }).catchError((_) => <String, dynamic>{});
   }
 
+  Future<void> _openDirectPuruvaChat() async {
+    HapticFeedback.mediumImpact();
+    _applyState(() => _isMenuOpen = false);
+    final uid = ApiClient.user?['id']?.toString() ?? 'guest';
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => KidsChatRoomScreen(
+          apiBaseUrl: ApiClient.baseUrl,
+          userId: uid,
+          title: '🤖 Puruva AI',
+          isPuruvaAi: true,
+        ),
+      ),
+    );
+    try {
+      final data = await ApiClient.get('/api/kids/chat/history?userId=${Uri.encodeComponent(uid)}&peerId=puruva_ai');
+      if (data is Map<String, dynamic>) {
+        final chatStars = data['totalStars'] is int ? data['totalStars'] as int : 0;
+        if (chatStars > _celebrationController.totalStars) {
+          _applyState(() {
+            _celebrationController.totalStars = chatStars;
+          });
+        }
+      }
+    } catch (_) {}
+  }
+
   Future<void> _openKidsChat() async {
     HapticFeedback.mediumImpact();
     _applyState(() => _isMenuOpen = false);

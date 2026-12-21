@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../features/chat/kids_chat_room_screen.dart';
+import '../../games/all_games_screen.dart';
 import '../../services/api_client.dart';
-import 'kids_social_lobby_screen.dart';
 
 /// Dedicated full-screen grouped box-grid page for all Learning Activities.
 /// Keeps the side drawer super simple so kids never get overwhelmed.
@@ -59,7 +59,7 @@ class LearningActivitiesHubScreen extends StatelessWidget {
     HapticFeedback.lightImpact();
     final cat = (item['cat'] ?? '').toString();
     if (cat == '__games__') {
-      Navigator.push(context, MaterialPageRoute(builder: (_) => const KidsSocialLobbyScreen()));
+      Navigator.push(context, MaterialPageRoute(builder: (_) => const AllGamesScreen()));
       return;
     }
     final uid = userId.isNotEmpty ? userId : (ApiClient.user?['id']?.toString() ?? 'kid');
@@ -96,19 +96,6 @@ class LearningActivitiesHubScreen extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
         physics: const BouncingScrollPhysics(),
         children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            margin: const EdgeInsets.only(bottom: 16),
-            decoration: BoxDecoration(
-              color: const Color(0xFF1E1B4B),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xFF6366F1).withOpacity(0.4)),
-            ),
-            child: const Text(
-              '✨ Koi bhi box tap karo — chat mein usi type ke 10 mazedar activities aayenge!',
-              style: TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600),
-            ),
-          ),
           ..._groups.map((group) {
             final items = (group['items'] as List).cast<Map<String, dynamic>>();
             return Column(
@@ -151,30 +138,16 @@ class LearningActivitiesHubScreen extends StatelessWidget {
                           ],
                         ),
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(it['emoji'] as String, style: const TextStyle(fontSize: 26)),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: Colors.black.withOpacity(0.25),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Text(
-                                    it['cat'] == '__games__' ? '16 GAMES' : '10 SET',
-                                    style: const TextStyle(color: Colors.white, fontSize: 8.5, fontWeight: FontWeight.w800),
-                                  ),
-                                ),
-                              ],
-                            ),
+                            Text(it['emoji'] as String, style: const TextStyle(fontSize: 44)),
+                            const SizedBox(height: 8),
                             Text(
                               it['title'] as String,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
                               style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w900),
                             ),
                           ],

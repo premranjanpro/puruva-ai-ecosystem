@@ -29,6 +29,7 @@ import 'kids_profile_full_screen.dart';
 import 'kids_social_lobby_screen.dart';
 import 'learning_activities_hub_screen.dart';
 import '../features/chat/kids_chat_list_screen.dart';
+import '../features/chat/kids_chat_room_screen.dart';
 import 'adventure_map_screen.dart';
 import 'splash_screen.dart';
 
@@ -68,6 +69,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
   bool _isAiPaused = false;
   bool _isAiSpeaking = false;
   bool _isUserSpeaking = false;
+  bool _audioPlaybackBlocked = false;
   double _currentAudioLevel = 0.0;
   String? _currentCallId;
 
@@ -425,6 +427,10 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
       } catch (_) {}
 
       await room.connect(liveKitUrl, token);
+      try {
+        await room.startAudio();
+      } catch (_) {}
+      _audioPlaybackBlocked = !(room.canPlaybackAudio);
       await RingtoneService().stop();
       await Hardware.instance.setSpeakerphoneOn(_isSpeakerOn);
 
@@ -485,6 +491,12 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
         if (!mounted) return;
         setState(() {
           _isConnected = false;
+        });
+      })
+      ..on<AudioPlaybackStatusChanged>((event) {
+        if (!mounted) return;
+        setState(() {
+          _audioPlaybackBlocked = !event.isPlaying;
         });
       })
       ..on<ActiveSpeakersChangedEvent>((event) {
@@ -1165,7 +1177,18 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
 
   @override
   Widget build(BuildContext context) {
-    return PopScope(
+    return Listener(
+      onPointerDown: (_) async {
+        if (_room != null && _audioPlaybackBlocked) {
+          try {
+            await _room!.startAudio();
+            if (mounted) {
+              setState(() => _audioPlaybackBlocked = !(_room!.canPlaybackAudio));
+            }
+          } catch (_) {}
+        }
+      },
+      child: PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) async {
         if (didPop) return;
@@ -1227,6 +1250,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
           ),
         ),
       ),
+    ),
     );
   }
 

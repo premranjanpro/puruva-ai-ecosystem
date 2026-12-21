@@ -1702,7 +1702,7 @@ export default function PuruvaKidsAdmin({ routeSubTab = '' }) {
 
       {activeTab === 'study_hub' && (
         <div style={{ display: 'grid', gridTemplateColumns: '235px 1fr', gap: '16px', alignItems: 'start' }}>
-          <div style={{ background: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '10px', position: 'sticky', top: '12px' }}>
+          <div style={{ background: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '10px', position: 'sticky', top: '12px', maxHeight: 'calc(100vh - 110px)', overflowY: 'auto' }}>
             <div style={{ fontSize: '11.5px', fontWeight: 800, color: '#64748b', padding: '4px 8px 8px', textTransform: 'uppercase' }}>
               📚 Study Categories ({STUDY_MENU_ITEMS.length})
             </div>

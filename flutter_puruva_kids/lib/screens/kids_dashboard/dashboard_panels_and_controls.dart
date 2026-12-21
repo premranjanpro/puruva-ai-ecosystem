@@ -878,7 +878,7 @@ extension _DashboardPanelsAndControlsExt on _KidsInteractiveDashboardScreenState
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // ── Row 1 (STATIC): Puruva Chat | Mystery Box ──
+              // ── Row 1 (STATIC): Puruva Chat (Direct) | Friend Chat (Direct) ──
               Expanded(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -891,10 +891,31 @@ extension _DashboardPanelsAndControlsExt on _KidsInteractiveDashboardScreenState
                         badge: 'LIVE',
                         colors: const [Color(0xff0c4a6e), Color(0xff0284c7)],
                         borderColor: const Color(0xff38bdf8),
-                        onTap: _openKidsChat,
+                        onTap: _openDirectPuruvaChat,
                       ),
                     ),
                     const SizedBox(width: 10),
+                    Expanded(
+                      child: _buildHomeHeroCard(
+                        emoji: '👥',
+                        title: 'Friend Chat',
+                        subtitle: 'Chat & call friends!',
+                        badge: 'FRIENDS',
+                        colors: const [Color(0xff3730a3), Color(0xff6366f1)],
+                        borderColor: const Color(0xffa5b4fc),
+                        onTap: _openKidsChat,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+
+              // ── Row 2 (STATIC): Mystery Box | 3D World ──
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
                     Expanded(
                       child: _buildHomeHeroCard(
                         emoji: '🎁',
@@ -906,16 +927,7 @@ extension _DashboardPanelsAndControlsExt on _KidsInteractiveDashboardScreenState
                         onTap: _openMysteryBox,
                       ),
                     ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 10),
-
-              // ── Row 2 (STATIC): 3D World | Play Online ──
-              Expanded(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
+                    const SizedBox(width: 10),
                     Expanded(
                       child: _buildHomeHeroCard(
                         emoji: '🌴',
@@ -925,18 +937,6 @@ extension _DashboardPanelsAndControlsExt on _KidsInteractiveDashboardScreenState
                         colors: const [Color(0xff065f46), Color(0xff0f766e)],
                         borderColor: const Color(0xff34d399),
                         onTap: _openAdventureMap,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _buildHomeHeroCard(
-                        emoji: '👥',
-                        title: 'Play Online',
-                        subtitle: '16 games & friends',
-                        badge: 'BUDDY PLAY',
-                        colors: const [Color(0xff3730a3), Color(0xff6366f1)],
-                        borderColor: const Color(0xffa5b4fc),
-                        onTap: _openSocialLobby,
                       ),
                     ),
                   ],

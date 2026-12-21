@@ -309,8 +309,9 @@ def build_quick_chips(
                 if label:
                     chips.append({"label": f"{emoji} {label}", "value": label})
         if chips:
-            chips.append({"label": "🎁 Mystery", "value": "mystery"})
-            return chips
+            if len(chips) < 4:
+                chips.append({"label": "🎁 Mystery", "value": "mystery"})
+            return chips[:4]
 
     lang = (language or "hinglish").strip().lower()
     if lang in ("english", "en", "en-in", "en-us"):
@@ -318,13 +319,11 @@ def build_quick_chips(
             {"label": "🎯 Quiz", "value": "Let's play a quiz"},
             {"label": "📖 Story", "value": "Tell me a story"},
             {"label": "🧩 Puzzle", "value": "Let's solve a puzzle"},
-            {"label": "🎨 Draw", "value": "Let's draw"},
             {"label": "🎁 Mystery", "value": "mystery"},
         ]
     return [
         {"label": "🎯 Quiz", "value": "Quiz khelein"},
         {"label": "📖 Kahani", "value": "Kahani sunao"},
         {"label": "🧩 Puzzle", "value": "Puzzle khelein"},
-        {"label": "🎨 Drawing", "value": "Drawing karein"},
         {"label": "🎁 Mystery", "value": "mystery"},
     ]

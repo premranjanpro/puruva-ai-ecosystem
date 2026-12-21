@@ -132,6 +132,64 @@ public static class KidsChatAndMysteryEndpoints
 
     public static void MapKidsChatAndMysteryEndpoints(this WebApplication app)
     {
+        app.MapGet("/api/kids/reading-art/{itemId}.svg", async (string itemId, IDbConnection db) =>
+        {
+            var row = await db.QueryFirstOrDefaultAsync(
+                "SELECT word, syllables, hindi_meaning FROM kids_reading_detail WHERE item_id = @Id LIMIT 1",
+                new { Id = itemId });
+            var word = System.Net.WebUtility.HtmlEncode(((string?)row?.word ?? itemId).Trim());
+            var hi = System.Net.WebUtility.HtmlEncode(((string?)row?.hindi_meaning ?? "").Trim());
+            var rawSyl = ((string?)row?.syllables ?? "").Replace("[", "").Replace("]", "").Replace("\"", "").Replace("\r", "").Replace("\n", "");
+            var sylParts = rawSyl.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var sylText = System.Net.WebUtility.HtmlEncode(sylParts.Length > 0 ? string.Join(" • ", sylParts) : word);
+
+            var low = ($"{word} {hi} {itemId}").ToLowerInvariant();
+            var emoji = low.Contains("nal") || low.Contains("नल") || low.Contains("tap") ? "🚰"
+                : low.Contains("jal") || low.Contains("जल") || low.Contains("water") || low.Contains("paani") ? "💧"
+                : low.Contains("ghar") || low.Contains("घर") || low.Contains("home") || low.Contains("house") ? "🏠"
+                : low.Contains("phal") || low.Contains("फल") || low.Contains("fruit") || low.Contains("apple") ? "🍎"
+                : low.Contains("aero") || low.Contains("air") || low.Contains("plane") ? "✈️"
+                : low.Contains("sun") || low.Contains("suraj") ? "☀️"
+                : low.Contains("moon") || low.Contains("chand") ? "🌙"
+                : low.Contains("tree") || low.Contains("ped") ? "🌳"
+                : low.Contains("fish") || low.Contains("machli") ? "🐟"
+                : low.Contains("bird") || low.Contains("chidiya") ? "🐦"
+                : low.Contains("cat") || low.Contains("billi") ? "🐱"
+                : low.Contains("dog") || low.Contains("kutta") ? "🐶"
+                : low.Contains("book") || low.Contains("kitab") ? "📖"
+                : low.Contains("ball") || low.Contains("gend") ? "⚽"
+                : low.Contains("car") || low.Contains("bus") ? "🚌"
+                : low.Contains("flower") || low.Contains("phool") ? "🌸"
+                : "🗣️";
+
+            var palettes = new[]
+            {
+                ("#1E3A8A", "#3B82F6"),
+                ("#581C87", "#9333EA"),
+                ("#065F46", "#10B981"),
+                ("#9A3412", "#F97316"),
+                ("#831843", "#EC4899"),
+                ("#0E7490", "#06B6D4"),
+            };
+            var p = palettes[Math.Abs(itemId.GetHashCode()) % palettes.Length];
+            var svg = $@"<svg xmlns=""http://www.w3.org/2000/svg"" viewBox=""0 0 360 220"">
+  <defs>
+    <linearGradient id=""g"" x1=""0"" y1=""0"" x2=""1"" y2=""1"">
+      <stop offset=""0%"" stop-color=""{p.Item1}""/>
+      <stop offset=""100%"" stop-color=""{p.Item2}""/>
+    </linearGradient>
+  </defs>
+  <rect width=""360"" height=""220"" rx=""26"" fill=""url(#g)""/>
+  <circle cx=""315"" cy=""42"" r=""48"" fill=""rgba(255,255,255,0.12)""/>
+  <circle cx=""45"" cy=""185"" r=""38"" fill=""rgba(255,255,255,0.10)""/>
+  <text x=""180"" y=""82"" font-size=""54"" text-anchor=""middle"">{emoji}</text>
+  <text x=""180"" y=""140"" font-size=""34"" font-weight=""bold"" font-family=""Segoe UI, Arial, sans-serif"" fill=""#ffffff"" text-anchor=""middle"">{word}</text>
+  <rect x=""40"" y=""158"" width=""280"" height=""34"" rx=""17"" fill=""rgba(0,0,0,0.28)""/>
+  <text x=""180"" y=""180"" font-size=""15"" font-weight=""600"" font-family=""Segoe UI, Arial, sans-serif"" fill=""#fde68a"" text-anchor=""middle"">{sylText}</text>
+</svg>";
+            return Results.Text(svg, "image/svg+xml; charset=utf-8");
+        });
+
         var mystery = app.MapGroup("/api/kids/mystery-boxes").WithTags("KidsMysteryBox");
 
         mystery.MapGet("/", async (IDbConnection db) =>
@@ -796,6 +854,7 @@ public static class KidsChatAndMysteryEndpoints
 
             string replyText = "";
             object? studyCard = null;
+            bool studyCardFromNextItem = false;
             object? mcpAction = null;
             object? interactiveSheet = null;
             object? quickChips = null;
@@ -870,13 +929,34 @@ public static class KidsChatAndMysteryEndpoints
                                 toolEl.ValueKind == JsonValueKind.String)
                             {
                                 var mcpTool = (toolEl.GetString() ?? "").ToLowerInvariant();
-                                if (mcpTool == "register_kids_concern" || mcpTool == "emit_godot_world_command" || mcpTool == "open_mystery_box")
+                                if (mcpTool == "register_kids_concern" || mcpTool == "emit_godot_world_command" || mcpTool == "open_mystery_box" || mcpTool == "open_game")
                                     skipFallbackCard = true;
-                                string? exactId = null;
-                                if (mcpEl.TryGetProperty("payload", out var payEl) && payEl.ValueKind == JsonValueKind.Object &&
-                                    payEl.TryGetProperty("id", out var idEl) && idEl.ValueKind == JsonValueKind.String)
+                                if (mcpTool == "open_game")
                                 {
-                                    exactId = idEl.GetString();
+                                    replyText = "Ye raha Kids Game Arcade! Apna pasandida game chuno aur khelo!";
+                                }
+                                string? exactId = null;
+                                if (mcpEl.TryGetProperty("payload", out var payEl))
+                                {
+                                    if (payEl.ValueKind == JsonValueKind.Object &&
+                                        payEl.TryGetProperty("id", out var idEl) && idEl.ValueKind == JsonValueKind.String)
+                                    {
+                                        exactId = idEl.GetString();
+                                    }
+                                    else if (payEl.ValueKind == JsonValueKind.String)
+                                    {
+                                        var payStr = payEl.GetString() ?? "";
+                                        if (payStr.TrimStart().StartsWith("{"))
+                                        {
+                                            try
+                                            {
+                                                using var pDoc = JsonDocument.Parse(payStr);
+                                                if (pDoc.RootElement.TryGetProperty("id", out var pIdEl) && pIdEl.ValueKind == JsonValueKind.String)
+                                                    exactId = pIdEl.GetString();
+                                            }
+                                            catch { }
+                                        }
+                                    }
                                 }
                                 if (!string.IsNullOrWhiteSpace(exactId))
                                     studyCard = await KidsStudyHydrator.GetHydratedItemByIdAsync(db, exactId);
@@ -939,7 +1019,10 @@ public static class KidsChatAndMysteryEndpoints
                                         else if (selOpt == "game" || selOpt == "puzzle") mappedCat = "puzzle";
                                     }
                                     if (!string.IsNullOrWhiteSpace(mappedCat))
+                                    {
                                         studyCard = await KidsStudyHydrator.GetNextHydratedItemAsync(db, mappedCat, null, uid, subMode, userGuid);
+                                        if (studyCard is not null) studyCardFromNextItem = true;
+                                    }
                                 }
                             }
                         }
@@ -947,7 +1030,10 @@ public static class KidsChatAndMysteryEndpoints
                         {
                             var cat = cProp.GetString();
                             if (!string.IsNullOrWhiteSpace(cat))
+                            {
                                 studyCard = await KidsStudyHydrator.GetNextHydratedItemAsync(db, cat, null, uid, null, userGuid);
+                                if (studyCard is not null) studyCardFromNextItem = true;
+                            }
                         }
                     }
                     catch (Exception cardEx)
@@ -978,7 +1064,10 @@ public static class KidsChatAndMysteryEndpoints
                     _ => null
                 };
                 if (selFallback is not null)
+                {
                     studyCard = await KidsStudyHydrator.GetNextHydratedItemAsync(db, selFallback, null, uid, null, userGuid);
+                    if (studyCard is not null) studyCardFromNextItem = true;
+                }
             }
             if (trimmedLower.Contains("mystery box") || trimmedLower.Contains("surprise box") || trimmedLower.Contains("khazana"))
             {
@@ -988,6 +1077,26 @@ public static class KidsChatAndMysteryEndpoints
                 || trimmedLower is "yes" or "no" or "ok" or "okay" or "haan" or "han" or "nahi" or "hi" or "hello" or "thanks" or "thank you";
             if (studyCard is null && !skipFallbackCard && !isShortReply)
                 studyCard = await KidsStudyHydrator.SearchHydratedItemAsync(db, msg);
+
+            if (studyCard is not null && studyCardFromNextItem)
+            {
+                try
+                {
+                    using var cardDoc = JsonDocument.Parse(JsonSerializer.Serialize(studyCard));
+                    var root = cardDoc.RootElement;
+                    var cVoice = root.TryGetProperty("voiceText", out var vEl) && vEl.ValueKind == JsonValueKind.String ? (vEl.GetString() ?? "").Trim() : "";
+                    var cTitle = root.TryGetProperty("title", out var tEl) && tEl.ValueKind == JsonValueKind.String ? (tEl.GetString() ?? "").Trim() : "";
+                    var cSub = root.TryGetProperty("subtitle", out var sEl) && sEl.ValueKind == JsonValueKind.String ? (sEl.GetString() ?? "").Trim() : "";
+                    var synced = !string.IsNullOrWhiteSpace(cVoice)
+                        ? cVoice
+                        : (!string.IsNullOrWhiteSpace(cSub) ? cSub : $"Chalo! {cTitle} dekhte hain!");
+                    if (!string.IsNullOrWhiteSpace(synced))
+                    {
+                        replyText = synced;
+                    }
+                }
+                catch { }
+            }
 
             if (string.IsNullOrWhiteSpace(replyText))
             {
