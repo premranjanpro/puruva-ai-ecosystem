@@ -1027,7 +1027,26 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
     _startRandomActivity(_currentActivityId, _selectedCategory);
   }
 
+  Future<void> _syncInitialStars() async {
+    try {
+      final uid = ApiClient.user?['id']?.toString() ?? 'guest';
+      final data = await ApiClient.get('/api/kids/chat/history?userId=${Uri.encodeComponent(uid)}&peerId=puruva_ai&limit=1');
+      if (!mounted) return;
+      if (data is Map<String, dynamic>) {
+        final chatStars = data['totalStars'] is int
+            ? data['totalStars'] as int
+            : int.tryParse('${data['totalStars'] ?? 0}') ?? 0;
+        if (chatStars > _celebrationController.totalStars) {
+          setState(() {
+            _celebrationController.totalStars = chatStars;
+          });
+        }
+      }
+    } catch (_) {}
+  }
+
   Future<void> _initProfileAndAgeSync() async {
+    unawaited(_syncInitialStars());
     await KidsProfileService.instance.load();
     if (!mounted) return;
     if (!KidsProfileService.instance.hasAge) {
