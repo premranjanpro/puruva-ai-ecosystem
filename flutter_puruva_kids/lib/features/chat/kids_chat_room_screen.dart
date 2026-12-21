@@ -978,9 +978,17 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
           _serverLanguageOverride = respLang;
         }
         final mcpAction = aiData['mcpAction'] ?? aiData['mcp_action'];
+        final lowerMsg = text.toLowerCase();
+        final wantsNonGameCard = lowerMsg.contains('quiz') ||
+            lowerMsg.contains('kahani') ||
+            lowerMsg.contains('story') ||
+            lowerMsg.contains('puzzle');
         if (mcpAction is Map && (mcpAction['tool'] ?? '').toString() == 'open_mystery_box') {
           await _loadMysteryBox();
-        } else if (mcpAction is Map && (mcpAction['tool'] ?? '').toString() == 'open_game') {
+        } else if (mcpAction is Map &&
+            (mcpAction['tool'] ?? '').toString() == 'open_game' &&
+            aiData['studyCard'] == null &&
+            !wantsNonGameCard) {
           if (mounted) {
             Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AllGamesScreen()));
           }
@@ -1098,9 +1106,10 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
       _speakAndAppend('Shabash Champ! Bilkul sahi jawab! +2 ⭐ mile!');
     } else {
       final exp = (item['explanation'] ?? item['subtitle'] ?? '').toString().trim();
-      final explainText = exp.isNotEmpty
-          ? 'Arey Champ! $exp (Sahi jawab: $expected)'
-          : 'Arey Champ! Sahi jawab hai: $expected. Koi baat nahi, aage try karte hain!';
+      final cleanExp = exp.replaceFirst(RegExp(r'^Shabash!?\s*', caseSensitive: false), '').trim();
+      final explainText = cleanExp.isNotEmpty
+          ? 'Koi baat nahi Champ! $cleanExp (Sahi jawab: $expected) Agli baar zaroor sahi hoga!'
+          : 'Koi baat nahi Champ! Sahi jawab hai: $expected. Agli baar zaroor sahi hoga!';
       _appendBubble({
         'sender': 'ai',
         'type': 'sad_explain',
@@ -2875,10 +2884,17 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
                 padding: EdgeInsets.only(right: i < chips.length - 1 ? 6 : 0),
                 child: GestureDetector(
                   onTap: () {
-                    if (query == 'next') {
+                    final ql = query.toLowerCase();
+                    if (ql == 'next') {
                       _loadNextItem();
-                    } else if (query == 'mystery') {
+                    } else if (ql == 'mystery') {
                       _loadMysteryBox();
+                    } else if (ql == 'quiz khelein' || ql == 'quiz') {
+                      _loadNextItem(category: 'quiz');
+                    } else if (ql == 'kahani sunao' || ql == 'story') {
+                      _loadNextItem(category: 'story');
+                    } else if (ql == 'puzzle khelein' || ql == 'puzzle') {
+                      _loadNextItem(category: 'puzzle');
                     } else {
                       _handleUserText(query);
                     }
