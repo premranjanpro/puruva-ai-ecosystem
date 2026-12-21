@@ -95,11 +95,17 @@ public static class AiMemoryAndReportsEndpoints
                 if (!string.IsNullOrWhiteSpace(childFromRep)) rememberedName = childFromRep;
             }
 
+            string rememberedLanguage = await db.ExecuteScalarAsync<string?>(
+                "SELECT COALESCE(NULLIF(p.preferred_language, ''), NULLIF(u.language, ''), 'hinglish') FROM app_user u LEFT JOIN kids_learning_progress p ON p.user_id = u.id WHERE u.id=@userGuid",
+                new { userGuid }) ?? "hinglish";
+
             return Results.Ok(new
             {
                 hasHistory,
                 userName = rememberedName,
                 childName = rememberedName,
+                language = rememberedLanguage,
+                preferredLanguage = rememberedLanguage,
                 totalCalls,
                 daysSinceLastCall,
                 hoursSinceLastCall,
@@ -120,7 +126,11 @@ public static class AiMemoryAndReportsEndpoints
 
             Guid.TryParse(dto.CallId, out var callGuid);
             var rawUser = (dto.UserId ?? "").StartsWith("admin_") ? (dto.UserId ?? "").Substring(6) : (dto.UserId ?? "");
-            if (!Guid.TryParse(rawUser, out var userGuid) && callGuid != Guid.Empty)
+            if (!Guid.TryParse(rawUser, out var userGuid))
+            {
+                userGuid = await KidsChatAndMysteryEndpoints.ResolveKidsUserGuidAsync(db, rawUser);
+            }
+            if (userGuid == Guid.Empty && callGuid != Guid.Empty)
             {
                 var cid = await db.ExecuteScalarAsync<Guid?>("SELECT caller_user_id FROM call_session WHERE id=@callGuid", new { callGuid });
                 if (cid.HasValue) userGuid = cid.Value;
@@ -185,7 +195,7 @@ public static class AiMemoryAndReportsEndpoints
                 }
                 return Results.Ok(new { success = true, message_id = insertedId });
             }
-            return Results.Ok(new { success = true });
+            return Results.BadRequest(new { error = "unresolved user_id" });
         });
 
         app.MapPost("/api/ai/memory/save", async (SaveAiMemoryDto dto, IDbConnection db) =>
@@ -194,7 +204,11 @@ public static class AiMemoryAndReportsEndpoints
 
             Guid.TryParse(dto.CallId, out var callGuid);
             var rawUser = (dto.UserId ?? "").StartsWith("admin_") ? (dto.UserId ?? "").Substring(6) : (dto.UserId ?? "");
-            if (!Guid.TryParse(rawUser, out var userGuid) && callGuid != Guid.Empty)
+            if (!Guid.TryParse(rawUser, out var userGuid))
+            {
+                userGuid = await KidsChatAndMysteryEndpoints.ResolveKidsUserGuidAsync(db, rawUser);
+            }
+            if (userGuid == Guid.Empty && callGuid != Guid.Empty)
             {
                 var cid = await db.ExecuteScalarAsync<Guid?>("SELECT caller_user_id FROM call_session WHERE id=@callGuid", new { callGuid });
                 if (cid.HasValue) userGuid = cid.Value;

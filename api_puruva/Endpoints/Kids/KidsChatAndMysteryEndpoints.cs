@@ -727,22 +727,36 @@ public static class KidsChatAndMysteryEndpoints
             return Results.Ok(new { ok = true, score, total = questions.Count });
         });
 
-        chat.MapPost("/ai-reply", async ([FromBody] AiChatReplyReq req, IDbConnection db, IHttpClientFactory httpFactory, IHubContext<CallHub> hub) =>
+        chat.MapPost("/ai-reply", async ([FromBody] AiChatReplyReq req, IDbConnection db, IHttpClientFactory httpFactory, IHubContext<CallHub> hub, ILoggerFactory loggerFactory) =>
         {
+            var logger = loggerFactory.CreateLogger("KidsAiReply");
             await AiCalls.AiCallsSchemaAndHelpers.EnsureTablesAsync(db);
             await KidsTypedSchemaSeeder.EnsureTypedSchemaAndSeedAsync(db);
             var uid = string.IsNullOrWhiteSpace(req.UserId) ? "kid" : req.UserId.Trim();
             var msg = (req.Message ?? "").Trim();
+            var turnId = string.IsNullOrWhiteSpace(req.TurnId) ? Guid.NewGuid().ToString("N")[..12] : req.TurnId.Trim();
             if (string.IsNullOrEmpty(msg)) return Results.BadRequest(new { error = "message required" });
+            logger.LogInformation("KidsAiReply turn={TurnId} user={UserId} lang={Lang}", turnId, uid, req.Language ?? "");
 
             const string personaId = "persona_role_kids_learning";
             var userGuid = await ResolveKidsUserGuidAsync(db, uid);
 
-            // 1. Load unified recent turns (voice + chat) and long-term memory BEFORE saving current turn
+            // 1. Load unified recent turns (voice + chat), preferred language, and long-term memory BEFORE saving current turn
             var recentTurns = new List<object>();
             string memorySummary = "";
+            string effectiveLanguage = (req.Language ?? "").Trim().ToLowerInvariant();
             if (userGuid != Guid.Empty)
             {
+                if (string.IsNullOrWhiteSpace(effectiveLanguage))
+                {
+                    effectiveLanguage = await db.ExecuteScalarAsync<string?>(@"
+                        SELECT COALESCE(NULLIF(p.preferred_language, ''), NULLIF(u.language, ''), 'hinglish')
+                        FROM app_user u
+                        LEFT JOIN kids_learning_progress p ON p.user_id = u.id
+                        WHERE u.id = @userGuid",
+                        new { userGuid }) ?? "hinglish";
+                }
+
                 recentTurns = (await db.QueryAsync<dynamic>(@"
                     SELECT role, content
                     FROM ai_call_message
@@ -762,6 +776,8 @@ public static class KidsChatAndMysteryEndpoints
                     LIMIT 1",
                     new { userGuid, personaId }) ?? "";
             }
+            if (string.IsNullOrWhiteSpace(effectiveLanguage))
+                effectiveLanguage = "hinglish";
 
             // 2. Persist user's text/voice-input message unless caller already saved it
             Guid? userMsgId = null;
@@ -781,6 +797,8 @@ public static class KidsChatAndMysteryEndpoints
             string replyText = "";
             object? studyCard = null;
             object? mcpAction = null;
+            object? interactiveSheet = null;
+            object? quickChips = null;
             int inputTokens = 0, outputTokens = 0, memoryHits = 0, ctxTokens = 0;
             double? temperature = null;
             int? accuracy = null;
@@ -793,19 +811,23 @@ public static class KidsChatAndMysteryEndpoints
             try
             {
                 var client = httpFactory.CreateClient();
-                client.Timeout = TimeSpan.FromSeconds(30);
+                client.Timeout = TimeSpan.FromSeconds(25);
                 var brainUrl = (Environment.GetEnvironmentVariable("AI_AGENT_HTTP_URL")
                     ?? Environment.GetEnvironmentVariable("AI_BRAIN_URL")
-                    ?? "http://localhost:8090").TrimEnd('/');
+                    ?? "http://ai-brain:8090").TrimEnd('/');
                 var payload = new
                 {
                     message = msg,
                     persona_id = personaId,
                     user_id = userGuid != Guid.Empty ? userGuid.ToString() : uid,
                     app_type = "puruva_kids",
-                    language = string.IsNullOrWhiteSpace(req.Language) ? "hinglish" : req.Language,
+                    language = effectiveLanguage,
                     history = recentTurns,
-                    memory_summary = memorySummary
+                    memory_summary = memorySummary,
+                    selected_option_id = req.SelectedOptionId,
+                    sheet_id = req.SheetId,
+                    input_modality = req.InputModality ?? "text",
+                    turn_id = turnId
                 };
                 var resp = await client.PostAsJsonAsync($"{brainUrl}/chat", payload);
                 if (resp.IsSuccessStatusCode)
@@ -813,6 +835,10 @@ public static class KidsChatAndMysteryEndpoints
                     var json = await resp.Content.ReadFromJsonAsync<JsonElement>();
                     if (json.TryGetProperty("reply", out var rProp) && rProp.ValueKind == JsonValueKind.String)
                         replyText = rProp.GetString() ?? "";
+                    if (json.TryGetProperty("interactive_sheet", out var sheetProp) && sheetProp.ValueKind == JsonValueKind.Object)
+                        interactiveSheet = sheetProp;
+                    if (json.TryGetProperty("quick_chips", out var chipsProp) && chipsProp.ValueKind == JsonValueKind.Array)
+                        quickChips = chipsProp;
                     if (json.TryGetProperty("telemetry", out var tel) && tel.ValueKind == JsonValueKind.Object)
                     {
                         if (tel.TryGetProperty("input_tokens", out var p) && p.TryGetInt32(out var iv)) inputTokens = iv;
@@ -921,10 +947,21 @@ public static class KidsChatAndMysteryEndpoints
                         Console.WriteLine($"[KidsAiReply] StudyCard hydration skipped: {cardEx.Message}");
                     }
                 }
+                else
+                {
+                    var errBody = await resp.Content.ReadAsStringAsync();
+                    logger.LogWarning("AI Brain /chat returned HTTP {Status} for user {UserId}: {Body}", (int)resp.StatusCode, uid, errBody.Length > 200 ? errBody[..200] : errBody);
+                }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "AI Brain /chat call failed for user {UserId}", uid);
+            }
 
-            if (studyCard is null && !skipFallbackCard)
+            var trimmedLower = msg.Trim().ToLowerInvariant();
+            var isShortReply = msg.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length <= 2
+                || trimmedLower is "yes" or "no" or "ok" or "okay" or "haan" or "han" or "nahi" or "hi" or "hello" or "thanks" or "thank you";
+            if (studyCard is null && !skipFallbackCard && !isShortReply)
                 studyCard = await KidsStudyHydrator.SearchHydratedItemAsync(db, msg);
 
             if (string.IsNullOrWhiteSpace(replyText))
@@ -937,6 +974,7 @@ public static class KidsChatAndMysteryEndpoints
 
             Guid? aiMsgId = null;
             Guid? cardMsgId = null;
+            Guid? sheetMsgId = null;
             if (userGuid != Guid.Empty)
             {
                 aiMsgId = await db.ExecuteScalarAsync<Guid>(@"
@@ -985,25 +1023,60 @@ public static class KidsChatAndMysteryEndpoints
                         RETURNING id",
                         new { userGuid, personaId, cardTitle, cardJson, toolName = toolName ?? "kids_study_hydrator" });
                 }
+
+                if (interactiveSheet is not null)
+                {
+                    var sheetJson = JsonSerializer.Serialize(interactiveSheet);
+                    string sheetTitle = "Choose an option";
+                    try
+                    {
+                        using var doc = JsonDocument.Parse(sheetJson);
+                        if (doc.RootElement.TryGetProperty("title", out var sEl) && sEl.ValueKind == JsonValueKind.String)
+                            sheetTitle = sEl.GetString() ?? sheetTitle;
+                    }
+                    catch { }
+                    sheetMsgId = await db.ExecuteScalarAsync<Guid>(@"
+                        INSERT INTO ai_call_message (
+                            user_id, persona_id, role, content, source, msg_type, temperature, payload_json,
+                            agent_task, tool_name, tool_reason, created_at)
+                        VALUES (
+                            @userGuid, @personaId, 'assistant', @sheetTitle, 'chat', 'interactive_sheet', NULL, @sheetJson::jsonb,
+                            'interactive_sheet_dispatch', @toolName, 'Interactive bottom sheet surfaced with AI reply', NOW())
+                        RETURNING id",
+                        new { userGuid, personaId, sheetTitle, sheetJson, toolName = toolName ?? "interactive_sheet" });
+                }
             }
 
             if (userMsgId.HasValue) await KidsTimelineRealtime.BroadcastByIdAsync(db, hub, userMsgId.Value);
             if (aiMsgId.HasValue) await KidsTimelineRealtime.BroadcastByIdAsync(db, hub, aiMsgId.Value);
             if (cardMsgId.HasValue) await KidsTimelineRealtime.BroadcastByIdAsync(db, hub, cardMsgId.Value);
+            if (sheetMsgId.HasValue) await KidsTimelineRealtime.BroadcastByIdAsync(db, hub, sheetMsgId.Value);
 
             return Results.Ok(new
             {
                 replyText,
+                language = effectiveLanguage,
                 studyCard,
+                interactiveSheet,
+                quickChips,
                 mcpAction,
                 userMessageId = userMsgId?.ToString(),
                 aiMessageId = aiMsgId?.ToString(),
-                studyCardMessageId = cardMsgId?.ToString()
+                studyCardMessageId = cardMsgId?.ToString(),
+                interactiveSheetMessageId = sheetMsgId?.ToString()
             });
         });
     }
 
-    public record AiChatReplyReq(string? UserId, string? Message, string? Language = "hinglish", bool SkipUserPersist = false);
+    public record AiChatReplyReq(
+        string? UserId,
+        string? Message,
+        string? Language = null,
+        bool SkipUserPersist = false,
+        string? SelectedOptionId = null,
+        string? SheetId = null,
+        string? InputModality = null,
+        string? TurnId = null);
 
     public record FriendQuizQuestionDto(string Question, string Answer);
     public record FriendQuizCreateReq(string? OwnerUserId, string? Title, List<FriendQuizQuestionDto>? Questions);

@@ -12,6 +12,8 @@ import '../services/ai_call_service.dart';
 import '../services/kids_app_control_service.dart';
 import '../services/kids_content_sync_service.dart';
 import '../services/kids_profile_service.dart';
+import '../services/home_quick_slots_service.dart';
+import '../games/game_registry.dart';
 import '../widgets/kids_profile_modal.dart';
 import '../services/ringtone_service.dart';
 import '../services/signalr_service.dart';
@@ -25,6 +27,7 @@ import '../widgets/call_summary_sheet.dart';
 import '../widgets/mystery_box_sheet.dart';
 import 'kids_profile_full_screen.dart';
 import 'kids_social_lobby_screen.dart';
+import 'learning_activities_hub_screen.dart';
 import '../features/chat/kids_chat_list_screen.dart';
 import 'adventure_map_screen.dart';
 import 'splash_screen.dart';
@@ -356,6 +359,11 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
       setState(() {
         _isConnecting = true;
       });
+
+      // Ensure saved kid profile (language, age, name) is loaded before starting AI call
+      try {
+        await KidsProfileService.instance.load();
+      } catch (_) {}
 
       // Request runtime mic permission
       try {
@@ -1214,12 +1222,6 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
                 },
               ),
               // Floating Confetti & Flying Stars Celebration Overlay
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 8,
-                child: IgnorePointer(child: Center(child: _buildSingleLineKaraokeBar())),
-              ),
               StarCelebrationOverlay(controller: _celebrationController),
             ],
           ),

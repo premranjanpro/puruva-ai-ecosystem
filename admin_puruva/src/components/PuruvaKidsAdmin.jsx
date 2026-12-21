@@ -23,6 +23,7 @@ const STUDY_MENU_ITEMS = [
   { id: 'drawings', label: 'Drawing Studio (100+)', icon: '🎨' },
   { id: 'stories', label: 'Stories & Scenes', icon: '📖' },
   { id: 'quizzes', label: 'All Quizzes', icon: '❓' },
+  { id: 'true_false', label: 'True / False', icon: '⚖️' },
   { id: 'puzzles', label: 'Puzzles', icon: '🧩' },
   { id: 'habits', label: 'Good & Bad Habits', icon: '🌟' },
   { id: 'alphabets', label: 'ABC (Alphabets)', icon: '🔤' },

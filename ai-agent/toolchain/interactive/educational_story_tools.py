@@ -158,8 +158,8 @@ class EducationalStoryToolsMixin:
             from core.live_captions import lookup_or_save_study_cache
             item_id = str(matched.get("id") or matched.get("english_name") or "").strip()
             user_id = str(getattr(self, "user_id", "") or self.session_data.get("user_id") or "guest").strip()
-            lang = str(getattr(self, "language", "") or "hinglish").strip()
-            api_url = os.getenv("PRUVA_API_URL", "http://api:8080")
+            lang = str(getattr(self, "current_language", "") or getattr(self, "language", "") or "hinglish").strip()
+            api_url = os.getenv("HELLO_API_URL") or os.getenv("PRUVA_API_URL") or "http://api:8080"
             if item_id:
                 import asyncio
                 from core.observability import log_study_usage
@@ -211,7 +211,7 @@ class EducationalStoryToolsMixin:
                         item_type="story",
                         domain="stories",
                         question_or_prompt=story_name or admin_st.get("title"),
-                        api_base_url=os.getenv("PRUVA_API_URL", "http://api:8080"),
+                        api_base_url=os.getenv("HELLO_API_URL") or os.getenv("PRUVA_API_URL") or "http://api:8080",
                     ))
                 except Exception:
                     pass

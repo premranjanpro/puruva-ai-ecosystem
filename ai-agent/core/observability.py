@@ -21,7 +21,7 @@ class SystemLogHandler(logging.Handler):
     def __init__(self, service_name: str = "ai_voice_agent", api_base_url: str | None = None):
         super().__init__(level=logging.WARNING)
         self.service_name = service_name
-        self.api_base_url = (api_base_url or os.getenv("PRUVA_API_URL", "http://api:8080")).rstrip("/")
+        self.api_base_url = (api_base_url or os.getenv("HELLO_API_URL") or os.getenv("PRUVA_API_URL") or "http://api:8080").rstrip("/")
 
     def emit(self, record: logging.LogRecord) -> None:
         try:
@@ -53,7 +53,7 @@ async def post_session_evaluation(
     api_base_url: str | None = None,
 ) -> None:
     """Persist session evaluation metrics to /api/admin/evaluations."""
-    base = (api_base_url or os.getenv("PRUVA_API_URL", "http://api:8080")).rstrip("/")
+    base = (api_base_url or os.getenv("HELLO_API_URL") or os.getenv("PRUVA_API_URL") or "http://api:8080").rstrip("/")
     payload = {
         "callSessionId": call_session_id,
         "overallScore": max(0, min(100, int(overall_score))),
@@ -80,7 +80,7 @@ async def log_study_usage(
     """Persist study material usage event to /api/kids/study-usage."""
     if not item_id or not user_id:
         return
-    base = (api_base_url or os.getenv("PRUVA_API_URL", "http://api:8080")).rstrip("/")
+    base = (api_base_url or os.getenv("HELLO_API_URL") or os.getenv("PRUVA_API_URL") or "http://api:8080").rstrip("/")
     payload = {
         "itemId": str(item_id),
         "itemType": str(item_type or "study"),
@@ -104,7 +104,7 @@ async def fetch_voice_settings(api_base_url: str | None = None) -> dict:
         "minInterruptionDuration": 0.25,
         "allowInterruptions": True,
     }
-    base = (api_base_url or os.getenv("PRUVA_API_URL", "http://api:8080")).rstrip("/")
+    base = (api_base_url or os.getenv("HELLO_API_URL") or os.getenv("PRUVA_API_URL") or "http://api:8080").rstrip("/")
     try:
         import aiohttp
         async with aiohttp.ClientSession() as session:

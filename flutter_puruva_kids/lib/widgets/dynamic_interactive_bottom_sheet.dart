@@ -798,8 +798,33 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
                 const SizedBox(height: 14),
               ],
 
+              // Modality badge when LangGraph restricts input mode
+              if ((widget.sheetData['input_mode'] ?? '').toString().isNotEmpty &&
+                  (widget.sheetData['input_mode'] ?? 'any').toString() != 'any')
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0EA5E9).withOpacity(0.18),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFF38BDF8).withOpacity(0.5)),
+                    ),
+                    child: Text(
+                      widget.sheetData['input_mode'] == 'speak_only'
+                          ? '🎙️ Bolkar jawab do!'
+                          : widget.sheetData['input_mode'] == 'click_only'
+                              ? '👆 Tap karke chuno!'
+                              : '⌨️ Type karke batao!',
+                      style: const TextStyle(color: Color(0xFF7DD3FC), fontSize: 11.5, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+
               // Polymorphic Component View
-              if (comp == 'painting_canvas' || comp == 'letter_tracing')
+              if (comp == 'dynamic_choice')
+                _buildDynamicChoiceView()
+              else if (comp == 'painting_canvas' || comp == 'letter_tracing')
                 _buildPaintingCanvasView()
               else if (comp == 'visual_image_quiz')
                 _buildVisualImageQuizView()
@@ -947,6 +972,142 @@ class _DynamicInteractiveBottomSheetState extends State<DynamicInteractiveBottom
     } catch (e) {
       debugPrint('[BottomSheet] WhatsApp launch error: $e');
     }
+  }
+
+  Widget _buildDynamicChoiceView() {
+    final rawOptions = (widget.sheetData['options'] as List?) ?? [];
+    final prompt = (widget.sheetData['prompt'] ?? '').toString().trim();
+    final headerSub = (widget.sheetData['subtitle'] ?? '').toString().trim();
+    final showPrompt = prompt.isNotEmpty && prompt != headerSub;
+    const palette = <Color>[
+      Color(0xFF6366F1),
+      Color(0xFFEC4899),
+      Color(0xFF10B981),
+      Color(0xFFF59E0B),
+      Color(0xFF0EA5E9),
+      Color(0xFF8B5CF6),
+    ];
+
+    Widget buildCard(int i) {
+      final raw = rawOptions[i];
+      final opt = raw is Map ? Map<String, dynamic>.from(raw) : {'id': 'opt_$i', 'label': raw.toString()};
+      final id = (opt['id'] ?? 'opt_$i').toString();
+      final label = (opt['label'] ?? opt['text'] ?? id).toString();
+      final emoji = (opt['emoji'] ?? '✨').toString();
+      final desc = (opt['subtitle'] ?? opt['description'] ?? '').toString();
+      final isSelected = _selectedOptionId == id;
+      final cardColor = palette[i % palette.length];
+
+      return InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: () {
+          HapticFeedback.selectionClick();
+          setState(() {
+            _selectedOptionId = id;
+            _hasAnswered = true;
+          });
+          widget.onOptionSelected?.call(id, label);
+          if (!widget.isEmbedded && Navigator.canPop(context)) {
+            Navigator.pop(context);
+            widget.onDismissed?.call();
+          }
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          width: double.infinity,
+          constraints: BoxConstraints(minHeight: rawOptions.length <= 2 ? 132 : 108),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: isSelected
+                  ? [cardColor, cardColor.withOpacity(0.85)]
+                  : [cardColor.withOpacity(0.32), cardColor.withOpacity(0.16)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: isSelected ? Colors.white : cardColor.withOpacity(0.8),
+              width: isSelected ? 2.2 : 1.5,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: cardColor.withOpacity(0.25),
+                offset: const Offset(0, 4),
+                blurRadius: 0,
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(emoji, style: TextStyle(fontSize: rawOptions.length <= 2 ? 36 : 30)),
+              const SizedBox(height: 8),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 15,
+                ),
+              ),
+              if (desc.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  desc,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white70, fontSize: 11.5),
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
+
+    final rows = <Widget>[];
+    for (int i = 0; i < rawOptions.length; i += 2) {
+      if (i > 0) rows.add(const SizedBox(height: 12));
+      rows.add(
+        Row(
+          children: [
+            Expanded(child: buildCard(i)),
+            const SizedBox(width: 12),
+            if (i + 1 < rawOptions.length)
+              Expanded(child: buildCard(i + 1))
+            else
+              const Expanded(child: SizedBox()),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (showPrompt)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              prompt,
+              style: const TextStyle(color: Colors.white70, fontSize: 13.5, height: 1.4),
+            ),
+          ),
+        ...rows,
+        const SizedBox(height: 14),
+        const Text(
+          '💡 Tap karo ya bolkar jawab do!',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: Colors.white54, fontSize: 12),
+        ),
+      ],
+    );
   }
 
   Widget _buildInfoDocumentView() {

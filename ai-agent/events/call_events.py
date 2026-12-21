@@ -93,6 +93,7 @@ class CallLifecycleHandler:
                             setattr(self.session, "language", new_lang)
                         if self.tools_ctx is not None:
                             setattr(self.tools_ctx, "language", new_lang)
+                            setattr(self.tools_ctx, "current_language", new_lang)
                             if hasattr(self.tools_ctx, "session_data") and isinstance(self.tools_ctx.session_data, dict):
                                 self.tools_ctx.session_data["kids_profile"] = {
                                     "name": payload.get("name", ""),
@@ -128,8 +129,8 @@ class CallLifecycleHandler:
                             title = str(payload.get("title") or item_id or "Study Item").strip()
                             micro_prompt = str(payload.get("micro_prompt") or "").strip()
                             user_id = str(getattr(self.tools_ctx, "user_id", "") or payload.get("user_id") or "guest").strip()
-                            lang = str(getattr(self.tools_ctx, "language", "") or payload.get("language") or "hinglish").strip()
-                            api_url = os.getenv("PRUVA_API_URL", "http://api:8080")
+                            lang = str(getattr(self.tools_ctx, "current_language", "") or getattr(self.tools_ctx, "language", "") or payload.get("language") or "hinglish").strip()
+                            api_url = os.getenv("HELLO_API_URL") or os.getenv("PRUVA_API_URL") or "http://api:8080"
                             if item_id:
                                 from core.observability import log_study_usage
                                 item_type = str(payload.get("item_type") or payload.get("domain") or "study").strip()

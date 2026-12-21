@@ -32,8 +32,8 @@ def _headers() -> Dict[str, str]:
     return {"X-Service-Token": AI_SERVICE_TOKEN} if AI_SERVICE_TOKEN else {}
 
 
-def build_scope_hash(persona_id: str, language: str, age_band: str = "6-8") -> str:
-    return f"{(persona_id or 'kids').lower()}|{(language or 'hinglish').lower()}|{age_band}"
+def build_scope_hash(persona_id: str, language: str, age_band: str = "6-8", content_version: str = "v3") -> str:
+    return f"{(persona_id or 'kids').lower()}|{(language or 'hinglish').lower()}|{age_band}|{content_version}"
 
 
 def _normalize_q(text: str) -> str:

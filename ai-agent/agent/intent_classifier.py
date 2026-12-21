@@ -77,7 +77,6 @@ class IntentClassifier:
                          "sur", "taal"],
         "story":        ["story", "kahani", "sunao", "ek baar ki baat", "moral story",
                          "parable", "tale", "kissa"],
-        "drawing":      ["drawing", "draw", "paint", "banana", "rang", "canvas", "brush"],
 
         # ── Social / Engagement ───────────────────────────────────────────────
         "habit":        ["habit", "aadat", "brush", "handwash", "haath dhona", "sona",

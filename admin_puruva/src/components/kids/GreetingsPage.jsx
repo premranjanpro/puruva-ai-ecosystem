@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import KidsModal from "../KidsModal";
+import MobileStudyPreviewModal from "./MobileStudyPreviewModal";
 import PaginationBar from "./PaginationBar";
 
 const EMOTIONS = ["happy", "excited", "curious", "playful", "caring", "proud"];
@@ -29,6 +30,7 @@ export default function GreetingsPage() {
   const [editing, setEditing] = useState(null);
   const [saving, setSaving] = useState(false);
   const [page, setPage] = useState(1);
+  const [previewItem, setPreviewItem] = useState(null);
 
   const load = async () => {
     setLoading(true);
@@ -188,6 +190,7 @@ export default function GreetingsPage() {
                       {preview}
                     </td>
                     <td style={{ ...td, whiteSpace: "nowrap" }}>
+                      <button type="button" onClick={() => setPreviewItem({ ...it, preview_text: preview })} style={{ padding: "5px 10px", borderRadius: 6, border: "none", background: "#ede9fe", color: "#5b21b6", fontWeight: 700, fontSize: 12, cursor: "pointer", marginRight: 6 }}>📱 View</button>
                       <button onClick={() => openEdit(it)} style={btnEdit}>✏️ Edit</button>
                       <button onClick={() => remove(it.id)} style={btnDel}>🗑️</button>
                     </td>
@@ -199,6 +202,10 @@ export default function GreetingsPage() {
         </div>
       )}
       <PaginationBar page={page} total={filtered.length} pageSize={50} onPageChange={setPage} />
+
+      {previewItem && (
+        <MobileStudyPreviewModal item={previewItem} itemType="greetings" onClose={() => setPreviewItem(null)} />
+      )}
 
       {editing && (
         <KidsModal

@@ -125,7 +125,7 @@ export default function TimelineComposer({ session, onSent }) {
       setStaged({
         kind: 'study_card',
         studyItemId: item.study_item_id || item.id,
-        label: `${item.emoji || '📚'} ${item.title_en}${item.title_hi ? ` (${item.title_hi})` : ''}`,
+        label: `${item.emoji || '📚'} ${item.title_en}`,
         badge: item.item_type || 'study',
       });
     }
@@ -287,11 +287,6 @@ export default function TimelineComposer({ session, onSent }) {
                 <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {it.title_en}
                 </span>
-                {it.title_hi && (
-                  <span style={{ color: '#94a3b8', fontSize: '11.5px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    ({it.title_hi})
-                  </span>
-                )}
               </span>
               <span style={{ fontSize: '10px', fontWeight: 700, padding: '2px 7px', borderRadius: '999px', background: 'rgba(15,23,42,0.75)', color: '#a5b4fc', textTransform: 'uppercase', flexShrink: 0 }}>
                 {it.item_type}

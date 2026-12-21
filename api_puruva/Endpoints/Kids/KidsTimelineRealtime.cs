@@ -29,6 +29,7 @@ internal static class KidsTimelineRealtime
                    COALESCE(NULLIF(m.source, ''), CASE WHEN m.call_session_id IS NOT NULL THEN 'voice' ELSE 'chat' END) AS source,
                    COALESCE(NULLIF(m.msg_type, ''), 'text') AS msg_type,
                    COALESCE(NULLIF(m.msg_type, ''), 'text') AS ""msgType"",
+                   COALESCE(NULLIF(m.msg_type, ''), 'text') AS type,
                    m.payload_json::text AS payload_json,
                    m.payload_json::text AS ""payloadJson"",
                    COALESCE(m.stars_delta, 0)::int AS stars_delta,
@@ -43,15 +44,18 @@ internal static class KidsTimelineRealtime
             new { MsgId = messageId });
     }
 
-    public static async Task<dynamic?> BroadcastByIdAsync(IDbConnection db, IHubContext<CallHub> hub, Guid messageId)
+    public static async Task<dynamic?> BroadcastByIdAsync(IDbConnection db, IHubContext<CallHub> hub, Guid messageId, bool adminOnly = false)
     {
         var row = await FetchCanonicalMessageAsync(db, messageId);
         if (row == null) return null;
 
-        var uid = ((object?)row.user_id)?.ToString();
-        if (!string.IsNullOrWhiteSpace(uid))
+        if (!adminOnly)
         {
-            await hub.Clients.Group($"user:{uid}").SendAsync("KidsTimelineMessage", (object)row);
+            var uid = ((object?)row.user_id)?.ToString();
+            if (!string.IsNullOrWhiteSpace(uid))
+            {
+                await hub.Clients.Group($"user:{uid}").SendAsync("KidsTimelineMessage", (object)row);
+            }
         }
         await hub.Clients.Group(AdminGroup).SendAsync("KidsTimelineMessage", (object)row);
         return row;

@@ -646,7 +646,7 @@ public static class KidsSessionsEndpoints
                     dto);
                 if (Guid.TryParse(dto.MessageId, out var telMsgId))
                 {
-                    await KidsTimelineRealtime.BroadcastByIdAsync(db, hub, telMsgId);
+                    await KidsTimelineRealtime.BroadcastByIdAsync(db, hub, telMsgId, adminOnly: true);
                 }
             }
             return Results.Ok(new { success = true });

@@ -109,7 +109,7 @@ class SessionEvaluator:
                             "callSessionId": call_id,
                             "userId": user_id,
                             "dataType": "session_accuracy_evaluation",
-                            "payload": report,
+                            "structuredJson": report,
                         },
                         timeout=aiohttp.ClientTimeout(total=4),
                     )

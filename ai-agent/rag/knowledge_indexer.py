@@ -11,7 +11,6 @@ import os
 import urllib.request
 from typing import Any
 
-from mcp_server.kids_content_client import KidsContentClient
 from rag.vector_store import VectorStore
 
 logger = logging.getLogger("rag.indexer")
@@ -27,6 +26,7 @@ class KnowledgeIndexer:
     @classmethod
     def index_all_knowledge(cls, data_dir: str, vector_store: VectorStore) -> int:
         initial_count = vector_store.count()
+        from mcp_server.kids_content_client import KidsContentClient
         client = KidsContentClient.get_instance()
         client.sync_fetch_blocking(force=True)
 
@@ -63,7 +63,7 @@ class KnowledgeIndexer:
         return total_indexed
 
     @classmethod
-    def _index_from_kids_client(cls, client: KidsContentClient, store: VectorStore) -> None:
+    def _index_from_kids_client(cls, client: Any, store: VectorStore) -> None:
         collections = [
             ("question", "kids_quiz_detail", client._questions),
             ("puzzle", "kids_puzzle_detail", client._puzzles),
@@ -90,8 +90,9 @@ class KnowledgeIndexer:
         for stype, stable, rows in collections:
             for idx, it in enumerate(rows):
                 item_id = str(it.get("id") or f"{stype}_{idx}")
+                title_val = str(it.get("title") or it.get("title_en") or it.get("name_en") or it.get("word") or it.get("place_name") or "").strip()
                 text_parts = [
-                    str(it.get("title") or it.get("title_en") or it.get("name_en") or it.get("word") or it.get("place_name") or ""),
+                    title_val,
                     str(it.get("title_hi") or it.get("name_hi") or it.get("hindi_meaning") or ""),
                     str(it.get("prompt_text") or it.get("question_prompt") or it.get("explanation") or it.get("moral_text") or ""),
                     str(it.get("good_action_hi") or it.get("rule_hi") or it.get("speech_script") or it.get("tip") or it.get("quote_hindi") or it.get("fun_fact_hi") or ""),
@@ -102,7 +103,7 @@ class KnowledgeIndexer:
                         "doc_id": f"{stype}_{item_id}",
                         "text": text[:1500],
                         "category": "kids",
-                        "metadata": {"source_table": stable, "source_type": stype, "item_id": item_id},
+                        "metadata": {"source_table": stable, "source_type": stype, "item_id": item_id, "title": title_val},
                     })
         if batch:
             store.add_documents(batch)

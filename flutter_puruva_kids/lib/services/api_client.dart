@@ -7,10 +7,12 @@ import 'fcm_service.dart';
 
 class ApiClient {
   static const _secureStorage = FlutterSecureStorage();
-  static const String _defaultBaseUrl = String.fromEnvironment(
+  static final String _defaultBaseUrl = const String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://192.168.29.221:5063',
-  );
+    defaultValue: '',
+  ).isNotEmpty
+      ? const String.fromEnvironment('API_BASE_URL')
+      : (kIsWeb ? 'http://localhost:5063' : 'http://192.168.29.221:5063');
   static String baseUrl = _defaultBaseUrl;
   static const Duration _timeout = Duration(seconds: 12);
   static String? token;
@@ -44,9 +46,53 @@ class ApiClient {
       if (userJson != null) {
         user = jsonDecode(userJson) as Map<String, dynamic>;
       }
+      _deviceId = await _secureStorage.read(key: 'device_id') ?? prefs.getString('device_id');
+      if (_deviceId == null || _deviceId!.isEmpty) {
+        _deviceId = 'dev_${DateTime.now().millisecondsSinceEpoch}';
+        await _secureStorage.write(key: 'device_id', value: _deviceId!);
+        await prefs.setString('device_id', _deviceId!);
+      }
+      _refreshCookie = await _secureStorage.read(key: 'puruva_refresh_cookie');
     } catch (e) {
       if (kDebugMode) debugPrint('Error initializing ApiClient cache: $e');
     }
+  }
+
+  static String? _deviceId;
+  static String? _refreshCookie;
+
+  static Map<String, String> get deviceHeaders => {
+        if (_deviceId != null) 'X-Device-Id': _deviceId!,
+        'X-Platform': kIsWeb ? 'web' : 'mobile',
+      };
+
+  static Future<bool> refreshToken() async {
+    try {
+      final headers = <String, String>{
+        'Content-Type': 'application/json',
+        ...deviceHeaders,
+        if (_refreshCookie != null && _refreshCookie!.isNotEmpty) 'Cookie': 'puruva_refresh=$_refreshCookie',
+      };
+      final res = await http.post(Uri.parse('$baseUrl/api/auth/refresh-token'), headers: headers).timeout(_timeout);
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        final newTok = data['token']?.toString();
+        if (newTok != null && newTok.isNotEmpty) {
+          token = newTok;
+          await _secureStorage.write(key: 'auth_token', value: newTok);
+        }
+        final setCookie = res.headers['set-cookie'];
+        if (setCookie != null) {
+          final match = RegExp(r'puruva_refresh=([^;]+)').firstMatch(setCookie);
+          if (match != null) {
+            _refreshCookie = match.group(1);
+            await _secureStorage.write(key: 'puruva_refresh_cookie', value: _refreshCookie!);
+          }
+        }
+        return true;
+      }
+    } catch (_) {}
+    return false;
   }
 
   static Future<void> setBaseUrl(String newUrl) async {

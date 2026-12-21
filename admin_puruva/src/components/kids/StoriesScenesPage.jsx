@@ -38,7 +38,6 @@ export default function StoriesScenesPage({ onVersionChange }) {
     setEditing({
       id: '',
       title_en: '',
-      title_hi: '',
       subject_id: 'subj_moral',
       category_id: 'cat_stories',
       age_group_id: 'age_3_5',
@@ -135,7 +134,6 @@ export default function StoriesScenesPage({ onVersionChange }) {
                   </td>
                   <td style={{ padding: '8px 12px' }}>
                     <div style={{ fontWeight: 700, fontSize: 14, color: '#0f172a' }}>{st.emoji} {st.title_en}</div>
-                    {st.title_hi && <div style={{ fontSize: 12.5, color: '#64748b' }}>{st.title_hi}</div>}
                     <div style={{ fontSize: 11, color: '#94a3b8' }}>ID: {st.id}</div>
                   </td>
                   <td style={{ padding: '8px 12px', maxWidth: 280 }}>
@@ -169,7 +167,7 @@ export default function StoriesScenesPage({ onVersionChange }) {
                     <button type="button" onClick={() => setPreviewItem(st)} style={{ padding: '6px 10px', borderRadius: 7, border: 'none', background: '#ede9fe', color: '#5b21b6', fontWeight: 700, fontSize: 12, cursor: 'pointer', marginRight: 6 }}>
                       📱 View
                     </button>
-                    <button type="button" onClick={() => setUsageItem({ id: st.id, title: st.title_en || st.title_hi || st.id })} style={{ padding: '6px 10px', borderRadius: 7, border: 'none', background: '#eef2ff', color: '#4338ca', fontWeight: 700, fontSize: 12, cursor: 'pointer', marginRight: 6 }}>
+                    <button type="button" onClick={() => setUsageItem({ id: st.id, title: st.title_en || st.id })} style={{ padding: '6px 10px', borderRadius: 7, border: 'none', background: '#eef2ff', color: '#4338ca', fontWeight: 700, fontSize: 12, cursor: 'pointer', marginRight: 6 }}>
                       📊 Logs
                     </button>
                     <button type="button" onClick={() => setEditing({ ...st, scenes: st.scenes || [] })} style={{ padding: '6px 11px', borderRadius: 7, border: 'none', background: '#e0f2fe', color: '#0369a1', fontWeight: 700, fontSize: 12, cursor: 'pointer', marginRight: 6 }}>

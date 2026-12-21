@@ -32,11 +32,22 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("text_chat_server")
 
 
+def _warmup_rag_and_embedder() -> None:
+    try:
+        retriever = RagRetriever.get_instance()
+        embedder = getattr(retriever, "embedder", None)
+        if embedder is not None and hasattr(embedder, "embed_query"):
+            embedder.embed_query("hello puruva")
+        logger.info("Puruva AI Brain RAG + 768-d embedder warmup complete.")
+    except Exception as exc:
+        logger.warning(f"Background RAG warmup skipped: {exc}")
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     import asyncio
-    asyncio.create_task(asyncio.to_thread(RagRetriever.get_instance))
-    logger.info("Puruva AI Brain Service listening (background RAG indexing started).")
+    asyncio.create_task(asyncio.to_thread(_warmup_rag_and_embedder))
+    logger.info("Puruva AI Brain Service listening (background RAG + embedder warmup started).")
     yield
 
 
@@ -56,6 +67,10 @@ class TextChatRequest(BaseModel):
     language: str = "hinglish"
     history: List[ChatTurn] = Field(default_factory=list)
     memory_summary: str = ""
+    selected_option_id: Optional[str] = None
+    sheet_id: Optional[str] = None
+    input_modality: str = "type"
+    turn_id: Optional[str] = None
 
 
 class RagSearchRequest(BaseModel):
@@ -105,11 +120,26 @@ async def health() -> Dict[str, Any]:
     }
 
 
-from orchestrator.study_adapters import RedisRateLimiter, RedisStudySessionStore, live_llm_fn, live_rag_fn
+from orchestrator.grounding_guard import build_quick_chips, enforce_language_reply, extract_dynamic_choice_sheet, verify_grounding
+from orchestrator.study_adapters import (
+    RedisRateLimiter,
+    RedisStudySessionStore,
+    fetch_voice_settings,
+    live_cache_fn,
+    live_llm_fn,
+    live_rag_fn,
+    live_tool_fn,
+)
 from orchestrator.study_graph import StudyGraph
 
 _study_rate_limiter = RedisRateLimiter()
-_study_graph = StudyGraph(rag_fn=live_rag_fn, llm_fn=live_llm_fn, rate_limit_fn=_study_rate_limiter.allow)
+_study_graph = StudyGraph(
+    cache_fn=live_cache_fn,
+    rag_fn=live_rag_fn,
+    llm_fn=live_llm_fn,
+    tool_fn=live_tool_fn,
+    rate_limit_fn=_study_rate_limiter.allow,
+)
 _study_store = RedisStudySessionStore()
 
 
@@ -122,7 +152,7 @@ async def chat_endpoint(req: TextChatRequest) -> Dict[str, Any]:
     set_bound_user_id(req.user_id)
     message = req.message
     if app_type == "puruva_kids":
-        guard = check_kids_input(message)
+        guard = check_kids_input(message, lang=req.language or "hinglish")
         if not guard.safe:
             logger.warning(f"[KidsGuard] Blocked input ({guard.reason}) for user={req.user_id}")
             return {
@@ -142,24 +172,71 @@ async def chat_endpoint(req: TextChatRequest) -> Dict[str, Any]:
             }
         message = guard.sanitized_text
 
+        live_settings = await fetch_voice_settings()
+        try:
+            from orchestrator.study_adapters import get_rate_limiter
+            _rl = get_rate_limiter()
+            _limit = int(live_settings.get("llmRateLimitPerMin") or 20)
+            if not await _rl.allow(str(req.user_id or "kid"), max_per_min=_limit):
+                return {
+                    "success": True,
+                    "reply": "Thoda sa break lete hain champ! 1 minute baad phir masti se baat karein?",
+                    "rate_limited": True,
+                    "telemetry": {
+                        "agent_task": "rate_limited",
+                        "tool_name": "redis_rate_limiter",
+                        "tool_reason": f"Per-user LLM rate limit ({_limit}/min) hit before StudyGraph/companion_workflow.",
+                        "input_tokens": 0,
+                        "output_tokens": 0,
+                    },
+                }
+        except Exception as _rl_err:
+            logger.debug(f"[RateLimiter] Check skipped: {_rl_err}")
+
         session_key = f"{req.user_id}:{req.persona_id or 'kids'}"
         existing_study = await _study_store.load(session_key)
-        if existing_study or _study_graph.registry.resolve_topic(message):
+        has_active_study = bool(existing_study and (existing_study.get("active_topic") or existing_study.get("active_mode") in ("study_pack", "game")))
+        if has_active_study or _study_graph.registry.resolve_topic(message) or req.selected_option_id:
             study_input = {
                 **(existing_study or {}),
                 "session_id": session_key,
                 "user_id": str(req.user_id or ""),
                 "channel": "text",
+                "language": req.language or "hinglish",
+                "turn_id": req.turn_id or "",
                 "user_message": message,
+                "input_modality": req.input_modality or "type",
+                "selected_option_id": req.selected_option_id,
+                "sheet_id": req.sheet_id,
+                "cache_enabled": live_settings.get("llmCacheEnabled", True),
             }
             study_out = await _study_graph.ainvoke(study_input)
-            saved_state = await _study_store.save(session_key, study_out)
+            if study_out.get("exit_study"):
+                await _study_store.clear(session_key)
+                saved_state = {}
+            else:
+                saved_state = await _study_store.save(session_key, study_out)
             reply = sanitize_kids_output(study_out.get("response_text", ""))
             return {
                 "success": True,
                 "reply": reply,
                 "ui_action": study_out.get("ui_action"),
+                "mcp_action": study_out.get("mcp_action"),
+                "interactive_sheet": study_out.get("interactive_sheet"),
+                "quick_chips": study_out.get("quick_chips") or build_quick_chips(study_out.get("interactive_sheet"), language=req.language),
+                "grounding_ok": study_out.get("grounding_ok", True),
+                "grounding_score": study_out.get("grounding_score", 1.0),
                 "study_state": saved_state,
+                "turn_id": req.turn_id or "",
+                "telemetry": {
+                    "agent_task": "study_graph",
+                    "tool_name": str((study_out.get("mcp_action") or {}).get("tool") or study_out.get("pending_tool") or "none"),
+                    "tool_reason": f"LangGraph StudyGraph step ({study_out.get('evaluation_result') or study_out.get('intent') or 'study_turn'})",
+                    "rag_used": bool(study_out.get("rag_context")),
+                    "cache_hit": bool(study_out.get("cache_hit", False)),
+                    "input_tokens": 0,
+                    "output_tokens": 0,
+                },
             }
 
     result = await run_companion_workflow(
@@ -172,7 +249,34 @@ async def chat_endpoint(req: TextChatRequest) -> Dict[str, Any]:
         memory_summary=req.memory_summary,
     )
     if app_type == "puruva_kids" and isinstance(result.get("reply"), str):
-        result["reply"] = sanitize_kids_output(result["reply"])
+        report = verify_grounding(
+            reply=result["reply"],
+            rag_context=str(result.get("rag_context") or ""),
+            target_language=req.language or "hinglish",
+        )
+        enforced_reply = await enforce_language_reply(
+            report.sanitized_reply,
+            target_language=req.language or "hinglish",
+        )
+        result["reply"] = enforced_reply
+        result["grounding_ok"] = report.ok
+        result["grounding_score"] = report.grounded_score
+        sheet = extract_dynamic_choice_sheet(
+            reply=enforced_reply,
+            language=req.language or "hinglish",
+            turn_id=req.turn_id or "",
+        )
+        if sheet:
+            result["interactive_sheet"] = sheet
+        try:
+            from orchestrator.session_evaluator import SessionEvaluator
+            _eval = SessionEvaluator().evaluate_turn(user_text=message, assistant_text=enforced_reply)
+            if isinstance(_eval, dict):
+                result.setdefault("telemetry", {})["session_eval"] = _eval
+        except Exception:
+            pass
+        result["turn_id"] = req.turn_id or ""
+        result["quick_chips"] = build_quick_chips(sheet, active_mode=str(result.get("mode") or ""), language=req.language or "hinglish")
     return {"success": True, **result}
 
 
@@ -193,13 +297,14 @@ async def embed_text(payload: Dict[str, Any]) -> Dict[str, Any]:
     if not text:
         raise HTTPException(status_code=400, detail="text is required")
     is_query = bool(payload.get("is_query", False))
+    model_name = os.getenv("EMBEDDING_MODEL", "intfloat/multilingual-e5-base")
     from sentence_transformers import SentenceTransformer
     global _EMBED_MODEL
     if "_EMBED_MODEL" not in globals() or _EMBED_MODEL is None:
-        _EMBED_MODEL = SentenceTransformer("intfloat/multilingual-e5-small")
+        _EMBED_MODEL = SentenceTransformer(model_name)
     prefix = "query: " if is_query else "passage: "
     vec = _EMBED_MODEL.encode(f"{prefix}{text}", normalize_embeddings=True).tolist()
-    return {"success": True, "embedding": vec, "dim": len(vec), "model": "intfloat/multilingual-e5-small"}
+    return {"success": True, "embedding": vec, "dim": len(vec), "model": model_name}
 
 
 @app.get("/curriculum")
@@ -319,7 +424,7 @@ async def run_rag_evaluation() -> Dict[str, Any]:
     from rag.retriever import RagRetriever
     from rag.evaluator import evaluate_rag
 
-    retriever = RagRetriever()
+    retriever = RagRetriever.get_instance()
     return evaluate_rag(retriever, top_k=3)
 
 

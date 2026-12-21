@@ -67,16 +67,37 @@ _HINGLISH_MARKERS = frozenset({
 })
 
 
-def _detect_child_language(text: str, fallback: str = "hinglish") -> str:
-    """Detect Hindi (Devanagari), English, or Hinglish from the child's utterance."""
+def _detect_child_language(text: str, fallback: Optional[str] = None) -> str:
+    """Respect explicit profile language; auto-detect only when fallback is omitted or explicitly requested."""
+    has_explicit_profile = fallback is not None and str(fallback).strip() != ""
+    norm_fb = (fallback or "hinglish").strip().lower()
+    if norm_fb in ("hi", "hindi"):
+        norm_fb = "hindi"
+    elif norm_fb in ("en", "english"):
+        norm_fb = "english"
+    else:
+        norm_fb = "hinglish"
+
     if not text:
-        return fallback
+        return norm_fb
+    low = text.lower()
+    if any(p in low for p in ("speak in english", "english mein", "only english", "in english please")):
+        return "english"
+    if any(p in low for p in ("hindi mein", "speak in hindi", "in hindi")):
+        return "hindi"
+    if any(p in low for p in ("hinglish mein", "speak in hinglish")):
+        return "hinglish"
     if re.search(r"[\u0900-\u097F]", text):
         return "hindi"
-    words = set(re.findall(r"[a-zA-Z]+", text.lower()))
-    if words and not (words & _HINGLISH_MARKERS):
+    # Never flip an explicit hinglish/hindi profile to english on short words like "yes", "ok", "lion"
+    if has_explicit_profile:
+        return norm_fb
+    words = re.findall(r"[a-z]+", low)
+    if words and any(w in _HINGLISH_MARKERS for w in words):
+        return "hinglish"
+    if len(words) >= 4:
         return "english"
-    return fallback or "hinglish"
+    return norm_fb
 
 
 _SAFE_KIDS_PLAY_PHRASES = ("water bomb", "balloon bomb", "color bomb", "bath bomb")
@@ -238,9 +259,16 @@ async def enrich_with_rag_and_mcp(state: CompanionState) -> CompanionState:
     async def _rag_task() -> Tuple[str, Dict[str, Any]]:
         retriever = RagRetriever.get_instance()
         rag_category = "kids" if app_type == "puruva_kids" else ("romantic" if mode == "music_shayari" else None)
+        min_score = 0.25
+        try:
+            from orchestrator.study_adapters import fetch_voice_settings
+            live_cfg = await fetch_voice_settings()
+            min_score = float(live_cfg.get("ragMinScore", 0.25))
+        except Exception:
+            pass
 
         def _run_rr() -> Tuple[str, Dict[str, Any]]:
-            rr = retriever.retrieve_with_rerank(msg, category=rag_category, stage1_k=10, final_k=3, min_score=0.15)
+            rr = retriever.retrieve_with_rerank(msg, category=rag_category, stage1_k=10, final_k=3, min_score=min_score)
             hits = rr.get("selected") or []
             ctx_lines = [
                 f"- [{h.get('source_type', 'study')}:{h.get('item_id') or h.get('id', '')} | {h.get('title', '')}] {str(h.get('text', ''))[:260]}"
@@ -272,6 +300,13 @@ async def enrich_with_rag_and_mcp(state: CompanionState) -> CompanionState:
 
     async def _cache_task() -> Dict[str, Any]:
         if app_type == "puruva_kids":
+            try:
+                from orchestrator.study_adapters import fetch_voice_settings
+                live_cfg = await fetch_voice_settings()
+                if not live_cfg.get("llmCacheEnabled", True):
+                    return {"hit": False, "serve": False}
+            except Exception:
+                pass
             return await lookup_cache(scope_hash, msg, turn_vec, mode)
         return {"hit": False, "serve": False}
 
@@ -557,7 +592,15 @@ async def generate_reply(state: CompanionState) -> CompanionState:
             if user_id:
                 asyncio.create_task(record_memory_async(user_id, persona_id, msg, query_embedding=turn_vec, session_key=f"text_{user_id}"))
             if is_eligible_for_cache(app_type, mode, mcp_action, msg, reply_text, rag_context=rag_context):
-                asyncio.create_task(store_cache_async(build_scope_hash(persona_id, language), msg, turn_vec, reply_text, model=model))
+                cache_allowed = True
+                try:
+                    from orchestrator.study_adapters import fetch_voice_settings
+                    live_cfg = await fetch_voice_settings()
+                    cache_allowed = bool(live_cfg.get("llmCacheEnabled", True))
+                except Exception:
+                    pass
+                if cache_allowed:
+                    asyncio.create_task(store_cache_async(build_scope_hash(persona_id, language), msg, turn_vec, reply_text, model=model))
         agent_task = "text_chat_rag_mcp" if (rag_context or mcp_action) else "text_chat_llm"
         resp_payload_json = json.dumps(
             {
@@ -684,6 +727,7 @@ async def run_companion_workflow(
         "safety_flagged": bool(result.get("safety_flagged", False)),
         "cache_hit": bool(result.get("cache_hit", False)),
         "cache_shadow_hit": bool(result.get("cache_shadow_hit", False)),
+        "rag_context": result.get("rag_context", ""),
         "memory_hits": len(result.get("vector_memories") or []),
         "telemetry": result.get("telemetry") or {},
     }

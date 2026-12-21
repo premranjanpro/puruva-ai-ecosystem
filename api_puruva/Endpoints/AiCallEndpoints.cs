@@ -1125,6 +1125,10 @@ public static class AiCallEndpoints
             int memoryHits = 0;
             int ctxTokens = 0;
 
+            var resolvedTextChatLang = await db.ExecuteScalarAsync<string?>(
+                "SELECT COALESCE(NULLIF(p.preferred_language, ''), NULLIF(u.language, ''), 'hinglish') FROM app_user u LEFT JOIN kids_learning_progress p ON p.user_id = u.id WHERE u.id = @userId",
+                new { userId }) ?? "hinglish";
+
             // Route to Python AI Brain (LangGraph + FastMCP + RAG + Groq LLM)
             var aiBrainUrl = (Environment.GetEnvironmentVariable("AI_AGENT_HTTP_URL") ?? "http://localhost:8090").TrimEnd('/');
             try
@@ -1136,7 +1140,7 @@ public static class AiCallEndpoints
                     persona_id = personaId,
                     user_id = userId.ToString(),
                     app_type = appType,
-                    language = "hinglish",
+                    language = resolvedTextChatLang,
                     history = recentTurns,
                     memory_summary = memorySummary
                 };

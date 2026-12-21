@@ -174,6 +174,34 @@ def build_dynamic_kids_greeting(
     # 1. Name resolution (never force repetitive "superstar" or "champ")
     has_real_name = bool(child_name and child_name.strip() and child_name.strip().lower() not in {"superstar", "champ", "guest", "user", "kid", "child"})
     name_call = child_name.strip() if has_real_name else ""
+    lang = (language or "hinglish").strip().lower()
+
+    if lang in ("english", "en", "en-in", "en-us"):
+        if total_prev_calls == 0 and not has_history:
+            en_first = [
+                f"Hello {name_call}! I am Puruva! Would you like to listen to a story or play a quiz?" if name_call else "Hello! I am Puruva! Would you like to listen to a story or play a quiz?",
+                f"{time_greeting} {name_call}! Ready to learn something fun today?" if name_call else f"{time_greeting}! Ready to learn something fun today?",
+            ]
+            return random.choice(en_first), f"kids_first_welcome_en_{char_id}"
+        en_opts = [
+            (f"Hi {name_call}! Shall we play a quiz or listen to a story?" if name_call else "Hi! Shall we play a quiz or listen to a story?", "quick_choice_en"),
+            (f"{time_greeting} {name_call}! What shall we play today?" if name_call else f"{time_greeting}! What shall we play today?", "time_short_en"),
+        ]
+        chosen_text, chosen_style = random.choice(en_opts)
+        return chosen_text, f"kids_{chosen_style}_{char_id}"
+
+    if lang in ("hindi", "hi", "hi-in"):
+        if total_prev_calls == 0 and not has_history:
+            hi_first = [
+                f"नमस्ते {name_call}! मैं पुरुवा हूँ! कहानी सुनें या क्विज़ खेलें?" if name_call else "नमस्ते! मैं पुरुवा हूँ! कहानी सुनें या क्विज़ खेलें?",
+            ]
+            return random.choice(hi_first), f"kids_first_welcome_hi_{char_id}"
+        hi_opts = [
+            (f"नमस्ते {name_call}! आज कहानी सुनें या क्विज़ खेलें?" if name_call else "नमस्ते! आज कहानी सुनें या क्विज़ खेलें?", "quick_choice_hi"),
+            (f"अरे {name_call}, स्वागत है! आज क्या मस्ती करें?" if name_call else "स्वागत है! आज क्या मस्ती करें?", "warm_short_hi"),
+        ]
+        chosen_text, chosen_style = random.choice(hi_opts)
+        return chosen_text, f"kids_{chosen_style}_{char_id}"
 
     if total_prev_calls == 0 and not has_history:
         first_opts = (
@@ -579,30 +607,65 @@ async def _run_godot_event_listener(
                 })
 
             # Unified LangGraph StudyGraph for adaptive study turns (Alphabets, Varnamala, Maths, Tables)
-            from orchestrator.study_adapters import RedisRateLimiter, RedisStudySessionStore, live_llm_fn, live_rag_fn
+            from orchestrator.study_adapters import (
+                RedisRateLimiter,
+                RedisStudySessionStore,
+                fetch_voice_settings,
+                live_cache_fn,
+                live_llm_fn,
+                live_rag_fn,
+                live_tool_fn,
+            )
             from orchestrator.study_graph import StudyGraph
             if not hasattr(handle_intent, "_study_graph"):
                 _rl = RedisRateLimiter()
-                handle_intent._study_graph = StudyGraph(rag_fn=live_rag_fn, llm_fn=live_llm_fn, rate_limit_fn=_rl.allow)  # type: ignore[attr-defined]
+                handle_intent._study_graph = StudyGraph(  # type: ignore[attr-defined]
+                    cache_fn=live_cache_fn,
+                    rag_fn=live_rag_fn,
+                    llm_fn=live_llm_fn,
+                    tool_fn=live_tool_fn,
+                    rate_limit_fn=_rl.allow,
+                )
                 handle_intent._study_store = RedisStudySessionStore()  # type: ignore[attr-defined]
             _sg: StudyGraph = handle_intent._study_graph  # type: ignore[attr-defined]
             _store: RedisStudySessionStore = handle_intent._study_store  # type: ignore[attr-defined]
             _uid = str(getattr(puruva_ctx, "user_id", "") or "voice_user")
             _session_key = f"{_uid}:persona_role_kids_learning"
             _existing = await _store.load(_session_key)
-            if _existing or _sg.registry.resolve_topic(text):
+            _has_active = bool(_existing and (_existing.get("active_topic") or _existing.get("active_mode") in ("study_pack", "game")))
+            if _has_active or _sg.registry.resolve_topic(text):
+                _live_cfg = await fetch_voice_settings()
+                _lang_now = str(getattr(tools_ctx, "current_language", None) or getattr(tools_ctx, "language", "hinglish") or "hinglish")
                 _study_out = await _sg.ainvoke({
                     **(_existing or {}),
                     "session_id": _session_key,
                     "user_id": _uid,
                     "channel": "voice",
+                    "language": _lang_now,
                     "user_message": text,
+                    "cache_enabled": _live_cfg.get("llmCacheEnabled", True),
                 })
-                _saved = await _store.save(_session_key, _study_out)
+                if _study_out.get("exit_study"):
+                    await _store.clear(_session_key)
+                    _saved = {}
+                else:
+                    _saved = await _store.save(_session_key, _study_out)
+                if _study_out.get("interactive_sheet") and tools_ctx:
+                    try:
+                        await tools_ctx.publish_data(_study_out["interactive_sheet"])
+                    except Exception:
+                        pass
+                if _study_out.get("mcp_action") and tools_ctx:
+                    try:
+                        await tools_ctx.publish_data(_study_out["mcp_action"])
+                    except Exception:
+                        pass
                 return _aiohttp_web.json_response({
                     "status": "ok",
                     "speech": _study_out.get("response_text", ""),
                     "ui_action": _study_out.get("ui_action"),
+                    "mcp_action": _study_out.get("mcp_action"),
+                    "interactive_sheet": _study_out.get("interactive_sheet"),
                     "study_state": _saved,
                 })
 
@@ -1172,6 +1235,49 @@ async def entrypoint(ctx: JobContext):
                 logger.debug(f"⚡ [FastPath] Skipped duplicate LLM call for fast-path turn: '{last_user_text}'")
                 return False
 
+        # 4b. Pre-LLM Kids Safety Guard + Rate Limiter (parity with Text Chat & StudyGraph)
+        if is_kids and last_user_text:
+            try:
+                from safety.kids_guard import check_kids_input
+                _lang_hint = getattr(puruva_ctx, "language", "hinglish") if puruva_ctx is not None else "hinglish"
+                _guard = check_kids_input(last_user_text, lang=_lang_hint)
+                if not _guard.safe:
+                    logger.warning(f"🛡️ [VoiceSafety] Blocked before LLM ({_guard.reason}): '{last_user_text}'")
+                    session.set_pending_telemetry({
+                        "agent_task": "safety_guard",
+                        "tool_name": "none",
+                        "tool_reason": f"Blocked unsafe voice input ({_guard.reason})",
+                        "input_tokens": 0,
+                        "output_tokens": 0,
+                    })
+                    asyncio.create_task(agent_ref.say(_guard.safe_refusal, allow_interruptions=True))
+                    return False
+            except Exception as _guard_err:
+                logger.debug(f"⚠️ [VoiceSafety] Guard check skipped: {_guard_err}")
+
+            try:
+                from orchestrator.study_adapters import _SETTINGS_CACHE as _rl_cfg_cache
+                import time as _rl_time
+                _rl_limit = int((_rl_cfg_cache.get("data") or {}).get("llmRateLimitPerMin", 20) or 20)
+                _rl_uid = str(getattr(tools_ctx, "user_id", "") or getattr(puruva_ctx, "user_id", "") or "voice_kid")
+                _now_m = _rl_time.monotonic()
+                _hits = [t for t in getattr(tools_ctx, "_voice_llm_hits", []) if _now_m - t < 60.0]
+                if len(_hits) >= _rl_limit:
+                    logger.warning(f"⏱️ [VoiceRateLimit] Limit ({_rl_limit}/min) hit for user={_rl_uid}")
+                    session.set_pending_telemetry({
+                        "agent_task": "rate_limited",
+                        "tool_name": "voice_rate_limiter",
+                        "tool_reason": f"Voice LLM rate limit ({_rl_limit}/min) hit.",
+                        "input_tokens": 0,
+                        "output_tokens": 0,
+                    })
+                    asyncio.create_task(agent_ref.say("Thoda sa break lete hain champ! Kuch seconds baad phir baat karein?", allow_interruptions=True))
+                    return False
+                _hits.append(_now_m)
+                setattr(tools_ctx, "_voice_llm_hits", _hits)
+            except Exception as _rl_err:
+                logger.debug(f"⚠️ [VoiceRateLimit] Check skipped: {_rl_err}")
+
         # 5. Dynamic Context + Per-Turn Skill & Tool Selection
         active_skill = ""
         has_active_puzzle = False
@@ -1189,8 +1295,10 @@ async def entrypoint(ctx: JobContext):
                 # Two-Stage Vector Search (Stage 1) + Hybrid Reranking (Stage 2)
                 try:
                     from rag.retriever import RagRetriever
+                    from orchestrator.study_adapters import _SETTINGS_CACHE as _live_cfg_cache
+                    _rag_min = float((_live_cfg_cache.get("data") or {}).get("ragMinScore", 0.25))
                     retriever = RagRetriever.get_instance()
-                    rr = retriever.retrieve_with_rerank(last_user_text, category="kids", stage1_k=10, final_k=3, min_score=0.15)
+                    rr = retriever.retrieve_with_rerank(last_user_text, category="kids", stage1_k=10, final_k=3, min_score=_rag_min)
                     rag_hits = rr.get("selected") or []
                     if rag_hits:
                         stype = str(rag_hits[0].get("source_type") or "")
@@ -1207,6 +1315,7 @@ async def entrypoint(ctx: JobContext):
                             for h in rag_hits[:2]
                         ]
                         vec_msg = "=== VECTOR KNOWLEDGE ===\n" + "\n".join(vec_lines)
+                        setattr(tools_ctx, "_last_rag_context", "\n".join(vec_lines))
                         msgs = getattr(chat_ctx_copy, "messages", [])
                         sys_idx = sum(1 for m in msgs if getattr(m, "role", "") == "system")
                         from livekit.agents import llm as _lk_llm

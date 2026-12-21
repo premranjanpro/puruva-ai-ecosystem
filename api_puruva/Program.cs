@@ -13,13 +13,55 @@ var urls = Environment.GetEnvironmentVariable("ASPNETCORE_URLS") ?? Environment.
 builder.WebHost.UseUrls(urls);
 
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
-builder.Services.AddSignalR();
+builder.Services.AddSwaggerGen(c =>
+{
+    c.ResolveConflictingActions(apiDescriptions => apiDescriptions.First());
+});
+var redisConfig = builder.Configuration["Redis:Configuration"]
+    ?? Environment.GetEnvironmentVariable("Redis__Configuration")
+    ?? Environment.GetEnvironmentVariable("REDIS_URL");
+if (!string.IsNullOrWhiteSpace(redisConfig))
+{
+    var cleanRedis = redisConfig.Replace("redis://", "", StringComparison.OrdinalIgnoreCase).Split('/')[0];
+    var muxOptions = StackExchange.Redis.ConfigurationOptions.Parse(cleanRedis);
+    muxOptions.AbortOnConnectFail = false;
+    muxOptions.ConnectTimeout = 5000;
+    try
+    {
+        var mux = StackExchange.Redis.ConnectionMultiplexer.Connect(muxOptions);
+        builder.Services.AddSingleton<StackExchange.Redis.IConnectionMultiplexer>(mux);
+        builder.Services.AddSignalR().AddStackExchangeRedis(cleanRedis, opts =>
+        {
+            opts.Configuration.ChannelPrefix = StackExchange.Redis.RedisChannel.Literal("puruva_signalr");
+            opts.Configuration.AbortOnConnectFail = false;
+        });
+        Console.WriteLine($"[Redis] Connected IConnectionMultiplexer & SignalR backplane to {cleanRedis}");
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine($"[Redis WARNING] Failed to connect to {cleanRedis}: {ex.Message}. Falling back to in-memory SignalR.");
+        builder.Services.AddSignalR();
+    }
+}
+else
+{
+    Console.Error.WriteLine("[Redis WARNING] Redis:Configuration not set. Session revocation & SignalR backplane disabled.");
+    builder.Services.AddSignalR();
+}
 builder.Services.AddMemoryCache();
 builder.Services.AddScoped<CallNotifier>();
-var allowedOrigins = (builder.Configuration["Cors:AllowedOrigins"] ?? "http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173")
+var allowedOrigins = (builder.Configuration["Cors:AllowedOrigins"]
+    ?? Environment.GetEnvironmentVariable("Cors__AllowedOrigins")
+    ?? "http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://localhost:8085,http://127.0.0.1:8085")
     .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.SetIsOriginAllowed(_ => true).AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
+builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
+    .SetIsOriginAllowed(origin =>
+        allowedOrigins.Contains(origin, StringComparer.OrdinalIgnoreCase)
+        || origin.StartsWith("http://localhost:", StringComparison.OrdinalIgnoreCase)
+        || origin.StartsWith("http://127.0.0.1:", StringComparison.OrdinalIgnoreCase))
+    .AllowAnyHeader()
+    .AllowAnyMethod()
+    .AllowCredentials()));
 builder.Services.AddScoped<IDbConnection>(_ => new NpgsqlConnection(builder.Configuration.GetConnectionString("Default")));
 builder.Services.AddSingleton<JwtService>();
 builder.Services.AddSingleton<OtpService>();
@@ -60,6 +102,25 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
     };
     o.Events = new JwtBearerEvents
     {
+        OnTokenValidated = async ctx =>
+        {
+            var sid = ctx.Principal?.FindFirst("sid")?.Value;
+            if (!string.IsNullOrEmpty(sid))
+            {
+                var mux = ctx.HttpContext.RequestServices.GetService<StackExchange.Redis.IConnectionMultiplexer>();
+                if (mux is not null && mux.IsConnected)
+                {
+                    var dbRedis = mux.GetDatabase();
+                    var exists = await dbRedis.KeyExistsAsync($"puruva:sid:{sid}");
+                    if (!exists)
+                    {
+                        ctx.Fail("Session revoked or expired");
+                        return;
+                    }
+                    _ = dbRedis.StringSetAsync($"puruva:lastseen:{sid}", DateTimeOffset.UtcNow.ToString("O"), TimeSpan.FromDays(1));
+                }
+            }
+        },
         OnMessageReceived = context =>
         {
             var accessToken = context.Request.Query["access_token"];
@@ -117,7 +178,11 @@ app.UseExceptionHandler(errApp =>
 });
 app.UseCors();
 app.UseStaticFiles();
-if (app.Environment.IsDevelopment())
+var enableSwagger = !string.Equals(
+    Environment.GetEnvironmentVariable("ENABLE_SWAGGER"),
+    "false",
+    StringComparison.OrdinalIgnoreCase);
+if (app.Environment.IsDevelopment() || enableSwagger)
 {
     app.UseSwagger();
     app.UseSwaggerUI();

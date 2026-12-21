@@ -121,6 +121,22 @@ class SpeechEventHandler:
             text = msg.content if isinstance(msg.content, str) else str(msg.content)
             clean_text = text.strip()
             if clean_text and not clean_text.startswith("PAST USER MEMORY"):
+                # Voice KidsGuard safety filter BEFORE routing or LLM
+                try:
+                    from safety.kids_guard import check_kids_input
+                    _guard = check_kids_input(clean_text)
+                    if not _guard.safe:
+                        logger.warning(f"🛡️ [SpeechEvents] KidsGuard blocked voice input ({_guard.reason})")
+                        if self.tools_ctx is not None:
+                            import time as _t
+                            setattr(self.tools_ctx, "_suppress_llm_until", _t.time() + 5.0)
+                        if self.agent and hasattr(self.agent, "say"):
+                            asyncio.create_task(self.agent.say(_guard.safe_refusal, allow_interruptions=True))
+                        return
+                    clean_text = _guard.sanitized_text
+                except Exception:
+                    pass
+
                 # Broadcast user speech IMMEDIATELY to phone UI so words appear without delay
                 asyncio.create_task(CaptionBroadcaster.broadcast(self.room, "user", clean_text))
                 self.session.append_turn(
@@ -515,10 +531,58 @@ class SpeechEventHandler:
                         "output_tokens": 0,
                         "rag_used": False,
                     }
+                # Merge real RAG trace captured in before_llm_cb so rag_used is never stale False
+                if self.tools_ctx is not None:
+                    rag_tr = getattr(self.tools_ctx, "_last_rag_trace", None)
+                    if isinstance(rag_tr, dict):
+                        turn_tel["rag_used"] = bool(rag_tr.get("rag_used", turn_tel.get("rag_used", False)))
+                        if rag_tr.get("embedding_info"):
+                            turn_tel["embedding_info"] = rag_tr["embedding_info"]
+                        if rag_tr.get("memory_hits") is not None:
+                            turn_tel["memory_hits"] = rag_tr["memory_hits"]
+                        if rag_tr.get("ctx_tokens"):
+                            turn_tel["ctx_tokens"] = max(int(turn_tel.get("ctx_tokens") or 0), int(rag_tr["ctx_tokens"]))
+                        setattr(self.tools_ctx, "_last_rag_trace", None)
+
+                # Grounding & safety verification on committed voice reply (voice/text parity)
+                lang_now = str(
+                    getattr(self.tools_ctx, "current_language", None)
+                    or getattr(self.tools_ctx, "language", None)
+                    or getattr(self.session, "language", "hinglish")
+                )
+                try:
+                    from orchestrator.grounding_guard import verify_grounding
+                    _vrep = verify_grounding(clean_text, target_language=lang_now)
+                    clean_text = _vrep.sanitized_reply
+                    turn_tel["accuracy"] = int(round(_vrep.grounded_score * 100))
+                except Exception:
+                    pass
+
                 self.session.append_turn("assistant", clean_text, telemetry=turn_tel)
                 self._turn_count += 1
                 if self.tools_ctx and hasattr(self.tools_ctx, "session_data"):
                     self.tools_ctx.session_data["last_assistant_text"] = clean_text
+
+                # Universal AI Dynamic Bottom Sheet over LiveKit Voice DataChannel:
+                # When Puruva asks a multi-option choice question, show clickable emoji cards!
+                try:
+                    import json as _json
+                    import time as _t
+                    from orchestrator.grounding_guard import extract_dynamic_choice_sheet
+                    last_sheet_ts = float(getattr(self.tools_ctx, "_last_sheet_ts", 0.0) or 0.0) if self.tools_ctx else 0.0
+                    if (_t.time() - last_sheet_ts) > 2.5:
+                        dyn_sheet = extract_dynamic_choice_sheet(clean_text, language=lang_now)
+                        if dyn_sheet and self.room and self.room.local_participant:
+                            if self.tools_ctx is not None:
+                                setattr(self.tools_ctx, "_last_sheet_ts", _t.time())
+                            asyncio.create_task(
+                                self.room.local_participant.publish_data(
+                                    _json.dumps(dyn_sheet, ensure_ascii=False).encode("utf-8"),
+                                    reliable=True,
+                                )
+                            )
+                except Exception as _sheet_err:
+                    logger.debug(f"[SpeechEvents] Dynamic choice sheet broadcast skipped: {_sheet_err}")
 
                 # Also detect if assistant announced farewell or call disconnect
                 if disconnect_regex.search(clean_text) and self.session.disconnect_pending:

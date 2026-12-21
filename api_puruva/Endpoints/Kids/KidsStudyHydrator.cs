@@ -24,30 +24,44 @@ public static class KidsStudyHydrator
     public static async Task<object> GetDynamicGreetingAsync(IDbConnection db, string? childName, string? language = "hinglish")
     {
         var name = string.IsNullOrWhiteSpace(childName) ? "Champ" : childName.Trim();
-        var lang = string.IsNullOrWhiteSpace(language) ? "hinglish" : language.Trim().ToLowerInvariant();
+        var rawLang = string.IsNullOrWhiteSpace(language) ? "hinglish" : language.Trim().ToLowerInvariant();
+        var lang = rawLang switch
+        {
+            "hindi" or "hi" or "hi-in" => "hi",
+            "english" or "en" or "en-in" or "en-us" => "en",
+            _ => "hinglish"
+        };
         var hour = DateTime.UtcNow.AddHours(5.5).Hour;
         var slot = hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening";
 
         var row = await db.QueryFirstOrDefaultAsync(
             @"SELECT t.id, t.title, t.emotion, t.suggested_tool AS ""suggestedTool"",
-                     t.suggested_topic AS ""suggestedTopic"", tr.template_text AS ""templateText""
+                     t.suggested_topic AS ""suggestedTopic"",
+                     COALESCE(tr.template_text, tr_fb.template_text) AS ""templateText""
               FROM kids_greeting_template t
-              JOIN kids_greeting_translation tr ON tr.greeting_id = t.id
+              LEFT JOIN kids_greeting_translation tr ON tr.greeting_id = t.id AND tr.language_code = @Lang
+              LEFT JOIN kids_greeting_translation tr_fb ON tr_fb.greeting_id = t.id AND tr_fb.language_code = 'hinglish'
               WHERE t.is_active = TRUE
                 AND (t.time_slot = @Slot OR t.time_slot = 'any')
-                AND tr.language_code = @Lang
-              ORDER BY RANDOM()
+                AND COALESCE(tr.template_text, tr_fb.template_text) IS NOT NULL
+              ORDER BY CASE WHEN tr.template_text IS NOT NULL THEN 0 ELSE 1 END, RANDOM()
               LIMIT 1",
             new { Slot = slot, Lang = lang });
 
         if (row is null)
         {
+            var fallbackText = lang == "en"
+                ? $"Hello {name}! I am Puruva — let's play a fun quiz, story, or puzzle today!"
+                : lang == "hi"
+                    ? $"नमस्ते {name}! मैं पुरुवा हूँ — चलो आज मज़ेदार क्विज़, कहानी और पहेली खेलते हैं!"
+                    : $"Namaste {name}! Main Puruva hoon — chalo aaj mazedar quiz, story aur puzzles khelte hain!";
             return new
             {
                 id = "default_greet",
-                text = $"Namaste {name}! Main Puruva hoon — chalo aaj mazedar quiz, story aur puzzles khelte hain!",
+                text = fallbackText,
                 emotion = "happy",
-                suggestedTopic = "quiz"
+                suggestedTopic = "quiz",
+                language = rawLang
             };
         }
 
@@ -58,7 +72,8 @@ public static class KidsStudyHydrator
             text = rawText,
             emotion = (string?)row.emotion ?? "happy",
             suggestedTool = (string?)row.suggestedTool ?? "",
-            suggestedTopic = (string?)row.suggestedTopic ?? "quiz"
+            suggestedTopic = (string?)row.suggestedTopic ?? "quiz",
+            language = rawLang
         };
     }
 
@@ -310,11 +325,14 @@ public static class KidsStudyHydrator
                         imageUrl = idx < optImgs.Count ? optImgs[idx] : ""
                     }).ToList();
                     var qText = (string?)d.question_text ?? titleEn;
+                    var imgUrl = (string?)d.image_url ?? "";
+                    if (string.IsNullOrWhiteSpace(imgUrl) && optLabels.Count == 2)
+                        imgUrl = "/api/kids/art/general_trophy.png";
                     return new
                     {
                         id, category = itemType, bubbleType = "image_quiz_4opt", emoji,
                         title = qText, subtitle = titleHi,
-                        imageUrl = (string?)d.image_url ?? "",
+                        imageUrl = imgUrl,
                         options,
                         correctIndex = (int?)d.correct_index ?? 0,
                         hint = (string?)d.hint_text ?? "Dhyan se photo dekho aur sahi option chuno!",
@@ -338,11 +356,13 @@ public static class KidsStudyHydrator
                     new { Id = id })).ToList();
                 var cover = (string?)d?.cover_image_url ?? (scenes.Count > 0 ? (string?)scenes[0].imageUrl : "") ?? "";
                 var moral = (string?)d?.moral_text ?? "Hamesha sach bolo aur sabki madad karo!";
-                var firstNarration = scenes.Count > 0 ? ((string?)scenes[0].narrationHi ?? (string?)scenes[0].narrationEn ?? titleEn) : ((string?)d?.summary_text ?? titleEn);
+                var summary = (string?)d?.summary_text ?? "";
+                var firstNarration = scenes.Count > 0 ? ((string?)scenes[0].narrationHi ?? (string?)scenes[0].narrationEn ?? titleEn) : (!string.IsNullOrWhiteSpace(summary) ? summary : titleEn);
                 return new
                 {
                     id, category = itemType, bubbleType = "story_scene", emoji = "📖",
                     title = titleEn, subtitle = titleHi,
+                    summary,
                     imageUrl = cover,
                     moral,
                     scenes,
@@ -450,7 +470,7 @@ public static class KidsStudyHydrator
                     id, category = itemType, bubbleType = "image_quiz_4opt", emoji = "🔢",
                     title = $"Count karo: {vis}",
                     subtitle = $"'{wordEn}' ({wordHi}) kaunsa number hai?",
-                    imageUrl = "",
+                    imageUrl = "/api/kids/art/general_trophy.png",
                     options = optList.Select(n => new { label = n.ToString(), imageUrl = "" }).ToList(),
                     correctIndex = optList.IndexOf(num),
                     hint = $"Aaram se gino — {wordEn}!",
@@ -475,7 +495,7 @@ public static class KidsStudyHydrator
                     id, category = itemType, bubbleType = "image_quiz_4opt", emoji = "✖️",
                     title = $"Table of {t}:  {t} × {mult} = ?",
                     subtitle = (string?)d?.hinglish_chant ?? $"{t} ka pahada bolo!",
-                    imageUrl = "",
+                    imageUrl = "/api/kids/art/general_trophy.png",
                     options = optList.Select(n => new { label = n.ToString(), imageUrl = "" }).ToList(),
                     correctIndex = optList.IndexOf(ans),
                     hint = $"{t} ko {mult} baar jodo!",
@@ -524,12 +544,20 @@ public static class KidsStudyHydrator
                 var d = await db.QueryFirstOrDefaultAsync("SELECT * FROM kids_rhyme_detail WHERE item_id = @Id", new { Id = id });
                 var lines = ParseStringList((string?)d?.lyrics_lines_json);
                 var body = lines.Count > 0 ? string.Join("\n", lines) : titleHi;
+                var lowerTitle = titleEn.ToLowerInvariant();
+                var rhymeImg = lowerTitle.Contains("machli") || lowerTitle.Contains("fish")
+                    ? "/api/kids/art/water_animals_fish.png"
+                    : (lowerTitle.Contains("chidiya") || lowerTitle.Contains("owl") || lowerTitle.Contains("bird"))
+                        ? "/api/kids/art/birds_owl.png"
+                        : (lowerTitle.Contains("chanda") || lowerTitle.Contains("twinkle") || lowerTitle.Contains("star") || lowerTitle.Contains("moon"))
+                            ? "/api/kids/art/space_planet.png"
+                            : "/api/kids/art/general_trophy.png";
                 return new
                 {
                     id, category = itemType, bubbleType = "quote_or_rhyme", emoji = "🎵",
                     title = titleEn,
                     subtitle = body,
-                    imageUrl = "",
+                    imageUrl = rhymeImg,
                     rewardStars = 1,
                     voiceText = $"{titleEn}. {string.Join(" ", lines.Take(4))}",
                     microPersona
@@ -547,7 +575,7 @@ public static class KidsStudyHydrator
                     id, category = itemType, bubbleType = "quote_or_rhyme", emoji = "💬",
                     title = titleEn,
                     subtitle = $"{qEn}\n{qHi}" + (string.IsNullOrWhiteSpace(takeaway) ? "" : $"\n✨ {takeaway}"),
-                    imageUrl = "",
+                    imageUrl = "/api/kids/art/general_trophy.png",
                     rewardStars = 1,
                     voiceText = string.IsNullOrWhiteSpace(qHi) ? qEn : qHi,
                     microPersona
@@ -633,6 +661,7 @@ public static class KidsStudyHydrator
                     id, category = itemType, bubbleType = "study_flashcard", emoji = "📚",
                     title = $"{word}  ({syl})",
                     subtitle = $"{hi} • {(string?)d?.example_sentence ?? ""}",
+                    speakKeyword = word,
                     imageUrl = (string?)d?.image_url ?? "",
                     rewardStars = 2,
                     voiceText = $"Bolo mere saath: {word}! Hindi mein ise {hi} kehte hain.",
@@ -723,14 +752,18 @@ public static class KidsStudyHydrator
 
             default:
             {
+                var kw = id.StartsWith("mb_api_", StringComparison.OrdinalIgnoreCase)
+                    ? id.Substring(7).Replace("_", " ").Trim()
+                    : titleEn;
                 return new
                 {
                     id, category = itemType, bubbleType = "study_flashcard", emoji,
                     title = titleEn,
                     subtitle = titleHi,
+                    speakKeyword = kw,
                     imageUrl = "",
                     rewardStars = stars,
-                    voiceText = $"Chalo {titleEn} dekhte hain!",
+                    voiceText = $"Bolo '{kw}' aur jeeto {stars} stars!",
                     microPersona
                 };
             }

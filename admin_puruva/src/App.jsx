@@ -13,6 +13,7 @@ const ProgressPage = lazy(() => import('./pages/puruva-kids/ProgressPage'));
 const KidsStudyCachePanel = lazy(() => import('./components/KidsStudyCachePanel'));
 const KidsStudyUsageReportsPanel = lazy(() => import('./components/KidsStudyUsageReportsPanel'));
 const VoiceTurnSettingsPanel = lazy(() => import('./components/VoiceTurnSettingsPanel'));
+const LoginSessionsPanel = lazy(() => import('./components/LoginSessionsPanel'));
 const StudyMaterialsPage = lazy(() => import('./pages/puruva-kids/StudyMaterialsPage'));
 const AppControlPage = lazy(() => import('./pages/puruva-kids/AppControlPage'));
 const CallingAppControlPage = lazy(() => import('./pages/calling-app/CallingAppControlPage'));
@@ -2426,6 +2427,7 @@ function App() {
                   )}
 
                   {activeSettingTab === 'voice_turn' && <VoiceTurnSettingsPanel />}
+                  {activeSettingTab === 'login_sessions' && <LoginSessionsPanel />}
                   {activeSettingTab === 'rating' && (
                     <div>
                       <div className="panel-header">

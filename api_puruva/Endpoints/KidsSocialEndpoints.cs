@@ -18,6 +18,7 @@ namespace PruvaVoice.Api.Endpoints;
 public static class KidsSocialEndpoints
 {
     private record WaitingKid(Guid UserId, string ChildName, string AgeBand, string GameId, string Mode, DateTime EnqueuedAt);
+    public sealed record KidsGameMatchFinishDto(string RoomId, string GameId, Guid PlayerAId, Guid PlayerBId, int ScoreA, int ScoreB);
 
     // Thread-safe age-band matchmaking queues (kids-only, never mixed with adults)
     private static readonly ConcurrentDictionary<string, ConcurrentQueue<WaitingKid>> _queues = new();
@@ -158,6 +159,22 @@ public static class KidsSocialEndpoints
                 var meta = JsonSerializer.Serialize(new { app_type = "puruva_kids", age_band = ageBand, game_id = gameId, call_mode = callMode });
 
                 var token = livekit.CreateToken(lkKey, lkSecret, roomName, dto.UserId.ToString(), meta, canPublish: true, canSubscribe: true);
+                var peerToken = livekit.CreateToken(lkKey, lkSecret, roomName, peer.UserId.ToString(), meta, canPublish: true, canSubscribe: true);
+                var hub = httpContext.RequestServices.GetService<IHubContext<CallHub>>();
+                if (hub is not null)
+                {
+                    await hub.Clients.Group($"user:{peer.UserId}").SendAsync("KidsMatchFound", new
+                    {
+                        matched = true,
+                        room_name = roomName,
+                        livekit_url = lkUrl,
+                        token = peerToken,
+                        peer_name = dto.ChildName ?? "Champion",
+                        peer_user_id = dto.UserId,
+                        game_id = gameId,
+                        call_mode = callMode
+                    });
+                }
                 return Results.Ok(new
                 {
                     success = true,
@@ -200,7 +217,7 @@ public static class KidsSocialEndpoints
             return Results.Ok(new { success = true, user_id = dto.UserId, friend_user_id = dto.FriendUserId });
         });
 
-        // 3. List Approved Kids Friends
+        // 3. List Approved Kids Friends (unified from kids_friend_link + accepted kids_friend_requests)
         app.MapGet("/api/kids/friends/{userId:guid}", async (Guid userId, HttpContext httpContext, IDbConnection db) =>
         {
             if (!IsKidsAllowed(httpContext))
@@ -208,17 +225,71 @@ public static class KidsSocialEndpoints
 
             await EnsureSocialTablesAsync(db);
             var friends = await db.QueryAsync<dynamic>(@"
-                SELECT friend_user_id, friend_name, parent_approved, created_at
-                FROM kids_friend_link
-                WHERE user_id = @userId AND parent_approved = TRUE
-                ORDER BY created_at DESC",
+                SELECT DISTINCT ON (friend_user_id) friend_user_id, friend_name, parent_approved, created_at
+                FROM (
+                    SELECT friend_user_id, friend_name, parent_approved, created_at
+                    FROM kids_friend_link
+                    WHERE user_id = @userId AND parent_approved = TRUE
+                    UNION ALL
+                    SELECT u.id AS friend_user_id,
+                           COALESCE(NULLIF(u.display_name, ''), NULLIF(u.username, ''), 'Buddy') AS friend_name,
+                           TRUE AS parent_approved,
+                           r.created_at
+                    FROM kids_friend_requests r
+                    JOIN app_user u ON UPPER(COALESCE(u.referral_code, '')) = UPPER(r.to_code)
+                    WHERE r.from_user_id = @userId::text
+                      AND LOWER(COALESCE(r.status, '')) = 'accepted'
+                ) unified
+                ORDER BY friend_user_id, created_at DESC",
                 new { userId });
 
             return Results.Ok(new { success = true, friends });
         });
 
+        // 3b. Persist 2-Player Online Game Match Result & Award Bonus Stars
+        app.MapPost("/api/kids/games/match/finish", async (KidsGameMatchFinishDto dto, HttpContext httpContext, IDbConnection db) =>
+        {
+            if (!IsKidsAllowed(httpContext))
+                return Results.Problem("Kids social endpoints are strictly isolated to puruva_kids.", statusCode: 403);
+
+            await db.ExecuteAsync(@"
+                CREATE TABLE IF NOT EXISTS kids_game_match (
+                    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    room_id TEXT NOT NULL,
+                    game_id TEXT NOT NULL,
+                    player_a_id UUID NOT NULL,
+                    player_b_id UUID NOT NULL,
+                    score_a INT NOT NULL DEFAULT 0,
+                    score_b INT NOT NULL DEFAULT 0,
+                    winner_id UUID NULL,
+                    status TEXT NOT NULL DEFAULT 'playing',
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    finished_at TIMESTAMPTZ NULL
+                );
+                INSERT INTO kids_game_match (room_id, game_id, player_a_id, player_b_id, score_a, score_b, winner_id, status, finished_at)
+                VALUES (@RoomId, @GameId, @PlayerAId, @PlayerBId, @ScoreA, @ScoreB, @WinnerId, 'finished', now());",
+                new
+                {
+                    dto.RoomId,
+                    dto.GameId,
+                    dto.PlayerAId,
+                    dto.PlayerBId,
+                    dto.ScoreA,
+                    dto.ScoreB,
+                    WinnerId = dto.ScoreA > dto.ScoreB ? (Guid?)dto.PlayerAId : (dto.ScoreB > dto.ScoreA ? (Guid?)dto.PlayerBId : null)
+                });
+
+            return Results.Ok(new
+            {
+                success = true,
+                room_id = dto.RoomId,
+                bonus_stars_winner = 5,
+                bonus_stars_runner_up = 2
+            });
+        });
+
         // 4. Start Direct Friend Audio/Video + Online Game Room
-        app.MapPost("/api/kids/friends/call", (KidsFriendCallDto dto, HttpContext httpContext, IConfiguration config, LiveKitTokenService livekit) =>
+        app.MapPost("/api/kids/friends/call", async (KidsFriendCallDto dto, HttpContext httpContext, IConfiguration config, LiveKitTokenService livekit, IHubContext<CallHub> hub) =>
         {
             if (!IsKidsAllowed(httpContext))
                 return Results.Problem("Kids social endpoints are strictly isolated to puruva_kids.", statusCode: 403);
@@ -231,6 +302,16 @@ public static class KidsSocialEndpoints
             var meta = JsonSerializer.Serialize(new { app_type = "puruva_kids", call_mode = dto.CallMode ?? "audio_video", game_id = dto.GameId ?? "memory_match" });
 
             var token = livekit.CreateToken(lkKey, lkSecret, roomName, dto.UserId.ToString(), meta, canPublish: true, canSubscribe: true);
+            var calleeToken = livekit.CreateToken(lkKey, lkSecret, roomName, dto.FriendUserId.ToString(), meta, canPublish: true, canSubscribe: true);
+            await hub.Clients.Group($"user:{dto.FriendUserId}").SendAsync("IncomingFriendCall", new
+            {
+                caller_user_id = dto.UserId,
+                room_name = roomName,
+                livekit_url = lkUrl,
+                token = calleeToken,
+                call_mode = dto.CallMode ?? "audio_video",
+                game_id = dto.GameId ?? "memory_match"
+            });
             return Results.Ok(new
             {
                 success = true,

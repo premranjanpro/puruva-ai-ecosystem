@@ -10,7 +10,7 @@ public static class SystemHealthEndpoints
     {
         var group = app.MapGroup("/api/admin/system-health");
 
-        group.MapGet("/", async (IConfiguration config, IHttpClientFactory httpFactory) =>
+        group.MapGet("/", async (IConfiguration config, IHttpClientFactory httpFactory, IServiceProvider sp) =>
         {
             var connStr = config.GetConnectionString("Postgres")
                 ?? config.GetConnectionString("DefaultConnection")
@@ -164,8 +164,51 @@ public static class SystemHealthEndpoints
                 }
             }
 
-            // 3. Check Redis (TCP)
-            services.Add(await CheckTcpServiceAsync("puruva_redis", "redis", 6379));
+            // 3. Check Redis (Real IConnectionMultiplexer PING)
+            var redisMux = sp.GetService<StackExchange.Redis.IConnectionMultiplexer>();
+            if (redisMux is not null && redisMux.IsConnected)
+            {
+                var rSw = Stopwatch.StartNew();
+                try
+                {
+                    var ping = await redisMux.GetDatabase().PingAsync();
+                    rSw.Stop();
+                    services.Add(new
+                    {
+                        name = "puruva_redis",
+                        status = "UP",
+                        latency_ms = (long)ping.TotalMilliseconds,
+                        overload = ping.TotalMilliseconds > 200,
+                        issue = ping.TotalMilliseconds > 200 ? $"High Redis ping ({ping.TotalMilliseconds:0}ms)" : (string?)null,
+                        down_since = (string?)null
+                    });
+                }
+                catch (Exception rex)
+                {
+                    rSw.Stop();
+                    services.Add(new
+                    {
+                        name = "puruva_redis",
+                        status = "DOWN",
+                        latency_ms = rSw.ElapsedMilliseconds,
+                        overload = false,
+                        issue = rex.Message,
+                        down_since = DateTime.UtcNow.ToString("o")
+                    });
+                }
+            }
+            else
+            {
+                services.Add(new
+                {
+                    name = "puruva_redis",
+                    status = "DOWN",
+                    latency_ms = 0L,
+                    overload = false,
+                    issue = redisMux is null ? "IConnectionMultiplexer not registered in DI" : "Redis multiplexer disconnected",
+                    down_since = DateTime.UtcNow.ToString("o")
+                });
+            }
 
             // 4. Check AI Brain (HTTP)
             services.Add(await CheckHttpServiceAsync(httpFactory, "puruva_ai_brain", "http://ai-brain:8090/health"));

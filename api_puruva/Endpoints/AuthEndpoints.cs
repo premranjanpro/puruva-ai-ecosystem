@@ -55,7 +55,7 @@ public static class AuthEndpoints
             return Results.Ok(new { message = "OTP sent", dev_otp = generated.returnInResponse ? generated.code : null });
         });
 
-        app.MapPost("/api/auth/verify-otp", async (VerifyOtpDto dto, IDbConnection db, JwtService jwt) =>
+        app.MapPost("/api/auth/verify-otp", async (VerifyOtpDto dto, HttpContext http, IDbConnection db, JwtService jwt) =>
         {
             if (string.IsNullOrWhiteSpace(dto.Phone) || dto.Phone.Trim().Length < 10)
                 return Results.BadRequest("Invalid phone number");
@@ -177,10 +177,11 @@ public static class AuthEndpoints
                 wallet_balance = userBalance
             };
 
-            return Results.Ok(new { token = jwt.Create(user.Id, user.Phone, user.Role), user = userResponse, isNew });
+            var sid = await IssueRefreshCookieAsync(http, db, user.Id, user.Role);
+            return Results.Ok(new { token = jwt.Create(user.Id, user.Phone, user.Role, sid, 60), user = userResponse, isNew });
         });
 
-        app.MapPost("/api/auth/admin-login", (AdminLoginDto dto, IConfiguration config, JwtService jwt) =>
+        app.MapPost("/api/auth/admin-login", async (AdminLoginDto dto, HttpContext http, IConfiguration config, IDbConnection db, JwtService jwt) =>
         {
             var expectedUser = config["Admin:Username"] ?? "admin";
             var expectedPass = config["Admin:Password"] ?? "1234";
@@ -190,10 +191,220 @@ public static class AuthEndpoints
                 return Results.Unauthorized();
             }
 
-            var token = jwt.Create(Guid.Empty, "admin", "admin");
+            var sid = await IssueRefreshCookieAsync(http, db, Guid.Empty, "admin");
+            var token = jwt.Create(Guid.Empty, "admin", "admin", sid, 60);
             return Results.Ok(new { token, username = expectedUser, role = "admin" });
         });
+
+        app.MapPost("/api/auth/refresh-token", async (HttpContext http, IDbConnection db, JwtService jwt) =>
+        {
+            var rawToken = http.Request.Cookies["puruva_refresh"];
+            if (string.IsNullOrWhiteSpace(rawToken))
+                return Results.Unauthorized();
+
+            var deviceId = http.Request.Headers["X-Device-Id"].FirstOrDefault() ?? "unknown";
+            var hash = HashToken(rawToken);
+            var row = await db.QuerySingleOrDefaultAsync<RefreshTokenRow>(
+                @"SELECT id, user_id, role, device_id, refresh_count, expires_at, revoked_at, access_ttl_minutes
+                  FROM public.user_refresh_tokens
+                  WHERE token_hash = @Hash",
+                new { Hash = hash });
+
+            if (row is null || row.revoked_at is not null || row.expires_at <= DateTimeOffset.UtcNow)
+                return Results.Unauthorized();
+
+            if (!string.Equals(row.device_id, deviceId, StringComparison.Ordinal))
+            {
+                await db.ExecuteAsync("UPDATE public.user_refresh_tokens SET revoked_at = NOW(), last_seen_at = NOW() WHERE id = @Id", new { row.id });
+                http.Response.Cookies.Delete("puruva_refresh", new CookieOptions { Path = "/api/auth" });
+                return Results.Unauthorized();
+            }
+
+            await db.ExecuteAsync("UPDATE public.user_refresh_tokens SET revoked_at = NOW(), last_seen_at = NOW() WHERE id = @Id", new { row.id });
+            var mux = http.RequestServices.GetService<StackExchange.Redis.IConnectionMultiplexer>();
+            if (mux is not null && mux.IsConnected)
+                await mux.GetDatabase().KeyDeleteAsync($"puruva:sid:{row.id}");
+            var newSid = await IssueRefreshCookieAsync(http, db, row.user_id, row.role, row.refresh_count + 1, row.access_ttl_minutes);
+            var newJwt = jwt.Create(row.user_id, row.role == "admin" ? "admin" : row.user_id.ToString(), row.role, newSid, row.access_ttl_minutes);
+            return Results.Ok(new { token = newJwt, accessTtlMinutes = row.access_ttl_minutes });
+        });
+
+        app.MapPost("/api/auth/logout", async (HttpContext http, IDbConnection db) =>
+        {
+            var rawToken = http.Request.Cookies["puruva_refresh"];
+            if (!string.IsNullOrWhiteSpace(rawToken))
+            {
+                var revokedId = await db.ExecuteScalarAsync<Guid?>(
+                    "UPDATE public.user_refresh_tokens SET revoked_at = NOW() WHERE token_hash = @Hash RETURNING id",
+                    new { Hash = HashToken(rawToken) });
+                if (revokedId.HasValue)
+                {
+                    var mux = http.RequestServices.GetService<StackExchange.Redis.IConnectionMultiplexer>();
+                    if (mux is not null && mux.IsConnected)
+                        await mux.GetDatabase().KeyDeleteAsync($"puruva:sid:{revokedId.Value}");
+                }
+            }
+            http.Response.Cookies.Delete("puruva_refresh", new CookieOptions { Path = "/api/auth" });
+            return Results.Ok(new { success = true });
+        });
+
+        app.MapGet("/api/admin/sessions", async (
+            int? page,
+            int? pageSize,
+            string? platform,
+            string? role,
+            string? status,
+            string? search,
+            IDbConnection db) =>
+        {
+            var p = Math.Max(1, page ?? 1);
+            var ps = Math.Clamp(pageSize ?? 50, 1, 100);
+            var offset = (p - 1) * ps;
+
+            var where = new List<string>();
+            if (!string.IsNullOrWhiteSpace(platform)) where.Add("platform = @Platform");
+            if (!string.IsNullOrWhiteSpace(role)) where.Add("role = @Role");
+            if (status == "active") where.Add("revoked_at IS NULL AND expires_at > NOW()");
+            else if (status == "revoked") where.Add("revoked_at IS NOT NULL");
+            else if (status == "expired") where.Add("revoked_at IS NULL AND expires_at <= NOW()");
+            if (!string.IsNullOrWhiteSpace(search))
+                where.Add("(device_id ILIKE @Search OR COALESCE(ip_address,'') ILIKE @Search OR COALESCE(os_version,'') ILIKE @Search OR COALESCE(browser_name,'') ILIKE @Search)");
+
+            var whereSql = where.Count > 0 ? "WHERE " + string.Join(" AND ", where) : "";
+            var param = new
+            {
+                Platform = platform?.Trim(),
+                Role = role?.Trim(),
+                Search = string.IsNullOrWhiteSpace(search) ? null : $"%{search.Trim()}%",
+                Limit = ps,
+                Offset = offset,
+            };
+
+            var total = await db.ExecuteScalarAsync<int>($"SELECT COUNT(*) FROM public.user_refresh_tokens {whereSql}", param);
+            var items = await db.QueryAsync(
+                $@"SELECT id, user_id AS ""userId"", role, device_id AS ""deviceId"", platform,
+                          os_version AS ""osVersion"", browser_name AS ""browserName"", app_version AS ""appVersion"",
+                          device_model AS ""deviceModel"", ip_address AS ""ipAddress"", last_seen_at AS ""lastSeenAt"",
+                          refresh_count AS ""refreshCount"", last_refreshed_at AS ""lastRefreshedAt"",
+                          access_ttl_minutes AS ""accessTtlMinutes"", expires_at AS ""expiresAt"",
+                          revoked_at AS ""revokedAt"", created_at AS ""createdAt""
+                   FROM public.user_refresh_tokens
+                   {whereSql}
+                   ORDER BY created_at DESC
+                   LIMIT @Limit OFFSET @Offset",
+                param);
+
+            return Results.Ok(new
+            {
+                items,
+                total,
+                page = p,
+                pageSize = ps,
+                totalPages = (int)Math.Ceiling(total / (double)ps),
+            });
+        }).RequireAuthorization("AdminOnly");
+
+        app.MapPost("/api/admin/sessions/{id:guid}/revoke", async (Guid id, HttpContext http, IDbConnection db) =>
+        {
+            await db.ExecuteAsync("UPDATE public.user_refresh_tokens SET revoked_at = NOW() WHERE id = @Id", new { Id = id });
+            var mux = http.RequestServices.GetService<StackExchange.Redis.IConnectionMultiplexer>();
+            if (mux is not null && mux.IsConnected)
+                await mux.GetDatabase().KeyDeleteAsync($"puruva:sid:{id}");
+            return Results.Ok(new { success = true });
+        }).RequireAuthorization("AdminOnly");
+
+        app.MapPost("/api/admin/sessions/{id:guid}/extend", async (Guid id, ExtendSessionDto dto, IDbConnection db) =>
+        {
+            var days = Math.Clamp(dto.ExtendDays ?? 7, 1, 90);
+            var ttl = Math.Clamp(dto.AccessTtlMinutes ?? 60, 5, 1440);
+            await db.ExecuteAsync(
+                @"UPDATE public.user_refresh_tokens
+                  SET expires_at = GREATEST(expires_at, NOW()) + (@Days || ' days')::interval,
+                      access_ttl_minutes = @Ttl
+                  WHERE id = @Id AND revoked_at IS NULL",
+                new { Id = id, Days = days, Ttl = ttl });
+            return Results.Ok(new { success = true, extendDays = days, accessTtlMinutes = ttl });
+        }).RequireAuthorization("AdminOnly");
+    }
+
+    private static string HashToken(string raw)
+    {
+        var bytes = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(raw));
+        return Convert.ToHexString(bytes);
+    }
+
+    private static async Task<Guid> IssueRefreshCookieAsync(
+        HttpContext http,
+        IDbConnection db,
+        Guid userId,
+        string role,
+        int refreshCount = 0,
+        int accessTtlMinutes = 60)
+    {
+        var sid = Guid.NewGuid();
+        var raw = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(64));
+        var hash = HashToken(raw);
+        var deviceId = http.Request.Headers["X-Device-Id"].FirstOrDefault() ?? "unknown";
+        var platform = http.Request.Headers["X-Platform"].FirstOrDefault() ?? "web";
+        var osVersion = http.Request.Headers["X-Os-Version"].FirstOrDefault();
+        var browserName = http.Request.Headers["X-Browser-Name"].FirstOrDefault();
+        var appVersion = http.Request.Headers["X-App-Version"].FirstOrDefault();
+        var deviceModel = http.Request.Headers["X-Device-Model"].FirstOrDefault();
+        var ip = http.Connection.RemoteIpAddress?.ToString();
+        var ua = http.Request.Headers.UserAgent.ToString();
+
+        await db.ExecuteAsync(
+            @"INSERT INTO public.user_refresh_tokens
+                (id, user_id, role, token_hash, device_id, platform, os_version, browser_name, app_version, device_model,
+                 ip_address, user_agent, refresh_count, last_refreshed_at, access_ttl_minutes, expires_at)
+              VALUES
+                (@Sid, @UserId, @Role, @Hash, @DeviceId, @Platform, @OsVersion, @BrowserName, @AppVersion, @DeviceModel,
+                 @Ip, @Ua, @RefreshCount, CASE WHEN @RefreshCount > 0 THEN NOW() ELSE NULL END, @Ttl, NOW() + INTERVAL '30 days')",
+            new
+            {
+                Sid = sid,
+                UserId = userId,
+                Role = role,
+                Hash = hash,
+                DeviceId = deviceId,
+                Platform = platform,
+                OsVersion = osVersion,
+                BrowserName = browserName,
+                AppVersion = appVersion,
+                DeviceModel = deviceModel,
+                Ip = ip,
+                Ua = ua,
+                RefreshCount = refreshCount,
+                Ttl = accessTtlMinutes,
+            });
+
+        http.Response.Cookies.Append("puruva_refresh", raw, new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = !http.Request.Host.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase),
+            SameSite = SameSiteMode.Strict,
+            Path = "/api/auth",
+            Expires = DateTimeOffset.UtcNow.AddDays(30),
+        });
+
+        var mux = http.RequestServices.GetService<StackExchange.Redis.IConnectionMultiplexer>();
+        if (mux is not null && mux.IsConnected)
+            await mux.GetDatabase().StringSetAsync($"puruva:sid:{sid}", "1", TimeSpan.FromMinutes(accessTtlMinutes));
+
+        return sid;
     }
 }
 
 public record AdminLoginDto(string Username, string Password);
+public record ExtendSessionDto(int? ExtendDays, int? AccessTtlMinutes);
+public sealed class RefreshTokenRow
+{
+    public Guid id { get; set; }
+    public Guid user_id { get; set; }
+    public string role { get; set; } = "";
+    public string device_id { get; set; } = "";
+    public int refresh_count { get; set; }
+    public DateTimeOffset expires_at { get; set; }
+    public DateTimeOffset? revoked_at { get; set; }
+    public int access_ttl_minutes { get; set; }
+}

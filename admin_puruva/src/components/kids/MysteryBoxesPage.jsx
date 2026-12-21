@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
+import MobileStudyPreviewModal from './MobileStudyPreviewModal';
 import StudyItemUsageModal from './StudyItemUsageModal';
 
 export default function MysteryBoxesPage() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
   const [editing, setEditing] = useState(null);
+  const [previewItem, setPreviewItem] = useState(null);
   const [usageItem, setUsageItem] = useState(null);
 
   const load = async () => {
@@ -139,6 +141,7 @@ export default function MysteryBoxesPage() {
                   {it.questQuestion && <div style={{ marginTop: 4, fontSize: 11.5, color: '#7c3aed' }}>🎯 Quest: {it.questQuestion}</div>}
                 </td>
                 <td style={{ padding: '10px 12px', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                  <button type="button" onClick={() => setPreviewItem(it)} style={{ padding: '5px 10px', borderRadius: 6, border: 'none', background: '#ede9fe', color: '#5b21b6', fontWeight: 700, marginRight: 6, cursor: 'pointer' }}>📱 View</button>
                   <button type="button" onClick={() => setUsageItem({ id: `mystery_${it.id}`, title: it.title })} style={{ padding: '5px 10px', borderRadius: 6, border: 'none', background: '#eef2ff', color: '#4338ca', fontWeight: 700, marginRight: 6, cursor: 'pointer' }}>📊 Logs</button>
                   <button type="button" onClick={() => openEditor(it)} style={{ padding: '5px 10px', borderRadius: 6, border: 'none', background: '#e0f2fe', color: '#0369a1', fontWeight: 700, marginRight: 6, cursor: 'pointer' }}>Edit</button>
                   <button type="button" onClick={() => handleDelete(it.id)} style={{ padding: '5px 10px', borderRadius: 6, border: 'none', background: '#fee2e2', color: '#b91c1c', fontWeight: 700, cursor: 'pointer' }}>Delete</button>
@@ -150,6 +153,9 @@ export default function MysteryBoxesPage() {
       </div>
 
       <StudyItemUsageModal item={usageItem} onClose={() => setUsageItem(null)} />
+      {previewItem && (
+        <MobileStudyPreviewModal item={previewItem} itemType="mystery_box" onClose={() => setPreviewItem(null)} />
+      )}
 
       {editing && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1200, padding: 16 }}>

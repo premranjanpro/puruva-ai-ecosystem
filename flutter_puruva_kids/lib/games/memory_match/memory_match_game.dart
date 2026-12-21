@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../services/livekit_game_sync_service.dart';
+import '../../services/signalr_service.dart';
 import '../game_registry.dart';
 
 class MemoryMatchGame extends BaseGame {
@@ -43,7 +44,16 @@ class _CardItem {
 }
 
 class MemoryMatchScreen extends StatefulWidget {
-  const MemoryMatchScreen({super.key});
+  final String? roomId;
+  final String? opponentName;
+  final int? seed;
+
+  const MemoryMatchScreen({
+    super.key,
+    this.roomId,
+    this.opponentName,
+    this.seed,
+  });
 
   @override
   State<MemoryMatchScreen> createState() => _MemoryMatchScreenState();
@@ -76,15 +86,31 @@ class _MemoryMatchScreenState extends State<MemoryMatchScreen> with SingleTicker
   int _secondsElapsed = 0;
   bool _isPlaying = false;
   bool _isFinished = false;
+  int _opponentScore = 0;
+  StreamSubscription<Map<String, dynamic>>? _mpSub;
 
   @override
   void initState() {
     super.initState();
+    if (widget.roomId != null && widget.roomId!.isNotEmpty) {
+      SignalRService().joinGameRoom(widget.roomId!);
+      _mpSub = SignalRService().gameEventStream.listen((evt) {
+        if (evt['roomId'] != widget.roomId) return;
+        final payload = evt['payload'];
+        if (payload is Map && payload['score'] is num && mounted) {
+          setState(() => _opponentScore = (payload['score'] as num).toInt());
+        }
+      });
+    }
     _startNewGame();
   }
 
   @override
   void dispose() {
+    _mpSub?.cancel();
+    if (widget.roomId != null && widget.roomId!.isNotEmpty) {
+      SignalRService().leaveGameRoom(widget.roomId!);
+    }
     _timer?.cancel();
     super.dispose();
   }
@@ -111,8 +137,8 @@ class _MemoryMatchScreenState extends State<MemoryMatchScreen> with SingleTicker
       ));
     }
 
-    // Shuffle deck
-    deck.shuffle(Random());
+    // Shuffle deck deterministically when playing 2-player online with a shared seed
+    deck.shuffle(widget.seed != null ? Random(widget.seed!) : Random());
 
     setState(() {
       _cards = deck;
@@ -173,6 +199,9 @@ class _MemoryMatchScreenState extends State<MemoryMatchScreen> with SingleTicker
       _score += (100 + bonus);
       _pairsMatched++;
       LiveKitGameSyncService.instance.sendScoreUpdate('memory_match', _score);
+      if (widget.roomId != null && widget.roomId!.isNotEmpty) {
+        SignalRService().sendGameEvent(roomId: widget.roomId!, eventType: 'score', payload: {'score': _score, 'pairs': _pairsMatched});
+      }
 
       setState(() {
         card1.isMatched = true;
@@ -213,6 +242,18 @@ class _MemoryMatchScreenState extends State<MemoryMatchScreen> with SingleTicker
     final finalScore = max(100, _score + 500 - timePenalty);
     _score = finalScore;
     LiveKitGameSyncService.instance.sendScoreUpdate('memory_match', _score);
+    if (widget.roomId != null && widget.roomId!.isNotEmpty) {
+      SignalRService().sendGameEvent(roomId: widget.roomId!, eventType: 'finish', payload: {'score': _score});
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _score >= _opponentScore
+                ? '🏆 You $_score vs ${widget.opponentName ?? 'Buddy'} $_opponentScore!'
+                : '👏 Great game! You $_score vs ${widget.opponentName ?? 'Buddy'} $_opponentScore!',
+          ),
+        ),
+      );
+    }
 
     setState(() {});
   }

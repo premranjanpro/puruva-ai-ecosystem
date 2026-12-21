@@ -346,7 +346,8 @@ extension _DashboardPanelsAndControlsExt on _KidsInteractiveDashboardScreenState
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                     child: Text(
                       displayText,
-                      maxLines: 2,
+                      maxLines: 1,
+                      softWrap: false,
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
                       style: TextStyle(
@@ -458,10 +459,47 @@ extension _DashboardPanelsAndControlsExt on _KidsInteractiveDashboardScreenState
       decoration: const BoxDecoration(
         color: Color(0xff090718),
       ),
-      child: Stack(
-        clipBehavior: Clip.none,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Positioned.fill(
+          if (hasOverlay)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 2),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(18),
+                    onTap: () {
+                      HapticFeedback.lightImpact();
+                      _applyState(() {
+                        _isMenuOpen = false;
+                        _activeInteractiveSheetData = null;
+                        _activeQuizQuestionData = null;
+                      });
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: const Color(0xff1e1842),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: Colors.white24),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 13),
+                          SizedBox(width: 6),
+                          Text('Back', style: TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          Expanded(
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 240),
               child: Align(
@@ -470,37 +508,6 @@ extension _DashboardPanelsAndControlsExt on _KidsInteractiveDashboardScreenState
               ),
             ),
           ),
-          if (hasOverlay)
-            Positioned(
-              top: -36,
-              left: 12,
-              child: GestureDetector(
-                onTap: () {
-                  HapticFeedback.lightImpact();
-                  _applyState(() {
-                    _isMenuOpen = false;
-                    _activeInteractiveSheetData = null;
-                    _activeQuizQuestionData = null;
-                  });
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: const Color(0xff1e1842),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: Colors.white24),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 13),
-                      SizedBox(width: 5),
-                      Text('Back', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
-                    ],
-                  ),
-                ),
-              ),
-            ),
         ],
       ),
     );
@@ -787,30 +794,23 @@ extension _DashboardPanelsAndControlsExt on _KidsInteractiveDashboardScreenState
                     },
                   ),
                   const Divider(color: Colors.white12),
-                  Theme(
-                    data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-                    child: ExpansionTile(
-                      initiallyExpanded: true,
-                      leading: const Text('🎯', style: TextStyle(fontSize: 20)),
-                      title: const Text('Learning Activities', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13.5)),
-                      subtitle: const Text('Opens right below Puruva (55%)', style: TextStyle(color: Color(0xffc084fc), fontSize: 10.5)),
-                      iconColor: Colors.white70,
-                      collapsedIconColor: Colors.white54,
-                      children: subActivities.map((act) {
-                        return ListTile(
-                          dense: true,
-                          contentPadding: const EdgeInsets.only(left: 26, right: 16),
-                          leading: Text(act['emoji']!, style: const TextStyle(fontSize: 16)),
-                          title: Text(act['title']!, style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600)),
-                          trailing: const Icon(Icons.play_arrow_rounded, color: Color(0xffa78bfa), size: 18),
-                          onTap: () {
-                            Navigator.pop(context);
-                            _applyState(() => _isMenuOpen = false);
-                            _startRandomActivity(act['id']!, act['title']!);
-                          },
-                        );
-                      }).toList(),
-                    ),
+                  ListTile(
+                    leading: const Text('🎯', style: TextStyle(fontSize: 20)),
+                    title: const Text('Learning Activities', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13.5)),
+                    subtitle: const Text('Browse grouped box cards (10 per set)', style: TextStyle(color: Color(0xffc084fc), fontSize: 10.5)),
+                    trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white70),
+                    onTap: () {
+                      Navigator.pop(context);
+                      _applyState(() => _isMenuOpen = false);
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => LearningActivitiesHubScreen(
+                            userId: ApiClient.user?['id']?.toString() ?? 'kid',
+                            apiBaseUrl: ApiClient.baseUrl,
+                          ),
+                        ),
+                      );
+                    },
                   ),
                   const Divider(color: Colors.white12),
                   ListTile(
@@ -861,119 +861,128 @@ extension _DashboardPanelsAndControlsExt on _KidsInteractiveDashboardScreenState
       builder: (context, constraints) {
         final isVeryCompact = constraints.maxHeight < 310;
 
+        final rotationSeed = DateTime.now().day + DateTime.now().hour ~/ 4;
+        final slots = HomeQuickSlotsService.pickForKid(
+          age: KidsProfileService.instance.age ?? 6,
+          stars: _celebrationController.totalStars,
+          rotationSeed: rotationSeed,
+        );
+        final learnSlot = slots.$1;
+        final playSlot = slots.$2;
+
         return Container(
           key: const ValueKey('listening_view'),
           width: double.infinity,
-          padding: EdgeInsets.symmetric(
-            horizontal: 14,
-            vertical: isVeryCompact ? 8 : 10,
-          ),
+          height: constraints.maxHeight,
+          padding: EdgeInsets.fromLTRB(12, isVeryCompact ? 8 : 10, 12, isVeryCompact ? 10 : 14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Inviting Kids Home Quick Cards when App Loads
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildHomeQuickCard(
-                      emoji: '🌴',
-                      label: '3D World',
-                      colors: const [Color(0xff065f46), Color(0xff0f766e)],
-                      borderColor: const Color(0xff34d399),
-                      onTap: _openAdventureMap,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _buildHomeQuickCard(
-                      emoji: '🎁',
-                      label: 'Mystery Box',
-                      colors: const [Color(0xff78350f), Color(0xffb45309)],
-                      borderColor: const Color(0xfffbbf24),
-                      onTap: _openMysteryBox,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _buildHomeQuickCard(
-                      emoji: '💬',
-                      label: 'Puruva Chat',
-                      colors: const [Color(0xff0c4a6e), Color(0xff0284c7)],
-                      borderColor: const Color(0xff38bdf8),
-                      onTap: _openKidsChat,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _buildHomeQuickCard(
-                      emoji: '📖',
-                      label: 'Stories',
-                      colors: const [Color(0xff3b0764), Color(0xff6d28d9)],
-                      borderColor: const Color(0xffc084fc),
-                      onTap: () => _startRandomActivity('topic_story', 'Moral Stories'),
-                    ),
-                  ),
-                ],
-              ),
-              SizedBox(height: isVeryCompact ? 8.0 : 12.0),
-
-              // Clean Section Bar + Well-Proportioned "Naye Sawaal" Button
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: const Color(0xff14112c),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.white10),
-                ),
+              // ── Row 1 (STATIC): Puruva Chat | Mystery Box ──
+              Expanded(
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Text(
-                      '✨ Aaj Kya Seekhein?',
-                      style: TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w800),
+                    Expanded(
+                      child: _buildHomeHeroCard(
+                        emoji: '💬',
+                        title: 'Puruva Chat',
+                        subtitle: 'Bolo ya likho!',
+                        badge: 'LIVE',
+                        colors: const [Color(0xff0c4a6e), Color(0xff0284c7)],
+                        borderColor: const Color(0xff38bdf8),
+                        onTap: _openKidsChat,
+                      ),
                     ),
-                    Material(
-                      color: Colors.transparent,
-                      child: InkWell(
-                        onTap: () {
-                          HapticFeedback.lightImpact();
-                          _refreshRandomPromptStarters();
-                        },
-                        borderRadius: BorderRadius.circular(12),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(colors: [Color(0xff7c3aed), Color(0xff6366f1)]),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.refresh_rounded, size: 13, color: Colors.white),
-                              SizedBox(width: 4),
-                              Text(
-                                'Naye Sawaal',
-                                style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
-                              ),
-                            ],
-                          ),
-                        ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _buildHomeHeroCard(
+                        emoji: '🎁',
+                        title: 'Mystery Box',
+                        subtitle: 'Tap & scratch!',
+                        badge: 'DAILY GIFT',
+                        colors: const [Color(0xff92400e), Color(0xffd97706)],
+                        borderColor: const Color(0xfffbbf24),
+                        onTap: _openMysteryBox,
                       ),
                     ),
                   ],
                 ),
               ),
+              const SizedBox(height: 10),
 
-              SizedBox(height: isVeryCompact ? 6.0 : 8.0),
-
+              // ── Row 2 (STATIC): 3D World | Play Online ──
               Expanded(
-                child: ListView.builder(
-                  physics: const BouncingScrollPhysics(),
-                  itemCount: _randomPromptStarters.length,
-                  itemBuilder: (context, index) {
-                    final prompt = _randomPromptStarters[index];
-                    return _buildPromptChip(prompt);
-                  },
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _buildHomeHeroCard(
+                        emoji: '🌴',
+                        title: '3D World',
+                        subtitle: 'Jungle, Zoo & Space',
+                        badge: 'ADVENTURE',
+                        colors: const [Color(0xff065f46), Color(0xff0f766e)],
+                        borderColor: const Color(0xff34d399),
+                        onTap: _openAdventureMap,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _buildHomeHeroCard(
+                        emoji: '👥',
+                        title: 'Play Online',
+                        subtitle: '16 games & friends',
+                        badge: 'BUDDY PLAY',
+                        colors: const [Color(0xff3730a3), Color(0xff6366f1)],
+                        borderColor: const Color(0xffa5b4fc),
+                        onTap: _openSocialLobby,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+
+              // ── Row 3 (DYNAMIC — rotates by kid's age & stars) ──
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _buildHomeHeroCard(
+                        emoji: learnSlot.emoji,
+                        title: learnSlot.title,
+                        subtitle: learnSlot.subtitle,
+                        badge: learnSlot.badge,
+                        colors: learnSlot.colors,
+                        borderColor: learnSlot.borderColor,
+                        onTap: () => _startRandomActivity(learnSlot.targetKey, learnSlot.title),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _buildHomeHeroCard(
+                        emoji: playSlot.emoji,
+                        title: playSlot.title,
+                        subtitle: playSlot.subtitle,
+                        badge: playSlot.badge,
+                        badgeDotColor: const Color(0xff4ade80),
+                        colors: playSlot.colors,
+                        borderColor: playSlot.borderColor,
+                        onTap: () {
+                          final match = GameRegistry.allGames.where((g) => g.id == playSlot.targetKey).toList();
+                          if (match.isNotEmpty) {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(builder: (_) => match.first.buildGameScreen(context)),
+                            );
+                          } else {
+                            _openSocialLobby();
+                          }
+                        },
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -983,34 +992,87 @@ extension _DashboardPanelsAndControlsExt on _KidsInteractiveDashboardScreenState
     );
   }
 
-  Widget _buildHomeQuickCard({
+  Widget _buildHomeHeroCard({
     required String emoji,
-    required String label,
+    required String title,
+    required String subtitle,
+    required String badge,
     required List<Color> colors,
     required Color borderColor,
     required VoidCallback onTap,
+    Color? badgeDotColor,
   }) {
     return GestureDetector(
-      onTap: onTap,
+      onTap: () {
+        HapticFeedback.lightImpact();
+        onTap();
+      },
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 6),
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 11),
         decoration: BoxDecoration(
           gradient: LinearGradient(colors: colors, begin: Alignment.topLeft, end: Alignment.bottomRight),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: borderColor.withOpacity(0.65), width: 1.2),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: borderColor.withOpacity(0.7), width: 1.4),
+          boxShadow: [
+            BoxShadow(color: borderColor.withOpacity(0.28), offset: const Offset(0, 4), blurRadius: 0),
+          ],
         ),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(emoji, style: const TextStyle(fontSize: 18)),
-            const SizedBox(height: 3),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w800),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(emoji, style: const TextStyle(fontSize: 26)),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withOpacity(0.28),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (badgeDotColor != null) ...[
+                        Container(width: 6, height: 6, decoration: BoxDecoration(color: badgeDotColor, shape: BoxShape.circle)),
+                        const SizedBox(width: 4),
+                      ],
+                      Text(badge, style: const TextStyle(color: Colors.white, fontSize: 8.5, fontWeight: FontWeight.w800, letterSpacing: 0.4)),
+                    ],
+                  ),
+                ),
+              ],
             ),
+            const SizedBox(height: 6),
+            Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 1),
+            Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 10.5, fontWeight: FontWeight.w600)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSlimShortcutChip(String emoji, String label, Color color, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: () {
+        HapticFeedback.lightImpact();
+        onTap();
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.14),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: color.withOpacity(0.55)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(emoji, style: const TextStyle(fontSize: 13)),
+            const SizedBox(width: 5),
+            Text(label, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
           ],
         ),
       ),
@@ -1019,37 +1081,48 @@ extension _DashboardPanelsAndControlsExt on _KidsInteractiveDashboardScreenState
 
   Widget _buildPromptChip(Map<String, dynamic> prompt) {
     final emoji = prompt['emoji'] as String? ?? '💡';
-    final title = prompt['title'] as String? ?? '';
+    final rawTitle = prompt['title'] as String? ?? '';
+    final cleanTitle = rawTitle.replaceAll(RegExp(r'\s*\([^)]*Class\s*\d+[^)]*\)\s*$'), '').trim();
     final gradient = (prompt['gradient'] as List<Color>?) ?? [const Color(0xff8b5cf6), const Color(0xffec4899)];
 
     return GestureDetector(
       onTap: () => _onPromptStartersTapped(prompt),
       child: Container(
         margin: const EdgeInsets.only(bottom: 9),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
           color: const Color(0xff141226),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: gradient.first.withOpacity(0.35)),
+          border: Border.all(color: gradient.first.withOpacity(0.4)),
         ),
         child: Row(
           children: [
             Container(
-              padding: const EdgeInsets.all(7),
+              padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
                 gradient: LinearGradient(colors: gradient),
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Text(emoji, style: const TextStyle(fontSize: 16)),
+              child: Text(emoji, style: const TextStyle(fontSize: 18)),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                title,
-                style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
+                cleanTitle.isNotEmpty ? cleanTitle : rawTitle,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w700),
               ),
             ),
-            const Icon(Icons.arrow_forward_ios_rounded, color: Colors.white38, size: 13),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(colors: gradient),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Text('Play ▶', style: TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w800)),
+            ),
           ],
         ),
       ),

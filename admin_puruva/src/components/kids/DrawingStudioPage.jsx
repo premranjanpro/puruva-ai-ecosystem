@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Palette, Edit3, Trash2, Plus, Save, Image as ImageIcon } from 'lucide-react';
 import { API_BASE_URL, apiJson } from '../../api/client';
 import KidsModal from '../KidsModal';
+import MobileStudyPreviewModal from './MobileStudyPreviewModal';
 import { CommonClassificationFields, StudyPageShell, useKidsTaxonomy } from './StudyTaxonomyFields';
 
 const MODES = [
@@ -73,6 +74,7 @@ export default function DrawingStudioPage({ onVersionChange }) {
   const [loading, setLoading] = useState(false);
   const [editing, setEditing] = useState(null);
   const [selRegionId, setSelRegionId] = useState('');
+  const [previewItem, setPreviewItem] = useState(null);
 
   const loadData = async () => {
     setLoading(true);
@@ -117,7 +119,6 @@ export default function DrawingStudioPage({ onVersionChange }) {
     setEditing({
       id: '',
       title_en: '',
-      title_hi: '',
       subject_id: 'subj_art',
       category_id: 'cat_houses',
       age_group_id: 'age_3_5',
@@ -246,7 +247,6 @@ export default function DrawingStudioPage({ onVersionChange }) {
                         </td>
                         <td style={{ padding: '8px 12px' }}>
                           <div style={{ fontWeight: 700, fontSize: 14, color: '#0f172a' }}>{sk.emoji} {sk.title_en}</div>
-                          {sk.title_hi && <div style={{ fontSize: 12.5, color: '#64748b' }}>{sk.title_hi}</div>}
                           <div style={{ fontSize: 11, color: '#94a3b8' }}>ID: {sk.id}</div>
                         </td>
                         <td style={{ padding: '8px 12px' }}>
@@ -267,6 +267,9 @@ export default function DrawingStudioPage({ onVersionChange }) {
                           {sk.trigger_keywords && <div style={{ fontSize: 11.5, color: '#0284c7', marginTop: 4 }}>🔑 {sk.trigger_keywords}</div>}
                         </td>
                         <td style={{ padding: '8px 12px', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                          <button type="button" onClick={() => setPreviewItem(sk)} style={{ padding: '6px 10px', borderRadius: 7, border: 'none', background: '#ede9fe', color: '#5b21b6', fontWeight: 700, fontSize: 12, cursor: 'pointer', marginRight: 6 }}>
+                            📱 View
+                          </button>
                           <button type="button" onClick={() => openEdit(sk)} style={{ padding: '6px 11px', borderRadius: 7, border: 'none', background: '#e0f2fe', color: '#0369a1', fontWeight: 700, fontSize: 12, cursor: 'pointer', marginRight: 6 }}>
                             <Edit3 size={12} style={{ verticalAlign: 'middle' }} /> Edit
                           </button>
@@ -282,6 +285,10 @@ export default function DrawingStudioPage({ onVersionChange }) {
             </div>
           ))}
         </StudyPageShell>
+      )}
+
+      {previewItem && (
+        <MobileStudyPreviewModal item={previewItem} itemType="drawings" onClose={() => setPreviewItem(null)} />
       )}
 
       {editing && (

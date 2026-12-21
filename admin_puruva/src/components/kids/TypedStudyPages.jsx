@@ -26,6 +26,29 @@ export const DOMAIN_SCHEMAS = {
       { key: 'explanation', label: 'Fun Fact / Explanation', type: 'textarea', full: true },
     ],
   },
+  true_false: {
+    heading: '⚖️ True / False (Sahi / Galat)',
+    sub: '2-Option Sahi (True) vs Galat (False) questions stored in `kids_quiz_detail` with `group_key = true_false`.',
+    defaults: {
+      subject_id: 'subj_gk',
+      category_id: 'cat_curiosity',
+      group_key: 'true_false',
+      group_name: 'True or False (Sahi/Galat)',
+      emoji: '⚖️',
+      options_json: '["Sahi (True)","Galat (False)"]',
+      correct_index: 0,
+      accepted_answers_json: '[]',
+      hint_text: 'Dhyan se socho — Sahi hai ya Galat?',
+    },
+    fields: [
+      { key: 'question_text', label: 'True/False Statement / Question', type: 'textarea', full: true },
+      { key: 'correct_index', label: 'Correct Answer (0 = Sahi/True, 1 = Galat/False)', type: 'number' },
+      { key: 'options_json', label: 'Options JSON (["Sahi (True)","Galat (False)"])', type: 'text' },
+      { key: 'hint_text', label: 'Hint Clue', type: 'text' },
+      { key: 'image_url', label: 'Image URL (optional)', type: 'text' },
+      { key: 'explanation', label: 'Explanation (kyun Sahi ya Galat)', type: 'textarea', full: true },
+    ],
+  },
   puzzles: {
     heading: '🧩 Interactive Puzzles (`kids_puzzle_detail`)',
     sub: 'Jigsaw, Set Clock, Weekdays/Months ordering puzzles.',
@@ -46,10 +69,8 @@ export const DOMAIN_SCHEMAS = {
     fields: [
       { key: 'topic_key', label: 'Topic Key (e.g. brush, sleep)', type: 'text' },
       { key: 'image_url', label: 'Illustration URL', type: 'text' },
-      { key: 'good_action_en', label: '✅ Good Habit (EN)', type: 'text' },
-      { key: 'good_action_hi', label: '✅ Good Habit Speech (HI)', type: 'textarea' },
-      { key: 'bad_action_en', label: '❌ Bad Habit (EN)', type: 'text' },
-      { key: 'bad_action_hi', label: '❌ Bad Habit Warning (HI)', type: 'textarea' },
+      { key: 'good_action_en', label: '✅ Good Habit', type: 'textarea', full: true },
+      { key: 'bad_action_en', label: '❌ Bad Habit', type: 'textarea', full: true },
       { key: 'moral_tip', label: 'Moral / Rhyme Tip', type: 'textarea', full: true },
     ],
   },
@@ -108,8 +129,7 @@ export const DOMAIN_SCHEMAS = {
     fields: [
       { key: 'calendar_kind', label: 'Kind (weekday / month)', type: 'text' },
       { key: 'order_no', label: 'Order (1-7 / 1-12)', type: 'number' },
-      { key: 'name_en', label: 'English Name', type: 'text' },
-      { key: 'name_hi', label: 'Hindi Name', type: 'text' },
+      { key: 'name_en', label: 'Name', type: 'text' },
       { key: 'roman', label: 'Roman Pronunciation', type: 'text' },
       { key: 'spelling', label: 'Spelling', type: 'text' },
       { key: 'days_count', label: 'Days (30/31 for Months)', type: 'text' },
@@ -164,7 +184,6 @@ export const DOMAIN_SCHEMAS = {
       { key: 'city_state', label: 'City, State', type: 'text' },
       { key: 'country', label: 'Country', type: 'text' },
       { key: 'image_url', label: 'Cover Photo URL', type: 'text' },
-      { key: 'fun_fact_hi', label: 'Voice Narration (HI)', type: 'textarea', full: true },
       { key: 'fun_fact_en', label: 'Kids Hook / Fun Fact', type: 'textarea', full: true },
     ],
   },
@@ -242,7 +261,6 @@ export function GenericTypedStudyPage({ domain, onVersionChange }) {
     setEditing({
       id: '',
       title_en: '',
-      title_hi: '',
       age_group_id: 'age_3_5',
       difficulty: 'easy',
       language_code: 'hinglish',
@@ -343,7 +361,7 @@ export function GenericTypedStudyPage({ domain, onVersionChange }) {
                                   return `/kids_assets/3d/counting/count_${String(Math.min(100, Math.max(1, n))).padStart(3, '0')}.svg`;
                                 }
                                 if (domain === 'rhymes') {
-                                  const t = String(it.title_en || it.title_hi || '').toLowerCase();
+                                  const t = String(it.title_en || '').toLowerCase();
                                   const key = t.includes('machli') ? 'machli' : t.includes('chanda') ? 'chanda' : t.includes('titli') ? 'titli' : t.includes('morni') ? 'morni' : t.includes('bandar') ? 'bandar' : 'default';
                                   return `/kids_assets/3d/rhymes/${key}.svg`;
                                 }
@@ -369,7 +387,6 @@ export function GenericTypedStudyPage({ domain, onVersionChange }) {
                         </td>
                         <td style={{ padding: '8px 12px' }}>
                           <div style={{ fontWeight: 700, fontSize: 13.5, color: '#0f172a' }}>{it.emoji || '🌟'} {it.title_en}</div>
-                          {it.title_hi && <div style={{ fontSize: 12, color: '#64748b' }}>{it.title_hi}</div>}
                           <div style={{ fontSize: 11, color: '#94a3b8' }}>ID: {it.id}</div>
                         </td>
                         <td style={{ padding: '8px 12px', maxWidth: 320 }}>
@@ -405,6 +422,9 @@ export function GenericTypedStudyPage({ domain, onVersionChange }) {
                           {domain === 'quotes' && it.quote_en && (
                             <div style={{ fontSize: 12, color: '#334155' }}>&ldquo;{it.quote_en.slice(0, 100)}&rdquo;</div>
                           )}
+                          {domain === 'rhymes' && (it.lyrics_lines_json || it.tune_hint) && (
+                            <div style={{ fontSize: 12, color: '#334155' }}>🎵 {String(it.lyrics_lines_json || it.tune_hint).replace(/^"|"$/g, '').slice(0, 100)}</div>
+                          )}
                         </td>
                         <td style={{ padding: '8px 12px' }}>
                           <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, background: '#f1f5f9', color: '#475569', fontWeight: 700 }}>{it.difficulty}</span>
@@ -413,7 +433,7 @@ export function GenericTypedStudyPage({ domain, onVersionChange }) {
                         </td>
                         <td style={{ padding: '8px 12px', textAlign: 'right', whiteSpace: 'nowrap' }}>
                           <button type="button" onClick={() => setPreviewItem(it)} style={{ padding: '6px 10px', borderRadius: 7, border: 'none', background: '#ede9fe', color: '#5b21b6', fontWeight: 700, fontSize: 12, cursor: 'pointer', marginRight: 6 }}>📱 View</button>
-                          <button type="button" onClick={() => setUsageItem({ id: it.id, title: it.title_en || it.title_hi || it.title || it.id })} style={{ padding: '6px 10px', borderRadius: 7, border: 'none', background: '#eef2ff', color: '#4338ca', fontWeight: 700, fontSize: 12, cursor: 'pointer', marginRight: 6 }}>📊 Logs</button>
+                          <button type="button" onClick={() => setUsageItem({ id: it.id, title: it.title_en || it.title || it.id })} style={{ padding: '6px 10px', borderRadius: 7, border: 'none', background: '#eef2ff', color: '#4338ca', fontWeight: 700, fontSize: 12, cursor: 'pointer', marginRight: 6 }}>📊 Logs</button>
                           <button type="button" onClick={() => setEditing(normalizeForEdit(it))} style={{ padding: '6px 11px', borderRadius: 7, border: 'none', background: '#e0f2fe', color: '#0369a1', fontWeight: 700, fontSize: 12, cursor: 'pointer', marginRight: 6 }}><Edit3 size={12} style={{ verticalAlign: 'middle' }} /> Edit</button>
                           <button type="button" onClick={() => deleteItem(it.id)} style={{ padding: '6px 9px', borderRadius: 7, border: 'none', background: '#fee2e2', color: '#b91c1c', cursor: 'pointer' }}><Trash2 size={12} style={{ verticalAlign: 'middle' }} /></button>
                         </td>

@@ -25,9 +25,13 @@ export default function VoiceTurnSettingsPanel() {
     allowInterruptions: true,
     responseLength: 'short',
     minSpeechDuration: 0.10,
+    llmCacheEnabled: true,
+    ragMinScore: 0.25,
+    llmRateLimitPerMin: 20,
   });
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
     fetch('/api/admin/voice-settings')
@@ -41,19 +45,28 @@ export default function VoiceTurnSettingsPanel() {
   const handleSave = async (restartNote = false) => {
     setSaving(true);
     setSavedMsg('');
+    setErrorMsg('');
     try {
+      const token = localStorage.getItem('admin_token') || '';
+      const headers = { 'Content-Type': 'application/json' };
+      if (token) headers.Authorization = `Bearer ${token}`;
       const res = await fetch('/api/admin/voice-settings', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify(cfg),
       });
       if (res.ok) {
         setSavedMsg(
           restartNote
-            ? 'Saved! New settings will take effect on the next call or after restarting ai-voice-agent.'
+            ? 'Saved! New settings apply live (LLM cache/RAG/rate limit within ~15s, voice turn settings on next call).'
             : 'Voice settings saved!'
         );
+      } else {
+        const errText = await res.text().catch(() => '');
+        setErrorMsg(`Save failed (HTTP ${res.status})${errText ? `: ${errText.slice(0, 120)}` : ' — please sign in as Admin again.'}`);
       }
+    } catch (e) {
+      setErrorMsg(`Network error while saving settings: ${e?.message || 'unknown error'}`);
     } finally {
       setSaving(false);
     }
@@ -128,6 +141,25 @@ export default function VoiceTurnSettingsPanel() {
           />
           <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>
             Higher (0.40–0.60) keeps answers strictly grounded in your curriculum DB; lower (0.15–0.25) allows broader general LLM answers.
+          </div>
+        </div>
+
+        <div style={{ padding: 12, border: '1px solid #e2e8f0', borderRadius: 10 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
+            <span>LLM Rate Limit (Per User / Minute)</span>
+            <span>{Number(cfg.llmRateLimitPerMin ?? 20)} req/min</span>
+          </div>
+          <input
+            type="range"
+            min="5"
+            max="120"
+            step="5"
+            value={cfg.llmRateLimitPerMin ?? 20}
+            onChange={(e) => setCfg({ ...cfg, llmRateLimitPerMin: parseInt(e.target.value, 10) })}
+            style={{ width: '100%', marginTop: 6 }}
+          />
+          <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>
+            Protects LLM quota per kid. When reached, Puruva gives a warm, varied break message instead of crashing.
           </div>
         </div>
 
@@ -235,6 +267,7 @@ export default function VoiceTurnSettingsPanel() {
           Save &amp; Apply to Next Call
         </button>
         {savedMsg && <span style={{ fontSize: 13, color: '#16a34a', fontWeight: 600 }}>{savedMsg}</span>}
+        {errorMsg && <span style={{ fontSize: 13, color: '#dc2626', fontWeight: 600 }}>{errorMsg}</span>}
       </div>
     </div>
   );

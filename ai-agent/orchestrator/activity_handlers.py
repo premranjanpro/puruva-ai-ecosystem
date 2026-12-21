@@ -5,6 +5,7 @@ orchestrator/activity_handlers.py - Decoupled ActivityHandler strategy for all 1
 """
 
 from typing import Dict, List, Optional, Tuple
+from learning.answer_evaluator import evaluate_answer
 
 
 INTERACTIVE_TYPES = {"quiz", "puzzle", "swap", "yes_no", "good_bad_habit", "simple_question"}
@@ -32,7 +33,7 @@ class ActivityHandlerRegistry:
 
     @staticmethod
     def evaluate(activity_type: str, user_input: str, expected_keywords: List[str]) -> Tuple[bool, str]:
-        """Returns (is_correct, feedback_mode)."""
+        """Returns (is_correct, feedback_mode) using whole-word deterministic grading."""
         low = (user_input or "").lower().strip()
         if not low:
             return False, "empty"
@@ -45,12 +46,18 @@ class ActivityHandlerRegistry:
             yes_words = {"yes", "haan", "ha", "ji", "true", "sahi"}
             no_words = {"no", "nahi", "na", "false", "galat"}
             expected_low = {k.lower() for k in expected_keywords}
-            if expected_low & yes_words and any(w in low for w in yes_words):
+            tokens = set(low.replace("!", " ").replace(".", " ").split())
+            if expected_low & yes_words and (tokens & yes_words):
                 return True, "yes_no_match"
-            if expected_low & no_words and any(w in low for w in no_words):
+            if expected_low & no_words and (tokens & no_words):
                 return True, "yes_no_match"
 
-        if any(kw.lower() in low for kw in expected_keywords):
-            return True, "keyword_match"
+        if expected_keywords:
+            ev = evaluate_answer(low, expected_keywords[0], accepted_answers=expected_keywords[1:])
+            if ev.is_correct:
+                return True, f"evaluator_{ev.matched_via}"
+            # Also support multi-word expected phrases (e.g. 'a for apple')
+            if any(len(kw.split()) > 1 and kw.lower() in low for kw in expected_keywords):
+                return True, "phrase_match"
 
         return False, "mismatch"

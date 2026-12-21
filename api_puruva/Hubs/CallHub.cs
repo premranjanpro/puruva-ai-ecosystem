@@ -160,5 +160,75 @@ public class CallHub(IServiceScopeFactory scopeFactory) : Hub
         if (string.IsNullOrWhiteSpace(senderId)) return;
         await Clients.Group($"user:{recipientUserId}").SendAsync("userTyping", new { senderId, isTyping });
     }
+
+    public async Task JoinGameRoom(string roomId)
+    {
+        if (string.IsNullOrWhiteSpace(roomId)) return;
+        await Groups.AddToGroupAsync(Context.ConnectionId, $"game:{roomId}");
+    }
+
+    public async Task LeaveGameRoom(string roomId)
+    {
+        if (string.IsNullOrWhiteSpace(roomId)) return;
+        await Groups.RemoveFromGroupAsync(Context.ConnectionId, $"game:{roomId}");
+    }
+
+    public async Task SendGameInvite(string recipientUserId, string gameId, string gameTitle, string roomId, int seed)
+    {
+        var senderId = Context.UserIdentifier ?? Context.User?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        if (string.IsNullOrWhiteSpace(senderId) || string.IsNullOrWhiteSpace(recipientUserId)) return;
+        await Clients.Group($"user:{recipientUserId}").SendAsync("gameInviteReceived", new
+        {
+            callerUserId = senderId,
+            recipientUserId,
+            gameId,
+            gameTitle,
+            roomId,
+            seed,
+            timestamp = DateTime.UtcNow
+        });
+    }
+
+    public async Task RespondGameInvite(string callerUserId, string roomId, string gameId, int seed, bool accepted)
+    {
+        var responderId = Context.UserIdentifier ?? Context.User?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        if (string.IsNullOrWhiteSpace(responderId) || string.IsNullOrWhiteSpace(callerUserId)) return;
+        if (accepted && !string.IsNullOrWhiteSpace(roomId))
+        {
+            await Groups.AddToGroupAsync(Context.ConnectionId, $"game:{roomId}");
+            await Clients.Group($"user:{callerUserId}").SendAsync("gameInviteAccepted", new
+            {
+                responderUserId = responderId,
+                roomId,
+                gameId,
+                seed,
+                timestamp = DateTime.UtcNow
+            });
+        }
+        else
+        {
+            await Clients.Group($"user:{callerUserId}").SendAsync("gameInviteDeclined", new
+            {
+                responderUserId = responderId,
+                roomId,
+                gameId,
+                timestamp = DateTime.UtcNow
+            });
+        }
+    }
+
+    public async Task SendGameEvent(string roomId, string eventType, object payload)
+    {
+        var senderId = Context.UserIdentifier ?? Context.User?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        if (string.IsNullOrWhiteSpace(roomId) || string.IsNullOrWhiteSpace(eventType)) return;
+        await Clients.OthersInGroup($"game:{roomId}").SendAsync("gameEvent", new
+        {
+            roomId,
+            senderId,
+            eventType,
+            payload,
+            timestamp = DateTime.UtcNow
+        });
+    }
 }
 

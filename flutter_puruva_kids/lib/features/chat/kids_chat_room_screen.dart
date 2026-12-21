@@ -8,7 +8,10 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:http/http.dart' as http;
 import 'package:speech_to_text/speech_to_text.dart' as stt;
+import '../../services/kids_profile_service.dart';
 import '../../services/signalr_service.dart';
+import '../../screens/kids_social_lobby_screen.dart';
+import '../../widgets/dynamic_interactive_bottom_sheet.dart';
 import 'fireworks_overlay.dart';
 import 'friend_quiz_widgets.dart';
 import 'instrument_video_bubbles.dart';
@@ -19,6 +22,8 @@ class KidsChatRoomScreen extends StatefulWidget {
   final String userId;
   final String title;
   final bool isPuruvaAi;
+  final String? initialCategory;
+  final int focusItemCount;
 
   const KidsChatRoomScreen({
     super.key,
@@ -26,6 +31,8 @@ class KidsChatRoomScreen extends StatefulWidget {
     required this.userId,
     required this.title,
     this.isPuruvaAi = true,
+    this.initialCategory,
+    this.focusItemCount = 0,
   });
 
   @override
@@ -53,16 +60,36 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
   String? _nextCursor;
   String? _latestCursor;
   final Set<String> _loadedIds = {};
+  final ValueNotifier<int> _timeTick = ValueNotifier(0);
+  List<Map<String, String>> _dynamicQuickChips = [];
   StreamSubscription<Map<String, dynamic>>? _timelineSub;
   Timer? _fallbackSyncTimer;
+  Timer? _timeTickTimer;
 
   String get _peerId =>
       widget.isPuruvaAi ? 'puruva_ai' : widget.title.trim().toLowerCase();
 
+  String? _serverLanguageOverride;
+  String? _focusedCategory;
+  int _focusRemaining = 0;
+
+  String get _activeLanguage {
+    if (_serverLanguageOverride != null && _serverLanguageOverride!.isNotEmpty) {
+      return _serverLanguageOverride!;
+    }
+    final lang = KidsProfileService.instance.language.trim().toLowerCase();
+    return lang.isNotEmpty ? lang : 'hinglish';
+  }
+
   @override
   void initState() {
     super.initState();
+    if (widget.initialCategory != null && widget.initialCategory!.isNotEmpty) {
+      _focusedCategory = widget.initialCategory;
+      _focusRemaining = widget.focusItemCount > 0 ? widget.focusItemCount : 10;
+    }
     WidgetsBinding.instance.addObserver(this);
+    KidsProfileService.instance.load().catchError((_) {});
     _tts.setLanguage('hi-IN').catchError((_) {});
     _scrollCtrl.addListener(_onScrollNearTop);
     _loadHistoryAndStart();
@@ -74,6 +101,9 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
         }
       });
     }
+    _timeTickTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (mounted) _timeTick.value++;
+    });
   }
 
   @override
@@ -97,6 +127,8 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
     WidgetsBinding.instance.removeObserver(this);
     _timelineSub?.cancel();
     _fallbackSyncTimer?.cancel();
+    _timeTickTimer?.cancel();
+    _timeTick.dispose();
     _tts.stop();
     _audioPlayer.dispose();
     _inputCtrl.dispose();
@@ -140,6 +172,17 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
   }
 
   Map<String, dynamic> _mapHistoryRow(dynamic e, {bool isLive = false}) {
+    final mapped = _mapHistoryRowInner(e, isLive: isLive);
+    final rawTs = (e['createdAt'] ?? e['created_at'] ?? '').toString().trim();
+    if (rawTs.isNotEmpty) {
+      mapped['createdAt'] = rawTs;
+    } else if (isLive) {
+      mapped['createdAt'] = DateTime.now().toUtc().toIso8601String();
+    }
+    return mapped;
+  }
+
+  Map<String, dynamic> _mapHistoryRowInner(dynamic e, {bool isLive = false}) {
     final mType = (e['msgType'] ?? e['msg_type'] ?? e['type'] ?? 'text').toString();
     final src = (e['source'] ?? 'chat').toString();
     final rawJson = e['metadataJson'] ?? e['payloadJson'] ?? e['payload_json'];
@@ -215,6 +258,7 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
 
     if (mType == 'drawing_submission' && parsed != null) {
       return {
+        'id': (e['id'] ?? '').toString(),
         'sender': (e['sender'] ?? 'kid').toString(),
         'source': src,
         'type': 'drawing_submission',
@@ -225,6 +269,7 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
 
     if (mType == 'story_card' && parsed != null) {
       return {
+        'id': (e['id'] ?? '').toString(),
         'sender': 'ai',
         'source': src,
         'type': 'story_card',
@@ -234,13 +279,15 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
       };
     }
 
-    if ((mType == 'bottom_sheet' || mType == 'quiz_question') && parsed != null) {
+    if ((mType == 'interactive_sheet' || mType == 'bottom_sheet' || mType == 'quiz_question') && parsed != null) {
       return {
+        'id': (e['id'] ?? '').toString(),
         'sender': 'ai',
         'source': src,
         'type': mType,
         'payload': parsed,
         'text': (e['text'] ?? '').toString(),
+        'answered': false,
       };
     }
 
@@ -282,14 +329,18 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
     if (rid.isNotEmpty && _loadedIds.contains(rid)) return;
 
     final sender = (e['sender'] ?? (e['role'] == 'user' ? 'kid' : 'ai')).toString();
-    final content = (e['content'] ?? e['text'] ?? '').toString();
+    final content = (e['content'] ?? e['text'] ?? '').toString().trim();
     final currentList = _messages.value;
     // Upgrade optimistic local bubble if SignalR echoes back before HTTP POST id settles
-    for (int i = currentList.length - 1; i >= 0 && i >= currentList.length - 5; i--) {
+    for (int i = currentList.length - 1; i >= 0 && i >= currentList.length - 6; i--) {
       final m = currentList[i];
+      final existingText = (m['text'] ?? '').toString().trim();
+      final matchesText = existingText == content ||
+          content == 'Answered: $existingText' ||
+          existingText == 'Answered: $content';
       if ((m['id'] ?? '').toString().isEmpty &&
           m['sender'] == sender &&
-          (m['text'] ?? '').toString().trim() == content.trim()) {
+          matchesText) {
         if (rid.isNotEmpty) _loadedIds.add(rid);
         final updated = List<Map<String, dynamic>>.from(currentList);
         updated[i] = {...m, 'id': rid};
@@ -399,9 +450,21 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
     } catch (_) {}
 
     if (!mounted) return;
-    if (widget.isPuruvaAi && _messages.value.isEmpty) {
+    if (widget.isPuruvaAi && _focusedCategory != null && _focusRemaining > 0) {
+      _speakAndAppend(
+        'Chalo champ! Aaj "${widget.title}" ke $_focusRemaining mazedar activities khelte hain! 🎉',
+        persist: false,
+      );
+      await _loadNextItem(category: _focusedCategory);
+    } else if (widget.isPuruvaAi && _messages.value.isEmpty) {
       await _loadGreeting();
       await _loadNextItem();
+    } else if (widget.isPuruvaAi && _messages.value.isNotEmpty) {
+      final last = _messages.value.last;
+      final isUnansweredChoice = last['type'] == 'interactive_sheet' && last['answered'] != true;
+      if (!isUnansweredChoice) {
+        _appendDynamicChoiceStarter();
+      }
     } else if (!widget.isPuruvaAi && _messages.value.isEmpty) {
       _appendBubble({
         'sender': 'ai',
@@ -456,24 +519,50 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
   }
 
   Future<void> _loadGreeting() async {
+    String greetText = 'Namaste Champ! 🎉 Chalo aaj mazedar puzzles aur study games khelte hain!';
     try {
+      await KidsProfileService.instance.load().catchError((_) {});
       final res = await http.get(
         Uri.parse(
-          '${widget.apiBaseUrl}/api/kids/chat/greeting?userId=${Uri.encodeComponent(widget.userId)}',
+          '${widget.apiBaseUrl}/api/kids/chat/greeting?userId=${Uri.encodeComponent(widget.userId)}&language=${Uri.encodeComponent(_activeLanguage)}',
         ),
       );
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body) as Map<String, dynamic>;
         final text = (data['text'] ?? '').toString().trim();
-        if (text.isNotEmpty) {
-          _speakAndAppend(text);
-          return;
-        }
+        if (text.isNotEmpty) greetText = text;
       }
     } catch (_) {}
-    _speakAndAppend(
-      'Namaste Champ! 🎉 Chalo aaj mazedar puzzles aur study games khelte hain!',
-    );
+    _speakAndAppend(greetText);
+    if (widget.isPuruvaAi) {
+      _appendDynamicChoiceStarter();
+    }
+  }
+
+  void _appendDynamicChoiceStarter() {
+    final isEn = _activeLanguage == 'english';
+    final isHi = _activeLanguage == 'hindi';
+    _appendBubble({
+      'sender': 'ai',
+      'source': 'chat',
+      'type': 'interactive_sheet',
+      'text': isEn ? 'Choose what to play or learn!' : (isHi ? 'आगे क्या करें? चुनें!' : 'Aaj kya karein? Tap karo ya bolo!'),
+      'answered': false,
+      'payload': {
+        'type': 'interactive_sheet',
+        'component': 'dynamic_choice',
+        'sheet_id': 'welcome_choice_${DateTime.now().millisecondsSinceEpoch}',
+        'title': isEn ? 'What shall we do today?' : (isHi ? 'आज क्या खेलें या सुनें?' : 'Aaj kya karein? Tap karo ya bolo!'),
+        'subtitle': isEn ? 'Tap a card or speak your choice!' : 'Card par tap karo ya mic se bolkar batao!',
+        'input_mode': 'any',
+        'options': [
+          {'id': 'story', 'label': isEn ? 'Listen to a Story' : (isHi ? 'कहानी सुनें' : 'Kahani Sunein'), 'emoji': '📖'},
+          {'id': 'game', 'label': isEn ? 'Play a Game' : (isHi ? 'गेम खेलें' : 'Game Khelein'), 'emoji': '🎮'},
+          {'id': 'quiz', 'label': isEn ? 'Play a Quiz' : (isHi ? 'क्विज़ खेलें' : 'Quiz Khelein'), 'emoji': '🎯'},
+          {'id': 'drawing', 'label': isEn ? "Let's Draw" : (isHi ? 'ड्राइंग करें' : 'Drawing Karein'), 'emoji': '🎨'},
+        ],
+      },
+    }, persist: false);
   }
 
   Future<void> _persistMessage(
@@ -508,12 +597,14 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
   }
 
   void _appendBubble(Map<String, dynamic> msg, {bool persist = true}) {
-    final next = List<Map<String, dynamic>>.from(_messages.value)..add(msg);
+    final withTs = Map<String, dynamic>.from(msg);
+    withTs['createdAt'] ??= DateTime.now().toUtc().toIso8601String();
+    final next = List<Map<String, dynamic>>.from(_messages.value)..add(withTs);
     _messages.value = next;
-    if (persist && msg['type'] == 'text') {
+    if (persist && withTs['type'] == 'text') {
       _persistMessage(
-        (msg['sender'] ?? 'ai').toString(),
-        (msg['text'] ?? '').toString(),
+        (withTs['sender'] ?? 'ai').toString(),
+        (withTs['text'] ?? '').toString(),
       );
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -527,8 +618,10 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
     });
   }
 
-  void _speakAndAppend(String text, {bool persist = true}) {
-    _appendBubble({'sender': 'ai', 'type': 'text', 'text': text}, persist: persist);
+  void _speakAndAppend(String text, {bool persist = true, String? id}) {
+    final bubble = <String, dynamic>{'sender': 'ai', 'type': 'text', 'text': text};
+    if (id != null && id.isNotEmpty) bubble['id'] = id;
+    _appendBubble(bubble, persist: persist);
     _speakNeural(text);
   }
 
@@ -600,11 +693,22 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
       'instrument',
       'video',
     ];
-    final effectiveCat = category ?? mixCats[_turnCount % mixCats.length];
+    String effectiveCat;
+    if (category != null && category.isNotEmpty) {
+      effectiveCat = category;
+      if (_focusedCategory == category && _focusRemaining > 0) {
+        _focusRemaining--;
+      }
+    } else if (_focusedCategory != null && _focusRemaining > 0) {
+      effectiveCat = _focusedCategory!;
+      _focusRemaining--;
+    } else {
+      effectiveCat = mixCats[_turnCount % mixCats.length];
+    }
     try {
       final exclude = _seenItemIds.take(40).join(',');
       final uri = Uri.parse(
-        '${widget.apiBaseUrl}/api/kids/chat/next-item?userId=${Uri.encodeComponent(widget.userId)}&excludeIds=${Uri.encodeComponent(exclude)}&category=${Uri.encodeComponent(effectiveCat)}',
+        '${widget.apiBaseUrl}/api/kids/chat/next-item?userId=${Uri.encodeComponent(widget.userId)}&excludeIds=${Uri.encodeComponent(exclude)}&category=${Uri.encodeComponent(effectiveCat)}&language=${Uri.encodeComponent(_activeLanguage)}',
       );
       final res = await http.get(uri);
       if (res.statusCode == 200) {
@@ -616,12 +720,13 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
           'sender': 'ai',
           'type': 'study_card',
           'item': item,
+          'text': (item['title'] ?? 'Study Card').toString(),
           'answered': false,
           'sceneIndex': 0,
           'riddleRevealed': false,
         }, persist: false);
 
-        // Persist study_card with payloadJson so history restores cards + images
+        // Persist study_card with payloadJson and register saved ID so SignalR never duplicates it
         http.post(
           Uri.parse('${widget.apiBaseUrl}/api/kids/chat/messages'),
           headers: {'Content-Type': 'application/json'},
@@ -634,7 +739,13 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
             'payloadJson': jsonEncode(item),
             'starsDelta': 0,
           }),
-        ).catchError((_) => http.Response('', 500));
+        ).then((saveRes) {
+          if (saveRes.statusCode == 200) {
+            final d = jsonDecode(saveRes.body);
+            final savedId = (d is Map ? d['id']?.toString() : null) ?? '';
+            if (savedId.isNotEmpty) _loadedIds.add(savedId);
+          }
+        }).catchError((_) {});
 
         final speakText =
             (item['voiceText'] ?? item['speakText'] ?? item['question'] ?? item['title'] ?? '')
@@ -676,7 +787,71 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
     } catch (_) {}
   }
 
-  Future<void> _handleUserText(String raw) async {
+  String _extractSpeakKeyword(Map<String, dynamic> item) {
+    final explicit = (item['speakKeyword'] ?? item['word'] ?? item['answerText'] ?? '').toString().trim();
+    if (explicit.isNotEmpty) return explicit;
+    final id = (item['id'] ?? '').toString().trim();
+    if (id.startsWith('mb_api_')) {
+      return id.substring(7).replaceAll('_', ' ').trim();
+    }
+    final title = (item['title'] ?? '').toString().replaceAll(RegExp(r'[^\w\s\u0900-\u097F]'), ' ').trim();
+    final tokens = title.split(RegExp(r'\s+')).where((t) => t.length >= 3 && !{'the', 'and', 'box', 'mystery', 'jungle', 'card', 'study'}.contains(t.toLowerCase())).toList();
+    return tokens.isNotEmpty ? tokens.last : 'yes';
+  }
+
+  bool _tryUnlockLatestVoiceCard(String spokenText) {
+    final clean = spokenText.trim().toLowerCase();
+    if (clean.isEmpty) return false;
+    final list = List<Map<String, dynamic>>.from(_messages.value);
+    for (int i = list.length - 1; i >= 0 && i >= list.length - 5; i--) {
+      final m = list[i];
+      if (m['type'] == 'study_card' && m['item'] is Map && m['spokenUnlocked'] != true) {
+        final item = Map<String, dynamic>.from(m['item'] as Map);
+        final options = (item['options'] as List?) ?? [];
+        final rType = (item['bubbleType'] ?? item['renderType'] ?? 'study_flashcard').toString();
+        if (options.isEmpty && rType != 'story_scene' && rType != 'yes_no_card' && rType != 'riddle_reveal') {
+          final kw = _extractSpeakKeyword(item).toLowerCase();
+          final matched = kw.isNotEmpty &&
+              (RegExp(r'\b' + RegExp.escape(kw) + r'\b', caseSensitive: false).hasMatch(clean) ||
+                  clean == kw);
+          if (matched) {
+            list[i] = {...m, 'spokenUnlocked': true};
+            _messages.value = list;
+            return true;
+          }
+        }
+        break;
+      }
+    }
+    return false;
+  }
+
+  Future<void> _toggleMicListening() async {
+    if (_isListening) {
+      await _stt.stop();
+      if (mounted) setState(() => _isListening = false);
+      return;
+    }
+    final ok = await _stt.initialize();
+    if (!ok || !mounted) return;
+    setState(() => _isListening = true);
+    await _stt.listen(
+      onResult: (res) {
+        _inputCtrl.text = res.recognizedWords;
+        if (res.finalResult && res.recognizedWords.trim().isNotEmpty) {
+          setState(() => _isListening = false);
+          _handleUserText(res.recognizedWords, inputModality: 'speak');
+        }
+      },
+    );
+  }
+
+  Future<void> _handleUserText(
+    String raw, {
+    String? selectedOptionId,
+    String? sheetId,
+    String inputModality = 'text',
+  }) async {
     final text = raw.trim();
     if (text.isEmpty) return;
     _inputCtrl.clear();
@@ -684,88 +859,37 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
 
     if (!widget.isPuruvaAi) return;
 
+    if (_tryUnlockLatestVoiceCard(text)) {
+      _speakAndAppend('Shabash Champ! Bilkul sahi bola! Ab green Got it button par tap karo!');
+      return;
+    }
+
     final lower = text.toLowerCase();
-    if (lower.contains('support') || lower.contains('help') || lower.contains('contact')) {
-      _speakAndAppend(
-        '📞 Puruva Support:\n• Phone: +91-9999999999\n• Email: support@puruva.ai\n• Timing: 9:00 AM – 8:00 PM IST',
-      );
-      return;
-    }
-    if (lower.contains('report') || lower.contains('progress')) {
-      _speakAndAppend(
-        '📊 My Learning Report:\n• Total Stars: ⭐ ${_stars.value}\n• Activities Today: ${_seenItemIds.length}\n• Status: Super Champ! 🏆',
-      );
-      return;
-    }
-    if (lower.contains('detail') || lower.contains('profile') || lower.contains('account')) {
-      _speakAndAppend(
-        '👤 My Kid Profile:\n• User ID: ${widget.userId}\n• Total Stars: ⭐ ${_stars.value}\n• Status: Active Explorer 🌟',
-      );
-      return;
-    }
-    if (lower.contains('mystery') || lower.contains('treasure') || lower.contains('khazana') || lower.contains('surprise box')) {
-      await _loadMysteryBox();
-      return;
-    }
-    if (lower.contains('story') || lower.contains('kahani')) {
-      await _loadNextItem(category: 'story');
-      return;
-    }
-    if (lower.contains('draw') || lower.contains('drwaing') || lower.contains('sketch') || lower.contains('color') || lower.contains('fill') || lower.contains('paint') || lower.contains('rang')) {
-      await _loadNextItem(category: 'drawing_sketch');
-      return;
-    }
-    if (lower.contains('music') || lower.contains('instrument') || lower.contains('piano') || lower.contains('drum')) {
-      await _loadNextItem(category: 'instrument');
-      return;
-    }
-    if (lower.contains('video')) {
-      await _loadNextItem(category: 'video');
-      return;
-    }
-    if (lower.contains('puzzle')) {
-      await _loadNextItem(category: 'puzzle');
-      return;
-    }
-    if (lower.contains('rhyme') || lower.contains('poem')) {
-      await _loadNextItem(category: 'rhyme');
-      return;
-    }
-    if (lower.contains('alphabet') || lower.contains('abc') || lower.replaceAll(' ', '').contains('abcd')) {
-      await _loadNextItem(category: 'alphabet');
-      return;
-    }
-    if (lower.contains('varnamala') || lower.contains('vyanjan') || lower.contains('swar') || lower.contains('hindi') || lower.contains('ka kha')) {
-      await _loadNextItem(category: 'varnamala');
-      return;
-    }
-    if (lower.contains('count') || lower.contains('number') || lower.replaceAll(' ', '').contains('123')) {
-      await _loadNextItem(category: 'counting');
-      return;
-    }
-    if (lower.contains('habit')) {
-      await _loadNextItem(category: 'habit');
-      return;
-    }
-    if (lower.contains('math') || lower.contains('table')) {
-      await _loadNextItem(category: 'maths_table');
-      return;
-    }
-    if (lower.contains('calendar') || lower.contains('weekday') || lower.contains('month') || lower.contains('mahina') || lower.contains('din')) {
-      await _loadNextItem(category: 'calendar');
-      return;
-    }
-    if (lower.contains('clock') || lower.contains('time') || lower.contains('ghadi') || lower.contains('baje')) {
-      await _loadNextItem(category: 'clock_lesson');
-      return;
-    }
-    if (lower.contains('place') || lower.contains('jagah') || lower.contains('monument') || lower.contains('city')) {
-      await _loadNextItem(category: 'place');
-      return;
-    }
-    if (lower.contains('curiosity') || lower.contains('fact') || lower.contains('kyu') || lower.contains('why') || lower.contains('wonder')) {
-      await _loadNextItem(category: 'curiosity');
-      return;
+    // Only use instant local shortcuts for pure short commands when NOT responding to a sheet option
+    final isShortCmd = lower.split(RegExp(r'\s+')).where((e) => e.isNotEmpty).length <= 2;
+    if ((selectedOptionId == null || selectedOptionId.isEmpty) && isShortCmd) {
+      if (lower == 'support' || lower == 'help' || lower == 'contact' || lower == 'customer care') {
+        _speakAndAppend(
+          '📞 Puruva Support:\n• Phone: +91-9999999999\n• Email: support@puruva.ai\n• Timing: 9:00 AM – 8:00 PM IST',
+        );
+        return;
+      }
+      if (lower == 'report' || lower == 'progress' || lower == 'my report') {
+        _speakAndAppend(
+          '📊 My Learning Report:\n• Total Stars: ⭐ ${_stars.value}\n• Activities Today: ${_seenItemIds.length}\n• Status: Super Champ! 🏆',
+        );
+        return;
+      }
+      if (lower == 'profile' || lower == 'account' || lower == 'my profile') {
+        _speakAndAppend(
+          '👤 My Kid Profile:\n• User ID: ${widget.userId}\n• Total Stars: ⭐ ${_stars.value}\n• Status: Active Explorer 🌟',
+        );
+        return;
+      }
+      if (lower.contains('mystery') || lower.contains('treasure') || lower.contains('khazana') || lower.contains('surprise box')) {
+        await _loadMysteryBox();
+        return;
+      }
     }
 
     setState(() => _isThinking = true);
@@ -777,27 +901,86 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
             body: jsonEncode({
               'userId': widget.userId,
               'message': text,
+              'language': _activeLanguage,
               'skipUserPersist': true,
+              if (selectedOptionId != null && selectedOptionId.isNotEmpty) 'selectedOptionId': selectedOptionId,
+              if (sheetId != null && sheetId.isNotEmpty) 'sheetId': sheetId,
+              'inputModality': inputModality,
             }),
           )
-          .timeout(const Duration(seconds: 15));
+          .timeout(const Duration(seconds: 30));
       if (aiRes.statusCode == 200) {
         final aiData = jsonDecode(aiRes.body) as Map<String, dynamic>;
-        for (final k in ['userMessageId', 'aiMessageId', 'studyCardMessageId']) {
-          final mid = (aiData[k] ?? '').toString();
+        final respLang = (aiData['language'] ?? '').toString().trim().toLowerCase();
+        if (respLang.isNotEmpty && respLang != _activeLanguage) {
+          _serverLanguageOverride = respLang;
+        }
+        final mcpAction = aiData['mcpAction'] ?? aiData['mcp_action'];
+        if (mcpAction is Map && (mcpAction['tool'] ?? '').toString() == 'open_mystery_box') {
+          await _loadMysteryBox();
+        } else if (mcpAction is Map && (mcpAction['tool'] ?? '').toString() == 'open_game') {
+          if (mounted) {
+            Navigator.of(context).push(MaterialPageRoute(builder: (_) => const KidsSocialLobbyScreen()));
+          }
+        }
+        final userMsgId = (aiData['userMessageId'] ?? '').toString();
+        final aiMsgId = (aiData['aiMessageId'] ?? '').toString();
+        final cardMsgId = (aiData['studyCardMessageId'] ?? '').toString();
+        final sheetMsgId = (aiData['interactiveSheetMessageId'] ?? '').toString();
+
+        // Check BEFORE adding to _loadedIds so SignalR broadcasts never cause duplicates
+        final aiAlreadyShown = aiMsgId.isNotEmpty && _loadedIds.contains(aiMsgId);
+        final cardAlreadyShown = cardMsgId.isNotEmpty && _loadedIds.contains(cardMsgId);
+        final sheetAlreadyShown = sheetMsgId.isNotEmpty && _loadedIds.contains(sheetMsgId);
+
+        for (final mid in [userMsgId, aiMsgId, cardMsgId, sheetMsgId]) {
           if (mid.isNotEmpty) _loadedIds.add(mid);
         }
+
         final reply = (aiData['replyText'] ?? '').toString().trim();
-        if (reply.isNotEmpty) _speakAndAppend(reply, persist: false);
-        if (aiData['studyCard'] is Map<String, dynamic>) {
+        if (reply.isNotEmpty) {
+          if (!aiAlreadyShown) {
+            _speakAndAppend(reply, persist: false, id: aiMsgId);
+          } else {
+            _speakNeural(reply);
+          }
+        }
+        if (aiData['studyCard'] is Map<String, dynamic> && !cardAlreadyShown) {
           _appendBubble({
+            if (cardMsgId.isNotEmpty) 'id': cardMsgId,
             'sender': 'ai',
             'type': 'study_card',
             'item': aiData['studyCard'],
+            'text': ((aiData['studyCard'] as Map)['title'] ?? 'Study Card').toString(),
             'answered': false,
             'sceneIndex': 0,
             'riddleRevealed': false,
           }, persist: false);
+        }
+        if (aiData['interactiveSheet'] is Map<String, dynamic> && !sheetAlreadyShown) {
+          final sheetMap = Map<String, dynamic>.from(aiData['interactiveSheet'] as Map);
+          _appendBubble({
+            if (sheetMsgId.isNotEmpty) 'id': sheetMsgId,
+            'sender': 'ai',
+            'source': 'chat',
+            'type': 'interactive_sheet',
+            'payload': sheetMap,
+            'text': (sheetMap['title'] ?? 'Choose an option').toString(),
+            'answered': false,
+          }, persist: false);
+        }
+        if (aiData['quickChips'] is List) {
+          final parsedChips = <Map<String, String>>[];
+          for (final c in (aiData['quickChips'] as List)) {
+            if (c is Map) {
+              final lbl = (c['label'] ?? c['text'] ?? '').toString().trim();
+              final val = (c['value'] ?? c['query'] ?? lbl).toString().trim();
+              if (lbl.isNotEmpty) parsedChips.add({'label': lbl, 'value': val});
+            } else if (c != null && c.toString().trim().isNotEmpty) {
+              parsedChips.add({'label': c.toString().trim(), 'value': c.toString().trim()});
+            }
+          }
+          if (mounted) setState(() => _dynamicQuickChips = parsedChips);
         }
         if (mounted) setState(() => _isThinking = false);
         return;
@@ -973,7 +1156,7 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
                       controller: _scrollCtrl,
                       padding: const EdgeInsets.all(12),
                       itemCount: msgs.length,
-                      itemBuilder: (context, idx) => _buildBubble(idx, msgs[idx]),
+                      itemBuilder: (context, idx) => _withChatTimestamp(msgs[idx], _buildBubble(idx, msgs[idx])),
                     );
                   },
                 ),
@@ -1007,6 +1190,67 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
           ),
         ],
       ),
+    );
+  }
+
+  String _formatChatTime(dynamic rawCreatedAt) {
+    final raw = (rawCreatedAt ?? '').toString().trim();
+    if (raw.isEmpty) return '';
+    DateTime? parsed = DateTime.tryParse(raw);
+    if (parsed == null) return '';
+    final local = parsed.toLocal();
+    final now = DateTime.now();
+    final diff = now.difference(local);
+
+    if (diff.inSeconds < 60) {
+      final sec = diff.inSeconds < 1 ? 1 : diff.inSeconds;
+      return '${sec}sec ago';
+    }
+    if (diff.inMinutes < 60) {
+      return '${diff.inMinutes}m ago';
+    }
+    if (diff.inHours < 24 && local.day == now.day && local.month == now.month && local.year == now.year) {
+      return '${diff.inHours}hrs ago';
+    }
+    final hh = local.hour.toString().padLeft(2, '0');
+    final mm = local.minute.toString().padLeft(2, '0');
+    if (diff.inDays < 7) {
+      const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+      final dayName = days[(local.weekday - 1).clamp(0, 6)];
+      return '$dayName $hh:$mm';
+    }
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    final monName = months[(local.month - 1).clamp(0, 11)];
+    return '$monName ${local.day} $hh:$mm';
+  }
+
+  Widget _withChatTimestamp(Map<String, dynamic> msg, Widget child) {
+    final rawTs = msg['createdAt'];
+    if (rawTs == null || rawTs.toString().trim().isEmpty) return child;
+    final isKid = msg['sender'] == 'kid' || msg['sender'] == 'user';
+    return Column(
+      crossAxisAlignment: isKid ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+      children: [
+        child,
+        ValueListenableBuilder<int>(
+          valueListenable: _timeTick,
+          builder: (_, __, ___) {
+            final label = _formatChatTime(rawTs);
+            if (label.isEmpty) return const SizedBox.shrink();
+            return Padding(
+              padding: const EdgeInsets.only(left: 6, right: 6, bottom: 4),
+              child: Text(
+                label,
+                style: const TextStyle(
+                  color: Color(0xFF8B949E),
+                  fontSize: 10,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            );
+          },
+        ),
+      ],
     );
   }
 
@@ -1353,18 +1597,23 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
         ),
       );
     }
-    if (type == 'bottom_sheet' || type == 'quiz_question') {
+    if (type == 'interactive_sheet' || type == 'bottom_sheet' || type == 'quiz_question') {
       final p = (msg['payload'] is Map)
           ? Map<String, dynamic>.from(msg['payload'] as Map)
           : <String, dynamic>{};
       final comp = (p['component'] ?? type).toString();
-      final title = (p['title'] ?? msg['text'] ?? comp).toString();
+      final sheetId = (p['sheet_id'] ?? msg['id'] ?? 'sheet').toString();
+      final title = (p['title'] ?? msg['text'] ?? 'Choose an Option').toString();
       final sub = (p['subtitle'] ??
+              p['prompt'] ??
               p['question'] ??
               p['dialogue'] ??
               p['speech_hint'] ??
               '')
           .toString();
+      final inputMode = (p['input_mode'] ?? 'any').toString();
+      final isAnswered = msg['answered'] == true;
+      final chosenOpt = (msg['chosen'] ?? '').toString();
       final mediaMap = p['media'] is Map ? p['media'] as Map : null;
       final phonicsMap = p['english_phonics'] is Map ? p['english_phonics'] as Map : null;
       final hindiMap = p['hindi_reading'] is Map ? p['hindi_reading'] as Map : null;
@@ -1378,14 +1627,30 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
               '')
           .toString();
       final imgSrc = img.startsWith('http') ? img : (img.isNotEmpty ? '${widget.apiBaseUrl}$img' : '');
-      final opts = (p['options'] as List?)?.map((o) => o is Map ? (o['label'] ?? o['text'] ?? o.toString()).toString() : o.toString()).toList() ?? [];
+      final rawOpts = (p['options'] as List?) ?? [];
+      final opts = rawOpts.asMap().entries.map((entry) {
+        final o = entry.value;
+        if (o is Map) {
+          return {
+            'id': (o['id'] ?? 'opt_${entry.key}').toString(),
+            'label': (o['label'] ?? o['text'] ?? o.toString()).toString(),
+            'emoji': (o['emoji'] ?? '✨').toString(),
+          };
+        }
+        return {'id': 'opt_${entry.key}', 'label': o.toString(), 'emoji': '✨'};
+      }).toList();
+
       return Container(
         margin: const EdgeInsets.symmetric(vertical: 6),
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(13),
         decoration: BoxDecoration(
-          color: const Color(0xFF161B22),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFF38BDF8).withOpacity(0.45)),
+          gradient: const LinearGradient(
+            colors: [Color(0xFF1A1F36), Color(0xFF13192B)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFF6366F1).withOpacity(0.55), width: 1.2),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1393,28 +1658,125 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Expanded(child: Text('📱 $title', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14))),
-                const Text('🎙️ Voice Sheet', style: TextStyle(color: Color(0xFF38BDF8), fontSize: 10.5, fontWeight: FontWeight.w700)),
+                Expanded(
+                  child: Text(
+                    '✨ $title',
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 14.5),
+                  ),
+                ),
+                InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () {
+                    DynamicInteractiveBottomSheet.show(
+                      context,
+                      sheetData: {
+                        ...p,
+                        'component': comp == 'interactive_sheet' ? 'dynamic_choice' : comp,
+                        'title': title,
+                      },
+                      onOptionSelected: (optId, optText) {
+                        final list = List<Map<String, dynamic>>.from(_messages.value);
+                        if (idx >= 0 && idx < list.length) {
+                          list[idx] = {...msg, 'answered': true, 'chosen': optId};
+                          _messages.value = list;
+                        }
+                        _handleUserText(
+                          optText,
+                          selectedOptionId: optId,
+                          sheetId: sheetId,
+                          inputModality: 'click',
+                        );
+                      },
+                    );
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF38BDF8).withOpacity(0.16),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Text(
+                      '⤢ Open Sheet',
+                      style: TextStyle(color: Color(0xFF38BDF8), fontSize: 10.5, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
               ],
             ),
             if (sub.isNotEmpty) ...[
-              const SizedBox(height: 4),
+              const SizedBox(height: 5),
               Text(sub, style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 13)),
+            ],
+            if (inputMode != 'any' && inputMode.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                inputMode == 'speak_only'
+                    ? '🎙️ Mic tap karke bolkar jawab do!'
+                    : inputMode == 'click_only'
+                        ? '👆 Option par tap karo!'
+                        : '⌨️ Type karke batao!',
+                style: const TextStyle(color: Color(0xFF7DD3FC), fontSize: 11.5, fontWeight: FontWeight.w600),
+              ),
             ],
             if (imgSrc.isNotEmpty) ...[
               const SizedBox(height: 8),
-              ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.network(imgSrc, height: 130, width: double.infinity, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox.shrink())),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Image.network(imgSrc, height: 130, width: double.infinity, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+              ),
             ],
             if (opts.isNotEmpty) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: opts.take(4).map((o) => Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(color: const Color(0xFF21262D), borderRadius: BorderRadius.circular(8), border: Border.all(color: const Color(0xFF30363D))),
-                  child: Text(o, style: const TextStyle(color: Colors.white70, fontSize: 11.5)),
-                )).toList(),
+                spacing: 8,
+                runSpacing: 8,
+                children: opts.take(6).map((o) {
+                  final optId = o['id']!;
+                  final optLabel = o['label']!;
+                  final optEmoji = o['emoji']!;
+                  final selected = chosenOpt == optId || chosenOpt == optLabel;
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: isAnswered
+                        ? null
+                        : () {
+                            final list = List<Map<String, dynamic>>.from(_messages.value);
+                            if (idx >= 0 && idx < list.length) {
+                              list[idx] = {...msg, 'answered': true, 'chosen': optId};
+                              _messages.value = list;
+                            }
+                            _handleUserText(
+                              optLabel,
+                              selectedOptionId: optId,
+                              sheetId: sheetId,
+                              inputModality: 'click',
+                            );
+                          },
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 160),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? const Color(0xFF6366F1)
+                            : const Color(0xFF232B45),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: selected
+                              ? Colors.white
+                              : const Color(0xFF818CF8).withOpacity(0.55),
+                        ),
+                      ),
+                      child: Text(
+                        '$optEmoji $optLabel',
+                        style: TextStyle(
+                          color: selected ? Colors.white : const Color(0xFFE2E8F0),
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
               ),
             ],
           ],
@@ -1538,7 +1900,7 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
                 style: const TextStyle(color: Color(0xFF8B949E), fontSize: 13),
               ),
             ),
-          if (imageUrl.isNotEmpty)
+          if (imageUrl.isNotEmpty && renderType != 'story_scene')
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: ClipRRect(
@@ -1624,48 +1986,100 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
                 });
               },
             )
-          else if (renderType == 'story_scene')
+          else if (renderType == 'puzzle_sequence') ...[
+            Builder(
+              builder: (_) {
+                final slides = (item['slides'] as List?) ?? (item['sequenceSteps'] as List?) ?? const [];
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (slides.isNotEmpty)
+                      ...slides.asMap().entries.map((entry) => Padding(
+                            padding: const EdgeInsets.only(bottom: 6),
+                            child: Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF1F2937),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: const Color(0xFF58A6FF)),
+                              ),
+                              child: Text(
+                                '#${entry.key + 1}  ${entry.value is Map ? (entry.value['label'] ?? entry.value['text'] ?? entry.value.toString()) : entry.value.toString()}',
+                                style: const TextStyle(color: Colors.white, fontSize: 13),
+                              ),
+                            ),
+                          )),
+                    const SizedBox(height: 8),
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF2EA043),
+                        foregroundColor: Colors.white,
+                      ),
+                      onPressed: () {
+                        _triggerFireworks(rewardStars);
+                        _persistMessage('kid', '🧩 Completed Sequence: $title (+$rewardStars ⭐)', starsDelta: rewardStars);
+                        _speakAndAppend('Shabash Champ! Sahi order mein laga diya! +$rewardStars ⭐ mile!');
+                        _loadNextItem();
+                      },
+                      icon: const Icon(Icons.check_circle_outline, size: 18),
+                      label: Text('Done (+$rewardStars ⭐) 👉'),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ] else if (renderType == 'story_scene')
             _buildStoryScenes(idx, msg, item)
-          else if (renderType == 'yes_no_card')
-            Row(
-              children: [
-                Expanded(
-                  child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF2EA043),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+          else if (renderType == 'yes_no_card') ...[
+            Builder(
+              builder: (_) {
+                final yesLabel = (item['yesLabel'] ?? 'YES').toString();
+                final noLabel = (item['noLabel'] ?? 'NO').toString();
+                final correctIsYes = item['correctIsYes'] != false;
+                final expectedLabel = answer.isNotEmpty ? answer : (correctIsYes ? yesLabel : noLabel);
+                return Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF2EA043),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: answered
+                            ? null
+                            : () => _onQuizOptionTap(idx, yesLabel, expectedLabel),
+                        icon: const Icon(Icons.thumb_up_alt_rounded, size: 18),
+                        label: Text(yesLabel, maxLines: 1, overflow: TextOverflow.ellipsis),
                       ),
                     ),
-                    onPressed: answered
-                        ? null
-                        : () => _onQuizOptionTap(idx, 'Yes', answer),
-                    icon: const Icon(Icons.thumb_up_alt_rounded, size: 18),
-                    label: const Text('YES'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFDA3633),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFFDA3633),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: answered
+                            ? null
+                            : () => _onQuizOptionTap(idx, noLabel, expectedLabel),
+                        icon: const Icon(Icons.thumb_down_alt_rounded, size: 18),
+                        label: Text(noLabel, maxLines: 1, overflow: TextOverflow.ellipsis),
                       ),
                     ),
-                    onPressed: answered
-                        ? null
-                        : () => _onQuizOptionTap(idx, 'No', answer),
-                    icon: const Icon(Icons.thumb_down_alt_rounded, size: 18),
-                    label: const Text('NO'),
-                  ),
-                ),
-              ],
-            )
+                  ],
+                );
+              },
+            ),
+          ]
           else if (renderType == 'drawing_card')
             Container(
               padding: const EdgeInsets.all(12),
@@ -1753,7 +2167,8 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
                   _messages.value = list;
                   _triggerFireworks(rewardStars);
                   _persistMessage('kid', '💡 Revealed Riddle: $title (+$rewardStars ⭐)', starsDelta: rewardStars);
-                  if (explanation.isNotEmpty) _speakNeural(explanation);
+                  final speakText = explanation.isNotEmpty ? explanation : answer;
+                  if (speakText.isNotEmpty) _speakNeural(speakText);
                 },
                 icon: const Icon(Icons.lightbulb_outline, size: 18),
                 label: const Text('Tap to Reveal Answer!'),
@@ -1797,20 +2212,25 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
               children: options.map((opt) {
                 final label = opt['label'] ?? '';
                 final isChosen = msg['chosen'] == label;
+                final isCorrectOpt = answer.isNotEmpty && label.trim().toLowerCase() == answer.trim().toLowerCase();
+                final btnColor = answered
+                    ? (isChosen
+                        ? (isCorrectOpt ? const Color(0xFF2EA043) : const Color(0xFFDA3633))
+                        : (isCorrectOpt ? const Color(0xFF1F6F37) : const Color(0xFF21262D)))
+                    : const Color(0xFF21262D);
+                final borderColor = answered
+                    ? (isChosen
+                        ? (isCorrectOpt ? const Color(0xFF2EA043) : const Color(0xFFDA3633))
+                        : (isCorrectOpt ? const Color(0xFF2EA043) : const Color(0xFF30363D)))
+                    : const Color(0xFF30363D);
                 return ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: answered && isChosen
-                        ? const Color(0xFF2EA043)
-                        : const Color(0xFF21262D),
+                    backgroundColor: btnColor,
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
-                      side: BorderSide(
-                        color: answered && isChosen
-                            ? const Color(0xFF2EA043)
-                            : const Color(0xFF30363D),
-                      ),
+                      side: BorderSide(color: borderColor),
                     ),
                   ),
                   onPressed: answered
@@ -1826,29 +2246,119 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
                 );
               }).toList(),
             ),
-          ] else
-            Row(
-              children: [
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF238636),
-                    foregroundColor: Colors.white,
-                  ),
-                  onPressed: () {
-                    _triggerFireworks(rewardStars);
-                    _persistMessage('kid', '✅ Completed Card: $title (+$rewardStars ⭐)', starsDelta: rewardStars);
-                    _loadNextItem();
-                  },
-                  icon: const Icon(Icons.check_circle_outline, size: 18),
-                  label: Text('Got it! (+$rewardStars ⭐)'),
-                ),
-                const SizedBox(width: 8),
-                OutlinedButton(
-                  onPressed: () => _loadNextItem(),
-                  child: const Text('Next 👉'),
-                ),
-              ],
+          ] else if ((item['category'] ?? '').toString() == 'calendar' ||
+              (item['category'] ?? '').toString() == 'clock_lesson' ||
+              (item['category'] ?? '').toString() == 'reading_word') ...[
+            Builder(
+              builder: (_) {
+                final cat = (item['category'] ?? '').toString();
+                final accent = cat == 'clock_lesson'
+                    ? const Color(0xFFFFD166)
+                    : (cat == 'calendar' ? const Color(0xFF58A6FF) : const Color(0xFF80ED99));
+                final icon = cat == 'clock_lesson' ? '🕒' : (cat == 'calendar' ? '📅' : '🔤');
+                final label = cat == 'clock_lesson'
+                    ? 'Time Lesson'
+                    : (cat == 'calendar' ? 'Calendar Explorer' : 'Phonics Word');
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF1F2937),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: accent),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('$icon $label', style: TextStyle(color: accent, fontWeight: FontWeight.w700, fontSize: 12)),
+                          const SizedBox(height: 4),
+                          Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15)),
+                          if ((item['subtitle'] ?? '').toString().trim().isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Text((item['subtitle'] ?? '').toString(), style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2EA043), foregroundColor: Colors.white),
+                          onPressed: () {
+                            _triggerFireworks(rewardStars);
+                            _persistMessage('kid', '$icon Learned $label: $title (+$rewardStars ⭐)', starsDelta: rewardStars);
+                            _loadNextItem();
+                          },
+                          icon: const Icon(Icons.check_circle_outline, size: 16),
+                          label: Text('Got it! (+$rewardStars ⭐)'),
+                        ),
+                      ],
+                    ),
+                  ],
+                );
+              },
             ),
+          ] else ...[
+            Builder(
+              builder: (_) {
+                final unlocked = msg['spokenUnlocked'] == true;
+                final kw = _extractSpeakKeyword(item);
+                if (!unlocked) {
+                  return Row(
+                    children: [
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: _isListening ? const Color(0xFFFF4D6D) : const Color(0xFF4F46E5),
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                        onPressed: _toggleMicListening,
+                        icon: Icon(_isListening ? Icons.mic : Icons.mic_none_rounded, size: 18),
+                        label: Text(_isListening ? 'Listening... Bolo "$kw"' : '🎙️ Bolo "$kw"'),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Bolne par Got it unlock hoga!',
+                        style: const TextStyle(color: Color(0xFF8B949E), fontSize: 11.5),
+                      ),
+                    ],
+                  );
+                }
+                return Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF238636),
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      onPressed: () {
+                        _triggerFireworks(rewardStars);
+                        _persistMessage('kid', '✅ Completed Card: $title (+$rewardStars ⭐)', starsDelta: rewardStars);
+                        _loadNextItem();
+                      },
+                      icon: const Icon(Icons.check_circle_outline, size: 18),
+                      label: Text('Got it! (+$rewardStars ⭐)'),
+                    ),
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: const BorderSide(color: Color(0xFF38BDF8)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      onPressed: () => _loadNextItem(),
+                      child: const Text('Next 👉'),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ],
           if ((item['id'] ?? '').toString().isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 10),
@@ -1926,16 +2436,124 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
     final scenes = ((item['scenes'] as List?) ?? [])
         .map((e) => Map<String, dynamic>.from(e as Map))
         .toList();
-    if (scenes.isEmpty) {
-      return ElevatedButton(
-        onPressed: () => _loadNextItem(),
-        child: const Text('Next Story 👉'),
+    final stage = (msg['storyStage'] ?? (scenes.isEmpty ? 'moral' : 'intro')).toString();
+    final coverImg = (item['imageUrl'] ?? (scenes.isNotEmpty ? (scenes[0]['imageUrl'] ?? '') : '')).toString();
+    final title = (item['title'] ?? 'Story').toString();
+    final summary = (item['summary'] ?? item['subtitle'] ?? '').toString().trim();
+    final moral = (item['moral'] ?? 'Hamesha sach bolo aur sabki madad karo!').toString().trim();
+    final rewardStars = item['rewardStars'] is int ? item['rewardStars'] as int : 3;
+
+    // Stage 1: Main Cover + Story Intro + Start Story button (1 image only)
+    if (stage == 'intro') {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (coverImg.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image.network(
+                  coverImg.startsWith('http') ? coverImg : '${widget.apiBaseUrl}$coverImg',
+                  height: 155,
+                  width: double.infinity,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                ),
+              ),
+            ),
+          Text(
+            summary.isNotEmpty ? summary : 'Chalo "$title" ki ek mazedar kahani sunte hain!',
+            style: const TextStyle(color: Color(0xFFE2E8F0), fontSize: 13.5, height: 1.4),
+          ),
+          const SizedBox(height: 10),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF6366F1),
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            onPressed: () {
+              final list = List<Map<String, dynamic>>.from(_messages.value);
+              list[idx] = {...msg, 'storyStage': scenes.isNotEmpty ? 'scenes' : 'moral', 'sceneIndex': 0};
+              _messages.value = list;
+              if (scenes.isNotEmpty) {
+                final firstNar = (scenes[0]['narrationHi'] ?? scenes[0]['narrationEn'] ?? scenes[0]['narration'] ?? '').toString();
+                if (firstNar.isNotEmpty) _speakNeural(firstNar);
+              }
+            },
+            icon: const Icon(Icons.play_arrow_rounded),
+            label: const Text('📖 Start Story ▶'),
+          ),
+        ],
       );
     }
+
+    // Stage 3: Moral Card after Scene 3 / last scene
+    if (stage == 'moral' || scenes.isEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [Color(0xFF3B2F0B), Color(0xFF1E1B4B)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFFFBBF24), width: 1.3),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  '🌟 Moral of the Story (Seekh)',
+                  style: TextStyle(color: Color(0xFFFDE047), fontWeight: FontWeight.w800, fontSize: 13.5),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  moral,
+                  style: const TextStyle(color: Colors.white, fontSize: 14, height: 1.4),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerRight,
+            child: ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF238636),
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              onPressed: () {
+                _triggerFireworks(rewardStars);
+                _persistMessage(
+                  'kid',
+                  '📖 Completed Story: $title (+$rewardStars ⭐)',
+                  starsDelta: rewardStars,
+                  msgType: 'story_card',
+                  payloadJson: jsonEncode({'title': title, 'moral': moral, 'scenes': scenes, 'completed': true}),
+                );
+                _loadNextItem();
+              },
+              icon: const Icon(Icons.star_rounded, size: 18),
+              label: Text('Next 👉 (+$rewardStars ⭐)'),
+            ),
+          ),
+        ],
+      );
+    }
+
+    // Stage 2: Scene 1 .. N (only current scene image, no cover duplicate)
     final sceneIdx = (msg['sceneIndex'] is int ? msg['sceneIndex'] as int : 0)
         .clamp(0, scenes.length - 1);
     final scene = scenes[sceneIdx];
     final sceneImg = (scene['imageUrl'] ?? '').toString();
+    final sceneTitle = (scene['sceneTitle'] ?? '').toString().trim();
     final narration = (scene['narrationHi'] ??
             scene['narrationEn'] ??
             scene['narration'] ??
@@ -1965,8 +2583,8 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
             ),
           ),
         Text(
-          'Scene ${sceneIdx + 1} / ${scenes.length}',
-          style: const TextStyle(color: Color(0xFF58A6FF), fontSize: 12),
+          'Scene ${sceneIdx + 1} / ${scenes.length}${sceneTitle.isNotEmpty ? ' • $sceneTitle' : ''}',
+          style: const TextStyle(color: Color(0xFF58A6FF), fontSize: 12, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 6),
         Text(
@@ -1978,51 +2596,37 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             TextButton(
-              onPressed: sceneIdx > 0
-                  ? () {
-                      final list =
-                          List<Map<String, dynamic>>.from(_messages.value);
-                      list[idx] = {
-                        ...msg,
-                        'sceneIndex': sceneIdx - 1,
-                      };
-                      _messages.value = list;
-                    }
-                  : null,
-              child: const Text('◀ Prev'),
+              onPressed: () {
+                final list = List<Map<String, dynamic>>.from(_messages.value);
+                if (sceneIdx > 0) {
+                  list[idx] = {...msg, 'sceneIndex': sceneIdx - 1};
+                } else {
+                  list[idx] = {...msg, 'storyStage': 'intro'};
+                }
+                _messages.value = list;
+              },
+              child: Text(sceneIdx > 0 ? '◀ Prev' : '◀ Cover'),
             ),
             ElevatedButton(
               onPressed: () {
+                final list = List<Map<String, dynamic>>.from(_messages.value);
                 if (sceneIdx + 1 < scenes.length) {
-                  final list =
-                      List<Map<String, dynamic>>.from(_messages.value);
-                  list[idx] = {
-                    ...msg,
-                    'sceneIndex': sceneIdx + 1,
-                  };
+                  list[idx] = {...msg, 'sceneIndex': sceneIdx + 1};
                   _messages.value = list;
-                  final nextNarration =
-                      (scenes[sceneIdx + 1]['narration'] ?? '').toString();
+                  final nextNarration = (scenes[sceneIdx + 1]['narrationHi'] ??
+                          scenes[sceneIdx + 1]['narrationEn'] ??
+                          scenes[sceneIdx + 1]['narration'] ??
+                          '')
+                      .toString();
                   if (nextNarration.isNotEmpty) _speakNeural(nextNarration);
                 } else {
-                  _triggerFireworks(3);
-                  _persistMessage(
-                    'kid',
-                    '📖 Completed Story: ${(item['title'] ?? 'Story').toString()} (+3 ⭐)',
-                    starsDelta: 3,
-                    msgType: 'story_card',
-                    payloadJson: jsonEncode({
-                      'title': (item['title'] ?? 'Story').toString(),
-                      'moral': (item['moral'] ?? '').toString(),
-                      'scenes': scenes,
-                      'completed': true,
-                    }),
-                  );
-                  _loadNextItem();
+                  list[idx] = {...msg, 'storyStage': 'moral'};
+                  _messages.value = list;
+                  _speakNeural('Moral of the story: $moral');
                 }
               },
               child: Text(
-                sceneIdx + 1 < scenes.length ? 'Next ▶' : 'Finish (+3 ⭐)',
+                sceneIdx + 1 < scenes.length ? 'Next ▶' : '🌟 Moral Dekhein ▶',
               ),
             ),
           ],
@@ -2082,13 +2686,15 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
       );
     }
 
-    const chips = [
-      ('👋 Namaste', 'Namaste'),
-      ('🦁 Lion', 'lion'),
-      ('🍎 Apple', 'apple'),
-      ('🎁 Mystery', 'mystery'),
-      ('👉 Next', 'next'),
-    ];
+    final chips = _dynamicQuickChips.isNotEmpty
+        ? _dynamicQuickChips.map((c) => (c['label'] ?? '', c['value'] ?? '')).toList()
+        : const [
+            ('🎯 Quiz', 'Quiz khelein'),
+            ('📖 Story', 'Kahani sunao'),
+            ('🧩 Puzzle', 'Puzzle khelein'),
+            ('🎁 Mystery', 'mystery'),
+            ('👉 Next', 'next'),
+          ];
     return SizedBox(
       height: 42,
       child: ListView.separated(
@@ -2129,25 +2735,7 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
                 _isListening ? Icons.mic : Icons.mic_none_rounded,
                 color: _isListening ? const Color(0xFFFF4D6D) : const Color(0xFF8B949E),
               ),
-              onPressed: () async {
-                if (_isListening) {
-                  await _stt.stop();
-                  if (mounted) setState(() => _isListening = false);
-                  return;
-                }
-                final ok = await _stt.initialize();
-                if (!ok || !mounted) return;
-                setState(() => _isListening = true);
-                await _stt.listen(
-                  onResult: (res) {
-                    _inputCtrl.text = res.recognizedWords;
-                    if (res.finalResult && res.recognizedWords.trim().isNotEmpty) {
-                      setState(() => _isListening = false);
-                      _handleUserText(res.recognizedWords);
-                    }
-                  },
-                );
-              },
+              onPressed: _toggleMicListening,
             ),
             Expanded(
               child: TextField(

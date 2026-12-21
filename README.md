@@ -84,6 +84,11 @@ Parents can customize the child's name, age, city, preferred language (**Hinglis
 |---|---|
 | ![Parent & Kid Profile](screenshots/app/WhatsApp%20Image%202026-12-16%20at%2022.50.05%20(2).jpeg) | ![Buddy & Parental Controls](screenshots/app/WhatsApp%20Image%202026-12-16%20at%2022.50.05%20(1).jpeg) |
 
+### 7. Interactive Puruva AI Chat & Dynamic Choice Card
+Inside chat, kids get story cards with a **Start Story** button, timestamps on messages, quick chips (*Quiz*, *Story*, *Puzzle*, *Mystery*), and a dynamic **Aaj kya karein?** choice card where they can either tap an option or speak using the mic.
+
+![Puruva AI Chat & Dynamic Choice Card](screenshots/puruva_chat_dynamic_choice.png)
+
 ---
 
 ## Web Admin & Telemetry Showcase
@@ -137,6 +142,24 @@ Voice (`ai-agent/agent.py`) aur Text (`ai-agent/text_chat_server.py`) dono ek hi
 3. **`study_evaluator` Node:** Sahi jawab par praise + star, galat jawab par gentle hint + retry, aur smart kid-pacing (accuracy ke hisaab se group size `2..10` adjust).
 4. **`llm_response` Node:** Channel-aware (`voice` vs `text`) response generate karta hai.
 
+### API Documentation (Swagger & OpenAPI)
+- **Swagger UI:** `http://localhost:5063/swagger` (`http://localhost:5063/swagger/index.html`)
+- **OpenAPI JSON:** `http://localhost:5063/swagger/v1/swagger.json`
+- *(Enabled when `ENABLE_SWAGGER` is not `false` in `api_puruva/Program.cs`.)*
+
+### Login, Refresh Token & Session Control
+- **Login (`POST /api/auth/verify-otp` / `POST /api/auth/admin-login`):**
+  - Sends a short-lived JWT access token (`token`) and sets an `HttpOnly` refresh cookie (`puruva_refresh`).
+  - Saves device info (`device_id`, `platform`, `os_version`, `browser_name`, `app_version`, `device_model`, `ip_address`) in PostgreSQL (`user_refresh_tokens`) and marks the session active in Redis (`puruva:sid:{sid}`).
+- **Every API Request:**
+  - Checks `puruva:sid:{sid}` in Redis (`<1ms`) so multiple load-balanced API servers share the same session state.
+- **Refresh (`POST /api/auth/refresh-token`):**
+  - Verifies the `puruva_refresh` cookie and `X-Device-Id` match. If the device ID does not match, the session is revoked right away.
+  - Rotates the cookie, increments `refresh_count`, and updates `last_refreshed_at`.
+- **Force Logout & Expiry Control:**
+  - `POST /api/auth/logout` or `POST /api/admin/sessions/{id}/revoke` deletes `puruva:sid:{id}` from Redis immediately, so the user's very next API call gets `401`.
+  - Admin can view all sessions (`50/page` with filters) via `GET /api/admin/sessions` and extend expiry via `POST /api/admin/sessions/{id}/extend`.
+
 ```text
 Child (Flutter App: Voice / Tap)
    │
@@ -178,6 +201,8 @@ Child (Flutter App: Voice / Tap)
 
 ## Quick Start (Docker + Flutter)
 
+![Docker Containers Running](screenshots/docker_containers.jpg)
+
 ### 1. Start Backend Stack
 ```powershell
 docker compose up -d --build
@@ -217,3 +242,42 @@ adb install -r build\app\outputs\flutter-apk\app-debug.apk
 - **Observability & Evaluation**:
   - `system_error_logs` via `ai-agent/core/observability.py` + `/api/admin/system-logs`
   - `ai_session_evaluations` via `/api/admin/evaluations` (accuracy, STT score, tool-sync score, P95 latency)
+
+---
+
+## How Voice + Chat Sync & Dynamic Bottom Sheets Work
+
+Both Voice Call (LiveKit) and Text Chat (`KidsChatRoomScreen`) now share the same LangGraph flow, language lock, safety guard, and interactive bottom sheet format.
+
+### 1. Unified LangGraph Flow (`ai-agent/orchestrator/study_graph.py`)
+When a child speaks or types, the message goes through these simple steps:
+1. **Safety & Input Check** (`safety_and_modality`): Blocks unsafe words before any LLM call and checks whether the current step expects voice, tap, or text (`speak_only`, `click_only`, `type_only`, or `any`).
+2. **Answer Cache** (`cache_lookup`): Checks cached answers first (controlled live by the Admin `llmCacheEnabled` toggle).
+3. **Intent & 768-d RAG** (`intent_and_rag`): Uses `intfloat/multilingual-e5-base` embeddings + `HybridReranker` (using Admin `ragMinScore`) and routes to the right node:
+   - Study packs (alphabets, varnamala, maths, tables, puzzles, quizzes, habits, clock, calendar, etc.)
+   - Games (`game_master` with replies for good moves, interesting moments, and gentle encouragement on loss)
+   - Stories (`story_narrator`), Drawing (`drawing_coach`), Mystery Box (`mystery_box`), or casual talk (`school_chat` / `park_chat`).
+   - Saying `"band karo"`, `"stop"`, `"naya topic"`, or `"kuch aur"` cleanly exits the active study topic and clears Redis state so the child is never stuck.
+4. **MCP Tools & Teacher LLM** (`mcp_tool_executor` -> `teacher_persona_llm`): Runs the matching MCP tool and builds a warm teacher reply in the child's saved language (`Hinglish`, `Hindi`, or `English`). Short replies like `"yes"` or `"ok"` never switch a Hinglish profile into pure English.
+5. **Grounding & Dynamic Choice Guard** (`grounding_guard`): Cleans unsafe links/code, checks RAG overlap, and whenever Puruva asks a choice question (like *"Kahani sunein ya quiz khelein?"*), automatically attaches a `dynamic_choice` bottom sheet payload.
+
+### 2. Universal AI Dynamic Bottom Sheet (`interactive_sheet`)
+- **In Voice Calls:** Sent over LiveKit DataChannel and opened inside `DynamicInteractiveBottomSheet` (`dynamic_choice` emoji cards + 35+ study/game/story/drawing views). The child can tap a card or speak the answer.
+- **In Text Chat:** Returned from `POST /api/kids/chat/ai-reply`, saved to `ai_call_message` (`msg_type = 'interactive_sheet'`), and shown as clickable option cards directly inside chat (plus an **Open Sheet** button and dynamic quick chips).
+- **No Duplicate Messages:** Chat checks `aiMessageId`, `studyCardMessageId`, and `interactiveSheetMessageId` against already-loaded SignalR IDs before adding any bubble.
+
+### 3. Running All Tests
+```powershell
+# Python AI-Agent unit & LangGraph tests
+cd ai-agent
+.\venv\Scripts\python.exe -m pytest tests/ -v
+
+# .NET 9 API tests
+cd ..
+dotnet test api_puruva.Tests\PruvaVoice.Api.Tests.csproj --configuration Release
+
+# Flutter static analysis & web build
+cd flutter_puruva_kids
+flutter analyze
+flutter build web --no-tree-shake-icons
+```

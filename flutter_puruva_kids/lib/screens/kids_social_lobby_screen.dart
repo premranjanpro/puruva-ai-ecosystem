@@ -1,5 +1,9 @@
+import 'dart:async';
+import 'dart:math';
 import 'package:flutter/material.dart';
+import '../games/memory_match/memory_match_game.dart';
 import '../services/kids_social_service.dart';
+import '../services/signalr_service.dart';
 import 'kids_buddy_call_screen.dart';
 
 /// Safe Kids Social Lobby:
@@ -26,20 +30,105 @@ class _KidsSocialLobbyScreenState extends State<KidsSocialLobbyScreen>
   bool _isSearching = false;
   String _statusMsg = '';
   List<KidsFriend> _friends = [];
+  StreamSubscription<Map<String, dynamic>>? _inviteSub;
+  StreamSubscription<Map<String, dynamic>>? _acceptSub;
+  StreamSubscription<Map<String, dynamic>>? _matchSub;
 
   @override
   void initState() {
     super.initState();
     _tabCtrl = TabController(length: 2, vsync: this, initialIndex: widget.initialTab.clamp(0, 1));
     _loadFriends();
+    final sr = SignalRService();
+    _inviteSub = sr.gameInviteReceivedStream.listen(_onGameInviteReceived);
+    _acceptSub = sr.gameInviteAcceptedStream.listen(_onGameInviteAccepted);
+    _matchSub = sr.kidsMatchFoundStream.listen((data) {
+      if (!mounted) return;
+      final session = KidsMatchResult.fromJson(data);
+      Navigator.push(context, MaterialPageRoute(builder: (_) => KidsBuddyCallScreen(session: session)));
+    });
   }
 
   @override
   void dispose() {
+    _inviteSub?.cancel();
+    _acceptSub?.cancel();
+    _matchSub?.cancel();
     _tabCtrl.dispose();
     _friendIdCtrl.dispose();
     _friendNameCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _sendGameInvite(KidsFriend f) async {
+    final seed = Random().nextInt(999999);
+    final roomId = 'game_${DateTime.now().millisecondsSinceEpoch}_$seed';
+    await SignalRService().joinGameRoom(roomId);
+    await SignalRService().sendGameInvite(
+      recipientUserId: f.friendUserId,
+      gameId: 'memory_match',
+      gameTitle: 'Memory Match',
+      roomId: roomId,
+      seed: seed,
+    );
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('🎮 Invite sent to ${f.friendName}! Waiting to accept...')),
+      );
+    }
+  }
+
+  void _onGameInviteReceived(Map<String, dynamic> data) {
+    if (!mounted) return;
+    final callerId = (data['callerUserId'] ?? '').toString();
+    final roomId = (data['roomId'] ?? '').toString();
+    final gameId = (data['gameId'] ?? 'memory_match').toString();
+    final gameTitle = (data['gameTitle'] ?? 'Memory Match').toString();
+    final seed = (data['seed'] is num) ? (data['seed'] as num).toInt() : 42;
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1E293B),
+        title: const Text('🎮 Game Invite!', style: TextStyle(color: Colors.white)),
+        content: Text('Aapka friend $gameTitle khelna chahta hai!', style: const TextStyle(color: Colors.white70)),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              SignalRService().respondGameInvite(callerUserId: callerId, roomId: roomId, gameId: gameId, seed: seed, accepted: false);
+            },
+            child: const Text('Later', style: TextStyle(color: Colors.white54)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981)),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              await SignalRService().respondGameInvite(callerUserId: callerId, roomId: roomId, gameId: gameId, seed: seed, accepted: true);
+              if (!mounted) return;
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => MemoryMatchScreen(roomId: roomId, opponentName: 'Buddy', seed: seed),
+                ),
+              );
+            },
+            child: const Text('Play Now!'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _onGameInviteAccepted(Map<String, dynamic> data) {
+    if (!mounted) return;
+    final roomId = (data['roomId'] ?? '').toString();
+    final seed = (data['seed'] is num) ? (data['seed'] as num).toInt() : 42;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => MemoryMatchScreen(roomId: roomId, opponentName: 'Buddy', seed: seed),
+      ),
+    );
   }
 
   Future<void> _loadFriends() async {
@@ -67,8 +156,21 @@ class _KidsSocialLobbyScreenState extends State<KidsSocialLobbyScreen>
         );
       } else {
         setState(() {
-          _isSearching = false;
-          _statusMsg = 'You are in the safe queue! Ask a friend to join $_ageBand or try again in a moment.';
+          _statusMsg = 'Finding buddy in $_ageBand... AI Bot joins in 8s if no buddy is online!';
+        });
+        Future.delayed(const Duration(seconds: 8), () {
+          if (!mounted || !_isSearching) return;
+          setState(() => _isSearching = false);
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => MemoryMatchScreen(
+                roomId: 'bot_${DateTime.now().millisecondsSinceEpoch}',
+                opponentName: 'Puruva Bot',
+                seed: DateTime.now().millisecond,
+              ),
+            ),
+          );
         });
       }
     } catch (e) {
@@ -230,9 +332,20 @@ class _KidsSocialLobbyScreenState extends State<KidsSocialLobbyScreen>
                     leading: const CircleAvatar(child: Text('🧸')),
                     title: Text(f.friendName, style: const TextStyle(color: Colors.white)),
                     subtitle: Text(f.friendUserId, style: const TextStyle(color: Colors.white38, fontSize: 11)),
-                    trailing: IconButton(
-                      icon: const Icon(Icons.videocam_rounded, color: Color(0xff34d399)),
-                      onPressed: () => _callFriend(f),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: 'Play 2-Player Game',
+                          icon: const Icon(Icons.sports_esports_rounded, color: Color(0xfffbbf24)),
+                          onPressed: () => _sendGameInvite(f),
+                        ),
+                        IconButton(
+                          tooltip: 'Video Call',
+                          icon: const Icon(Icons.videocam_rounded, color: Color(0xff34d399)),
+                          onPressed: () => _callFriend(f),
+                        ),
+                      ],
                     ),
                   )),
             ],

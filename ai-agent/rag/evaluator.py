@@ -12,24 +12,25 @@ GOLDEN_EVAL_SET: List[Dict[str, str]] = [
 ]
 
 
-def evaluate_rag(retriever: Any, top_k: int = 3) -> Dict[str, Any]:
+def evaluate_rag(retriever: Any, top_k: int = 3, eval_set: List[Dict[str, str]] | None = None) -> Dict[str, Any]:
+    cases = eval_set if eval_set is not None else GOLDEN_EVAL_SET
     hits = 0
     mrr_sum = 0.0
     score_sum = 0.0
     details: List[Dict[str, Any]] = []
 
-    for case in GOLDEN_EVAL_SET:
+    for case in cases:
         q = case["query"]
         kw = case["expected_keyword"].lower()
         rr = retriever.retrieve_with_rerank(q, category="kids", stage1_k=10, final_k=top_k, min_score=0.10)
-        reranked = rr.get("reranked") or []
+        selected = rr.get("selected") or rr.get("reranked") or []
 
         rank = 0
         top_score = 0.0
-        for idx, item in enumerate(reranked, start=1):
+        for idx, item in enumerate(selected[:top_k], start=1):
             if idx == 1:
                 top_score = float(item.get("rerank_score", 0.0) or 0.0)
-            blob = f"{item.get('title', '')} {item.get('text', '')}".lower()
+            blob = f"{item.get('title', '')} {item.get('text', '')} {item.get('text_preview', '')}".lower()
             if kw in blob and rank == 0:
                 rank = idx
 
@@ -46,17 +47,17 @@ def evaluate_rag(retriever: Any, top_k: int = 3) -> Dict[str, Any]:
             "top_score": round(top_score, 4),
             "citations": [
                 {
-                    "item_id": x.get("item_id") or x.get("id", ""),
+                    "item_id": x.get("item_id") or x.get("doc_id") or x.get("id", ""),
                     "title": x.get("title", ""),
                     "rerank_score": x.get("rerank_score", 0),
                 }
-                for x in reranked
+                for x in selected[:top_k]
             ],
         })
 
-    n = max(1, len(GOLDEN_EVAL_SET))
+    n = max(1, len(cases))
     return {
-        "total_queries": len(GOLDEN_EVAL_SET),
+        "total_queries": len(cases),
         "hit_at_3": round(hits / n, 4),
         "mrr": round(mrr_sum / n, 4),
         "avg_top_rerank_score": round(score_sum / n, 4),

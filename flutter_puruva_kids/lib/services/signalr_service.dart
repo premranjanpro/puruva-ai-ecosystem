@@ -36,8 +36,72 @@ class SignalRService {
   Function(String senderId, bool isTyping)? onUserTyping;
   final StreamController<Map<String, dynamic>> _kidsTimelineCtrl =
       StreamController<Map<String, dynamic>>.broadcast();
+  final StreamController<Map<String, dynamic>> _gameInviteCtrl =
+      StreamController<Map<String, dynamic>>.broadcast();
+  final StreamController<Map<String, dynamic>> _gameInviteAcceptedCtrl =
+      StreamController<Map<String, dynamic>>.broadcast();
+  final StreamController<Map<String, dynamic>> _gameInviteDeclinedCtrl =
+      StreamController<Map<String, dynamic>>.broadcast();
+  final StreamController<Map<String, dynamic>> _gameEventCtrl =
+      StreamController<Map<String, dynamic>>.broadcast();
+  final StreamController<Map<String, dynamic>> _kidsMatchFoundCtrl =
+      StreamController<Map<String, dynamic>>.broadcast();
+  final StreamController<Map<String, dynamic>> _incomingFriendCallCtrl =
+      StreamController<Map<String, dynamic>>.broadcast();
 
   Stream<Map<String, dynamic>> get kidsTimelineStream => _kidsTimelineCtrl.stream;
+  Stream<Map<String, dynamic>> get gameInviteReceivedStream => _gameInviteCtrl.stream;
+  Stream<Map<String, dynamic>> get gameInviteAcceptedStream => _gameInviteAcceptedCtrl.stream;
+  Stream<Map<String, dynamic>> get gameInviteDeclinedStream => _gameInviteDeclinedCtrl.stream;
+  Stream<Map<String, dynamic>> get gameEventStream => _gameEventCtrl.stream;
+  Stream<Map<String, dynamic>> get kidsMatchFoundStream => _kidsMatchFoundCtrl.stream;
+  Stream<Map<String, dynamic>> get incomingFriendCallStream => _incomingFriendCallCtrl.stream;
+
+  Future<void> joinGameRoom(String roomId) async {
+    try {
+      await _connection?.invoke('JoinGameRoom', args: [roomId]);
+    } catch (_) {}
+  }
+
+  Future<void> leaveGameRoom(String roomId) async {
+    try {
+      await _connection?.invoke('LeaveGameRoom', args: [roomId]);
+    } catch (_) {}
+  }
+
+  Future<void> sendGameInvite({
+    required String recipientUserId,
+    required String gameId,
+    required String gameTitle,
+    required String roomId,
+    required int seed,
+  }) async {
+    try {
+      await _connection?.invoke('SendGameInvite', args: [recipientUserId, gameId, gameTitle, roomId, seed]);
+    } catch (_) {}
+  }
+
+  Future<void> respondGameInvite({
+    required String callerUserId,
+    required String roomId,
+    required String gameId,
+    required int seed,
+    required bool accepted,
+  }) async {
+    try {
+      await _connection?.invoke('RespondGameInvite', args: [callerUserId, roomId, gameId, seed, accepted]);
+    } catch (_) {}
+  }
+
+  Future<void> sendGameEvent({
+    required String roomId,
+    required String eventType,
+    required Map<String, dynamic> payload,
+  }) async {
+    try {
+      await _connection?.invoke('SendGameEvent', args: [roomId, eventType, payload]);
+    } catch (_) {}
+  }
   bool get isConnected => _connection?.state == HubConnectionState.Connected;
 
   HubConnection? get connection => _connection;
@@ -135,6 +199,36 @@ class SignalRService {
         if (arguments.first is Map) {
           _kidsTimelineCtrl.add(Map<String, dynamic>.from(arguments.first as Map));
         }
+      });
+
+      _connection!.on('gameInviteReceived', (arguments) {
+        if (arguments == null || arguments.isEmpty || arguments.first is! Map) return;
+        _gameInviteCtrl.add(Map<String, dynamic>.from(arguments.first as Map));
+      });
+
+      _connection!.on('gameInviteAccepted', (arguments) {
+        if (arguments == null || arguments.isEmpty || arguments.first is! Map) return;
+        _gameInviteAcceptedCtrl.add(Map<String, dynamic>.from(arguments.first as Map));
+      });
+
+      _connection!.on('gameInviteDeclined', (arguments) {
+        if (arguments == null || arguments.isEmpty || arguments.first is! Map) return;
+        _gameInviteDeclinedCtrl.add(Map<String, dynamic>.from(arguments.first as Map));
+      });
+
+      _connection!.on('gameEvent', (arguments) {
+        if (arguments == null || arguments.isEmpty || arguments.first is! Map) return;
+        _gameEventCtrl.add(Map<String, dynamic>.from(arguments.first as Map));
+      });
+
+      _connection!.on('KidsMatchFound', (arguments) {
+        if (arguments == null || arguments.isEmpty || arguments.first is! Map) return;
+        _kidsMatchFoundCtrl.add(Map<String, dynamic>.from(arguments.first as Map));
+      });
+
+      _connection!.on('IncomingFriendCall', (arguments) {
+        if (arguments == null || arguments.isEmpty || arguments.first is! Map) return;
+        _incomingFriendCallCtrl.add(Map<String, dynamic>.from(arguments.first as Map));
       });
 
       _connection!.on('AccountStatusChanged', (arguments) async {

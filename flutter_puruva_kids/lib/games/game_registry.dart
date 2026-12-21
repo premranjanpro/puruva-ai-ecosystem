@@ -5,6 +5,7 @@ import 'speak_shine/speak_shine_game.dart';
 import 'math_balloon/math_balloon_game.dart';
 import 'animal_sound/animal_sound_game.dart';
 import 'word_builder/word_builder_game.dart';
+import 'mini_games_pack.dart';
 
 abstract class BaseGame {
   String get id;
@@ -24,6 +25,16 @@ class GameRegistry {
     MathBalloonGame(),
     AnimalSoundGame(),
     WordBuilderGame(),
+    ColorDashGame(),
+    ShapeFinderGame(),
+    CountCrittersGame(),
+    FruitBasketGame(),
+    EmojiRiddleGame(),
+    OddOneOutGame(),
+    PatternPopGame(),
+    TableSprintGame(),
+    SpellingBeeGame(),
+    BuddyTicTacToeGame(),
   ];
 
   /// Register a new game dynamically at runtime

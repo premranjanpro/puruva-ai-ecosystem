@@ -53,11 +53,17 @@ class HybridReranker:
                     intent_bonus = 0.15
                     break
 
+            meta = cand.get("metadata") if isinstance(cand.get("metadata"), dict) else {}
+            item_id = str(cand.get("item_id") or meta.get("item_id") or doc_id)
+            title = str(cand.get("title") or meta.get("title") or "")
+
             rerank_score = round(min(1.0, (vec_score * 0.72) + (overlap * 0.18) + intent_bonus), 4)
 
             stage1_trace.append({
                 "rank_before": idx,
                 "doc_id": doc_id,
+                "item_id": item_id,
+                "title": title,
                 "source_type": stype,
                 "vector_score": round(vec_score, 4),
                 "text_preview": text[:140],
@@ -66,6 +72,8 @@ class HybridReranker:
                 **cand,
                 "rank_before": idx,
                 "doc_id": doc_id,
+                "item_id": item_id,
+                "title": title,
                 "source_type": stype,
                 "vector_score": round(vec_score, 4),
                 "rerank_score": rerank_score,
@@ -82,6 +90,8 @@ class HybridReranker:
                 "rank_before": item["rank_before"],
                 "rank_after": new_idx,
                 "doc_id": item["doc_id"],
+                "item_id": item["item_id"],
+                "title": item["title"],
                 "source_type": item["source_type"],
                 "vector_score": item["vector_score"],
                 "rerank_score": item["rerank_score"],

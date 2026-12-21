@@ -53,12 +53,8 @@ export function CommonClassificationFields({ form, setForm, taxonomy }) {
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(175px, 1fr))', gap: 8 }}>
         <div>
-          <label style={{ fontSize: 11, fontWeight: 600 }}>Title (EN)</label>
-          <input value={form.title_en || ''} onChange={(e) => setForm({ ...form, title_en: e.target.value })} style={iStyle} required />
-        </div>
-        <div>
-          <label style={{ fontSize: 11, fontWeight: 600 }}>Title (HI)</label>
-          <input value={form.title_hi || ''} onChange={(e) => setForm({ ...form, title_hi: e.target.value })} style={iStyle} />
+          <label style={{ fontSize: 11, fontWeight: 600 }}>Title</label>
+          <input value={form.title_en || form.title || ''} onChange={(e) => setForm({ ...form, title_en: e.target.value })} style={iStyle} required />
         </div>
         <div>
           <label style={{ fontSize: 11, fontWeight: 600 }}>Subject</label>

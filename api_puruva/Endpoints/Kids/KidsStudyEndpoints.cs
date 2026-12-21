@@ -26,6 +26,7 @@ public static class KidsStudyEndpoints
             string? course_id,
             string? language_code,
             string? tag_id,
+            string? group_key,
             string? q,
             IDbConnection db,
             IWebHostEnvironment env) =>
@@ -34,6 +35,10 @@ public static class KidsStudyEndpoints
             var (itemType, detailTable) = ResolveDomain(domain);
             if (string.IsNullOrEmpty(detailTable))
                 return Results.BadRequest(new { error = $"Unknown study domain: {domain}" });
+
+            var effectiveGroupKey = string.Equals(domain, "true_false", StringComparison.OrdinalIgnoreCase)
+                ? "true_false"
+                : group_key;
 
             var items = (await db.QueryAsync<dynamic>($@"
                 SELECT s.*, d.*,
@@ -48,10 +53,11 @@ public static class KidsStudyEndpoints
                   AND (@Diff IS NULL OR @Diff = '' OR s.difficulty = @Diff)
                   AND (@Course IS NULL OR @Course = '' OR s.course_id = @Course)
                   AND (@Lang IS NULL OR @Lang = '' OR s.language_code = @Lang)
+                  AND (@GKey IS NULL OR @GKey = '' OR s.group_key = @GKey)
                   AND (@Tag IS NULL OR @Tag = '' OR EXISTS (SELECT 1 FROM kids_content_tag_map m WHERE m.item_id = s.id AND m.tag_id = @Tag))
-                  AND (@Q IS NULL OR @Q = '' OR s.title_en ILIKE '%' || @Q || '%' OR s.title_hi ILIKE '%' || @Q || '%' OR s.group_name ILIKE '%' || @Q || '%')
+                  AND (@Q IS NULL OR @Q = '' OR s.title_en ILIKE '%' || @Q || '%' OR s.group_name ILIKE '%' || @Q || '%')
                 ORDER BY s.sort_order ASC, s.updated_at DESC",
-                new { ItemType = itemType, Subj = subject_id, Cat = category_id, AgeGrp = age_group_id, Diff = difficulty, Course = course_id, Lang = language_code, Tag = tag_id, Q = q })).ToList();
+                new { ItemType = itemType, Subj = subject_id, Cat = category_id, AgeGrp = age_group_id, Diff = difficulty, Course = course_id, Lang = language_code, GKey = effectiveGroupKey, Tag = tag_id, Q = q })).ToList();
 
             // Attach multi-scene children for stories
             if (itemType == "story" && items.Count > 0)
@@ -189,7 +195,7 @@ public static class KidsStudyEndpoints
     {
         return (domain ?? "").Trim().ToLowerInvariant() switch
         {
-            "quizzes" or "quiz" or "question" => ("quiz", "kids_quiz_detail"),
+            "quizzes" or "quiz" or "question" or "true_false" => ("quiz", "kids_quiz_detail"),
             "puzzles" or "puzzle" => ("puzzle", "kids_puzzle_detail"),
             "stories" or "story" => ("story", "kids_story_detail"),
             "drawings" or "drawing" or "drawing_sketch" => ("drawing_sketch", "kids_drawing_detail"),
@@ -243,7 +249,7 @@ public static class KidsStudyEndpoints
                 SubjId = Str(body, "subject_id"), CatId = Str(body, "category_id"), AgeGrp = Str(body, "age_group_id"),
                 AgeMin = ageMin, AgeMax = Math.Max(ageMin, ageMax), Diff = diff, CourseId = Str(body, "course_id"),
                 Lang = lang, GKey = Str(body, "group_key"), GName = Str(body, "group_name"),
-                TitleEn = Str(body, "title_en", Str(body, "title", id)), TitleHi = Str(body, "title_hi"),
+                TitleEn = Str(body, "title_en", Str(body, "title", id)), TitleHi = "",
                 Emoji = Str(body, "emoji", "🌟"), PersonaHint = Str(body, "ai_persona_hint"),
                 World = Str(body, "world_tag", "general"), Stars = Int(body, "reward_stars", 3),
                 Sort = Int(body, "sort_order", 10), Active = Bool(body, "is_active", true)

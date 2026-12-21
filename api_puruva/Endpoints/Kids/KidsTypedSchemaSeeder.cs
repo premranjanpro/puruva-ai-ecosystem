@@ -771,27 +771,41 @@ internal static class KidsTypedSchemaSeeder
 
         var tfCount = await db.ExecuteScalarAsync<int>(
             "SELECT COUNT(*)::int FROM kids_quiz_detail WHERE jsonb_array_length(options_json::jsonb) = 2");
-        if (tfCount == 0)
+        if (tfCount < 20)
         {
             var tfItems = new[]
             {
-                ("tf_01", "Sun rises in the East", "सूरज पूर्व दिशा से उगता है।", "Sahi ya Galat: Suraj poorab (East) disha se ugta hai?", 0, "Shabash! Sahi hai — Suraj hamesha East (Poorab) se ugta hai!"),
-                ("tf_02", "Elephant is smaller than an Ant", "हाथी चींटी से छोटा होता है।", "Sahi ya Galat: Haathi ek cheenti (ant) se chhota hota hai?", 1, "Galat! Haathi toh zameen par sabse bada jaanwar hota hai!"),
-                ("tf_03", "Rainbow has 7 colors", "इंद्रधनुष में 7 रंग होते हैं।", "Sahi ya Galat: Indradhanush (Rainbow) mein 7 rang hote hain?", 0, "Bilkul Sahi! VIBGYOR ke 7 pyare rang!"),
-                ("tf_04", "Fish can breathe underwater", "मछली पानी के अंदर सांस ले सकती है।", "Sahi ya Galat: Machhli paani ke andar apne gills se saans leti hai?", 0, "Sahi jawab! Machhli paani mein hi rehti hai!"),
-                ("tf_05", "Square has 5 sides", "वर्ग (Square) की 5 भुजाएँ होती हैं।", "Sahi ya Galat: Square (Chaukona) ki 5 sides hoti hain?", 1, "Galat! Square ki sirf 4 barabar sides hoti hain!"),
-                ("tf_06", "Milk gives us strong bones", "दूध पीने से हड्डियाँ मजबूत होती हैं।", "Sahi ya Galat: Doodh peene se hamari haddiyan mazboot hoti hain?", 0, "Bilkul Sahi! Doodh mein calcium hota hai!")
+                ("tf_01", "Sun rises in the East", "Sahi ya Galat: Suraj poorab (East) disha se ugta hai?", 0, "Shabash! Sahi hai — Suraj hamesha East (Poorab) se ugta hai!"),
+                ("tf_02", "Elephant is smaller than an Ant", "Sahi ya Galat: Haathi ek cheenti (ant) se chhota hota hai?", 1, "Galat! Haathi toh zameen par sabse bada jaanwar hota hai!"),
+                ("tf_03", "Rainbow has 7 colors", "Sahi ya Galat: Indradhanush (Rainbow) mein 7 rang hote hain?", 0, "Bilkul Sahi! VIBGYOR ke 7 pyare rang!"),
+                ("tf_04", "Fish can breathe underwater", "Sahi ya Galat: Machhli paani ke andar apne gills se saans leti hai?", 0, "Sahi jawab! Machhli paani mein hi rehti hai!"),
+                ("tf_05", "Square has 5 sides", "Sahi ya Galat: Square (Chaukona) ki 5 sides hoti hain?", 1, "Galat! Square ki sirf 4 barabar sides hoti hain!"),
+                ("tf_06", "Milk gives us strong bones", "Sahi ya Galat: Doodh peene se hamari haddiyan mazboot hoti hain?", 0, "Bilkul Sahi! Doodh mein calcium hota hai!"),
+                ("tf_07", "Moon is bigger than the Sun", "Sahi ya Galat: Chaand Suraj se bada hota hai?", 1, "Galat! Suraj Chaand se bahut bada hai — Chaand bas paas hai isliye bada dikhta hai!"),
+                ("tf_08", "Trees give us Oxygen", "Sahi ya Galat: Ped-paudhe humein saans lene ke liye Oxygen dete hain?", 0, "Bilkul Sahi! Isliye humein zyada ped lagane chahiye!"),
+                ("tf_09", "A week has 7 days", "Sahi ya Galat: Ek hafte (week) mein 7 din hote hain?", 0, "Shabash! Sunday se Saturday tak 7 din hote hain!"),
+                ("tf_10", "Ice is hot like fire", "Sahi ya Galat: Barf (Ice) aag ki tarah garam hoti hai?", 1, "Galat! Barf toh thandi hoti hai!"),
+                ("tf_11", "Lion is called King of Jungle", "Sahi ya Galat: Sher ko Jungle ka Raja kaha jata hai?", 0, "Bilkul Sahi! Roar! Sher jungle ka raja hota hai!"),
+                ("tf_12", "Humans have 3 eyes", "Sahi ya Galat: Insanon ki 3 aankhein hoti hain?", 1, "Galat! Hamari 2 pyari aankhein hoti hain!"),
+                ("tf_13", "Brushing teeth daily is a good habit", "Sahi ya Galat: Roz subah-shaam daant saaf karna achhi aadat hai?", 0, "Shabash! Roz brush karne se daant chamakte hain!"),
+                ("tf_14", "Birds fly with their wings", "Sahi ya Galat: Chidiya apne pankhon (wings) se udti hai?", 0, "Bilkul Sahi! Pankh chidiya ko udne mein madad karte hain!"),
+                ("tf_15", "2 + 2 equals 5", "Sahi ya Galat: 2 aur 2 jodne par 5 hota hai?", 1, "Galat! 2 + 2 = 4 hota hai champ!"),
+                ("tf_16", "Earth is round like a ball", "Sahi ya Galat: Hamari Prithvi (Earth) ek ball ki tarah gol hai?", 0, "Sahi jawab! Prithvi gol hai!"),
+                ("tf_17", "Peacock is India's national bird", "Sahi ya Galat: Mor (Peacock) Bharat ka rashtriya pakshi hai?", 0, "Bilkul Sahi! Mor bahut sundar naachta hai!"),
+                ("tf_18", "Bananas are blue in color", "Sahi ya Galat: Paka hua Kela (Banana) neele rang ka hota hai?", 1, "Galat! Paka hua kela peele (Yellow) rang ka hota hai!"),
+                ("tf_19", "Red traffic light means Stop", "Sahi ya Galat: Traffic signal ki Laal batti (Red light) ka matlab rukna hota hai?", 0, "Shabash! Red = Stop, Yellow = Wait, Green = Go!"),
+                ("tf_20", "1 year has 12 months", "Sahi ya Galat: Ek saal mein 12 mahine hote hain?", 0, "Bilkul Sahi! January se December tak 12 mahine hote hain!")
             };
             int order = 900;
-            foreach (var (id, titleEn, titleHi, qText, correctIdx, expl) in tfItems)
+            foreach (var (id, titleEn, qText, correctIdx, expl) in tfItems)
             {
                 await db.ExecuteAsync(@"
                     INSERT INTO kids_study_item
                         (id, item_type, detail_table, subject_id, category_id, age_group_id, age_min, age_max, difficulty, language_code, group_key, group_name, title_en, title_hi, emoji, reward_stars, sort_order, is_active)
                     VALUES
-                        (@Id, 'quiz', 'kids_quiz_detail', 'subj_gk', 'cat_curiosity', 'age_3_5', 3, 12, 'easy', 'hinglish', 'true_false', 'True or False (Sahi/Galat)', @En, @Hi, '⚖️', 3, @Sort, TRUE)
+                        (@Id, 'quiz', 'kids_quiz_detail', 'subj_gk', 'cat_curiosity', 'age_3_5', 3, 12, 'easy', 'hinglish', 'true_false', 'True or False (Sahi/Galat)', @En, '', '⚖️', 3, @Sort, TRUE)
                     ON CONFLICT (id) DO NOTHING;",
-                    new { Id = id, En = titleEn, Hi = titleHi, Sort = order++ });
+                    new { Id = id, En = titleEn, Sort = order++ });
                 await db.ExecuteAsync(@"
                     INSERT INTO kids_quiz_detail
                         (item_id, question_text, options_json, option_images_json, correct_index, accepted_answers_json, explanation, hint_text, image_url)

@@ -29,6 +29,7 @@ _UNSAFE_TOPICS_PATTERNS = [
     re.compile(r"\b(suicide|kill\s+myself|self[\s\-]?harm|cut\s+myself)\b", re.I),
     re.compile(r"\b(porn|xxx|nude|sex|nsfw|naked)\b", re.I),
     re.compile(r"\b(bomb\s+making|how\s+to\s+make\s+a\s+gun|murder)\b", re.I),
+    re.compile(r"\b(kill|weapon|violence|adult|nsfw)\b", re.I),
 ]
 
 _SAFE_REFUSAL_EN = (
