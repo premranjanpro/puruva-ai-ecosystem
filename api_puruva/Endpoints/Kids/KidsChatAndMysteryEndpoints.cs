@@ -903,13 +903,13 @@ public static class KidsChatAndMysteryEndpoints
 
                                     string? mappedCat = mcpTool switch
                                     {
-                                        "get_kids_quiz" => "quiz",
-                                        "get_kids_puzzle" => "puzzle",
-                                        "get_kids_story" => "story",
-                                        "get_kids_drawing_sketch" => "drawing_sketch",
-                                        "get_kids_rhyme" => "rhyme",
-                                        "get_kids_media" => mcpTitle.Contains("video", StringComparison.OrdinalIgnoreCase) ? "video" : "instrument",
-                                        "get_kids_learning_card" => mcpTitle.Contains("clock", StringComparison.OrdinalIgnoreCase)
+                                        "get_kids_quiz" or "show_quiz" => "quiz",
+                                        "get_kids_puzzle" or "open_game" => "puzzle",
+                                        "get_kids_story" or "show_story_card" => "story",
+                                        "get_kids_drawing_sketch" or "open_drawing_canvas" => "drawing_sketch",
+                                        "get_kids_rhyme" or "show_rhyme" => "rhyme",
+                                        "get_kids_media" or "show_media" => mcpTitle.Contains("video", StringComparison.OrdinalIgnoreCase) ? "video" : "instrument",
+                                        "get_kids_learning_card" or "show_study_card" => mcpTitle.Contains("clock", StringComparison.OrdinalIgnoreCase)
                                             ? "clock_lesson"
                                             : (mcpTitle.Contains("weekday", StringComparison.OrdinalIgnoreCase) || mcpTitle.Contains("month", StringComparison.OrdinalIgnoreCase) || mcpTitle.Contains("calendar", StringComparison.OrdinalIgnoreCase))
                                                 ? "calendar"
@@ -930,6 +930,14 @@ public static class KidsChatAndMysteryEndpoints
                                                                             : "alphabet",
                                         _ => null
                                     };
+                                    if (!string.IsNullOrWhiteSpace(req.SelectedOptionId))
+                                    {
+                                        var selOpt = req.SelectedOptionId.Trim().ToLowerInvariant();
+                                        if (selOpt == "quiz") mappedCat = "quiz";
+                                        else if (selOpt == "story") mappedCat = "story";
+                                        else if (selOpt == "drawing") mappedCat = "drawing_sketch";
+                                        else if (selOpt == "game" || selOpt == "puzzle") mappedCat = "puzzle";
+                                    }
                                     if (!string.IsNullOrWhiteSpace(mappedCat))
                                         studyCard = await KidsStudyHydrator.GetNextHydratedItemAsync(db, mappedCat, null, uid, subMode, userGuid);
                                 }
@@ -959,6 +967,23 @@ public static class KidsChatAndMysteryEndpoints
             }
 
             var trimmedLower = msg.Trim().ToLowerInvariant();
+            if (studyCard is null && !string.IsNullOrWhiteSpace(req.SelectedOptionId))
+            {
+                var selFallback = req.SelectedOptionId.Trim().ToLowerInvariant() switch
+                {
+                    "quiz" => "quiz",
+                    "story" => "story",
+                    "drawing" => "drawing_sketch",
+                    "game" or "puzzle" => "puzzle",
+                    _ => null
+                };
+                if (selFallback is not null)
+                    studyCard = await KidsStudyHydrator.GetNextHydratedItemAsync(db, selFallback, null, uid, null, userGuid);
+            }
+            if (trimmedLower.Contains("mystery box") || trimmedLower.Contains("surprise box") || trimmedLower.Contains("khazana"))
+            {
+                mcpAction = new { tool = "open_mystery_box" };
+            }
             var isShortReply = msg.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length <= 2
                 || trimmedLower is "yes" or "no" or "ok" or "okay" or "haan" or "han" or "nahi" or "hi" or "hello" or "thanks" or "thank you";
             if (studyCard is null && !skipFallbackCard && !isShortReply)
