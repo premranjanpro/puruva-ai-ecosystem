@@ -565,6 +565,28 @@ class CallLifecycleHandler:
                             if self.agent and hasattr(self.agent, "say"):
                                 await self.agent.say(sing_msg, allow_interruptions=True)
                         asyncio.create_task(_handle_sing())
+                    elif comp == "dynamic_choice" or str(opt_id).lower() in ("quiz", "story", "game", "puzzle", "drawing", "mystery"):
+                        async def _handle_dynamic_choice():
+                            try:
+                                choice = str(opt_id).lower().strip()
+                                speech = ""
+                                if choice == "quiz" and hasattr(self.tools_ctx, "start_visual_image_quiz"):
+                                    speech = await self.tools_ctx.start_visual_image_quiz(topic="random")
+                                elif choice == "story" and hasattr(self.tools_ctx, "narrate_story"):
+                                    speech = await self.tools_ctx.narrate_story(topic="random")
+                                elif choice == "game" and hasattr(self.tools_ctx, "play_tic_tac_toe"):
+                                    speech = await self.tools_ctx.play_tic_tac_toe(action="start")
+                                elif choice == "puzzle" and hasattr(self.tools_ctx, "start_jigsaw_puzzle"):
+                                    speech = await self.tools_ctx.start_jigsaw_puzzle(topic="random")
+                                elif choice == "drawing" and hasattr(self.tools_ctx, "open_drawing_canvas"):
+                                    speech = await self.tools_ctx.open_drawing_canvas(topic="random")
+                                elif choice == "mystery" and hasattr(self.tools_ctx, "open_mystery_box"):
+                                    speech = await self.tools_ctx.open_mystery_box()
+                                if speech and self.agent and hasattr(self.agent, "say"):
+                                    await self.agent.say(speech, allow_interruptions=True)
+                            except Exception as ex:
+                                logger.error(f"[CallLifecycle] dynamic_choice tap error: {ex}")
+                        asyncio.create_task(_handle_dynamic_choice())
                     elif hasattr(self, "tools_ctx") and self.tools_ctx and hasattr(self.tools_ctx, "validate_quiz_answer"):
                         asyncio.create_task(self.tools_ctx.validate_quiz_answer(f"Option {opt_id}"))
                 elif p_type == "topic_request":
