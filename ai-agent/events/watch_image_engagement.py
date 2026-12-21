@@ -27,7 +27,7 @@ class WatchImageEngagement:
 
     INITIAL_SILENCE_DELAY: float = 18.0
     FOLLOWUP_SILENCE_DELAY: float = 16.0
-    MAX_UNANSWERED_NUDGES: int = 3
+    MAX_UNANSWERED_NUDGES: int = 5
 
     # Rich, diverse library of visual and voice interaction prompts (No single-animal bias)
     PROACTIVE_VISUAL_TOPICS = [
@@ -199,6 +199,17 @@ class WatchImageEngagement:
                     "embedding_info": "No LLM or RAG call for inactivity nudge",
                     "response_payload": f'{{"agent_task":"inactivity_nudge","stage":{self.consecutive_silence_count},"spoken_text":{__import__("json").dumps(prompt_text)}}}',
                 })
+
+            # On first silence nudge, proactively surface a visual study card so the Voice Dashboard stays interactive
+            if self.consecutive_silence_count == 1 and self.tools_ctx:
+                try:
+                    if hasattr(self.tools_ctx, "start_visual_image_quiz"):
+                        quiz_speech = await self.tools_ctx.start_visual_image_quiz(topic="random")
+                        if quiz_speech and self.agent and hasattr(self.agent, "say"):
+                            await self.agent.say(quiz_speech, allow_interruptions=True)
+                            return
+                except Exception as q_ex:
+                    logger.debug(f"[WatchImage] Proactive visual study card skipped: {q_ex}")
 
             # Speak nudge with barge-in allowed so child can interrupt at any moment!
             if self.agent and hasattr(self.agent, "say"):

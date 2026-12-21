@@ -140,10 +140,18 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
     super.dispose();
   }
 
+  int _speechGen = 0;
+
   Future<void> _speakNeural(String text) async {
     if (_voicePaused) return;
     final clean = text.trim();
     if (clean.isEmpty) return;
+    final myGen = ++_speechGen;
+    try {
+      await _audioPlayer.stop();
+      await _tts.stop();
+    } catch (_) {}
+    if (!mounted) return;
     setState(() => _isSpeaking = true);
     try {
       final res = await http
@@ -157,19 +165,22 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
             }),
           )
           .timeout(const Duration(seconds: 8));
+      if (!mounted || _voicePaused || myGen != _speechGen) return;
       if (res.statusCode == 200 && res.bodyBytes.isNotEmpty) {
         await _audioPlayer.stop();
+        if (!mounted || _voicePaused || myGen != _speechGen) return;
         await _audioPlayer.play(BytesSource(Uint8List.fromList(res.bodyBytes)));
-        if (mounted) setState(() => _isSpeaking = false);
+        if (mounted && myGen == _speechGen) setState(() => _isSpeaking = false);
         return;
       }
     } catch (_) {}
 
+    if (!mounted || _voicePaused || myGen != _speechGen) return;
     try {
       await _tts.stop();
       await _tts.speak(clean);
     } catch (_) {}
-    if (mounted) setState(() => _isSpeaking = false);
+    if (mounted && myGen == _speechGen) setState(() => _isSpeaking = false);
   }
 
   Map<String, dynamic> _mapHistoryRow(dynamic e, {bool isLive = false}) {

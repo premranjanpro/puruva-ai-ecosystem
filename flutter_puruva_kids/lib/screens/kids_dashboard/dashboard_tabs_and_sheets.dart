@@ -76,20 +76,52 @@ extension _DashboardTabsAndSheetsExt on _KidsInteractiveDashboardScreenState {
     }).catchError((_) => <String, dynamic>{});
   }
 
+  Future<void> _runWithVoicePaused(Future<void> Function() action) async {
+    final wasPaused = _isAiPaused;
+    if (!wasPaused) {
+      _applyState(() {
+        _isAiPaused = true;
+        _isAiSpeaking = false;
+      });
+      try {
+        await _flutterTts.stop();
+        final pkt = jsonEncode({'type': 'ai_pause_control', 'paused': true});
+        await _room?.localParticipant?.publishData(utf8.encode(pkt), reliable: true);
+        await _room?.localParticipant?.setMicrophoneEnabled(false);
+      } catch (_) {}
+    }
+    try {
+      await action();
+    } finally {
+      if (!wasPaused && mounted) {
+        _applyState(() => _isAiPaused = false);
+        try {
+          final pkt = jsonEncode({'type': 'ai_pause_control', 'paused': false});
+          await _room?.localParticipant?.publishData(utf8.encode(pkt), reliable: true);
+          if (!_isMuted) {
+            await _room?.localParticipant?.setMicrophoneEnabled(true);
+          }
+        } catch (_) {}
+      }
+    }
+  }
+
   Future<void> _openDirectPuruvaChat() async {
     HapticFeedback.mediumImpact();
     _applyState(() => _isMenuOpen = false);
     final uid = ApiClient.user?['id']?.toString() ?? 'guest';
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => KidsChatRoomScreen(
-          apiBaseUrl: ApiClient.baseUrl,
-          userId: uid,
-          title: '🤖 Puruva AI',
-          isPuruvaAi: true,
+    await _runWithVoicePaused(() async {
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => KidsChatRoomScreen(
+            apiBaseUrl: ApiClient.baseUrl,
+            userId: uid,
+            title: '🤖 Puruva AI',
+            isPuruvaAi: true,
+          ),
         ),
-      ),
-    );
+      );
+    });
     try {
       final data = await ApiClient.get('/api/kids/chat/history?userId=${Uri.encodeComponent(uid)}&peerId=puruva_ai');
       if (data is Map<String, dynamic>) {
@@ -107,14 +139,16 @@ extension _DashboardTabsAndSheetsExt on _KidsInteractiveDashboardScreenState {
     HapticFeedback.mediumImpact();
     _applyState(() => _isMenuOpen = false);
     final uid = ApiClient.user?['id']?.toString() ?? 'guest';
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => KidsChatListScreen(
-          apiBaseUrl: ApiClient.baseUrl,
-          userId: uid,
+    await _runWithVoicePaused(() async {
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => KidsChatListScreen(
+            apiBaseUrl: ApiClient.baseUrl,
+            userId: uid,
+          ),
         ),
-      ),
-    );
+      );
+    });
     try {
       final data = await ApiClient.get('/api/kids/chat/history?userId=${Uri.encodeComponent(uid)}&peerId=puruva_ai');
       if (data is Map<String, dynamic>) {
