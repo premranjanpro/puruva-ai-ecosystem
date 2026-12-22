@@ -12,6 +12,7 @@ import aiohttp
 from livekit import rtc
 
 from events.base import CallEventSession
+from events.data_channel import GodotDataChannelBridge
 from pipeline.audio_recorder import AudioRecorder
 
 logger = logging.getLogger("events.call")
@@ -33,6 +34,7 @@ class CallLifecycleHandler:
     ):
         self.room = room
         self.participant = participant
+        self.godot_bridge = GodotDataChannelBridge()
         self.session = session
         self.recorder = recorder
         self.agent = agent
@@ -659,6 +661,27 @@ class CallLifecycleHandler:
                         except Exception as ex:
                             logger.error(f"[CallLifecycle] topic_request error: {ex}")
                     asyncio.create_task(_handle_topic())
+                elif p_type in ("godot_event", "action_ack"):
+                    async def _on_godot_evt(evt: Dict[str, Any]):
+                        try:
+                            if self.watchdog:
+                                self.watchdog.on_user_interaction("godot_event")
+                            from workflows.adventure_director import AdventureDirector
+                            reaction = AdventureDirector.react_to_godot_event(
+                                evt,
+                                correlation_id=str(evt.get("event_id") or evt.get("correlation_id") or ""),
+                            )
+                            cmd = reaction.get("mcp_action")
+                            if isinstance(cmd, dict) and cmd:
+                                await self.godot_bridge.send_godot_command(self.room, cmd)
+                            speech = str(reaction.get("speech") or "").strip()
+                            if speech and self.agent and hasattr(self.agent, "say"):
+                                await self.agent.say(speech, allow_interruptions=True)
+                        except Exception as ex:
+                            logger.error(f"[CallLifecycle] godot_event handling error: {ex}")
+                    asyncio.create_task(
+                        self.godot_bridge.handle_incoming_packet(self.room, payload, on_godot_event=_on_godot_evt)
+                    )
                 elif p_type in ["interactive_ui_dismissed", "interactive_ui_timeout"]:
                     comp = payload.get("component", "media")
                     if hasattr(self.tools_ctx, "cancel_quiz_timer"):

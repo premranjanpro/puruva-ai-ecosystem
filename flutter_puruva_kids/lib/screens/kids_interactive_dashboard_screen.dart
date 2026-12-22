@@ -18,6 +18,7 @@ import '../widgets/kids_profile_modal.dart';
 import '../services/ringtone_service.dart';
 import '../services/signalr_service.dart';
 import '../services/agent_skill_bridge.dart';
+import '../services/godot_bridge_service.dart';
 import '../widgets/dynamic_voice_waveform.dart';
 import '../widgets/kids_quiz_bottom_sheet.dart';
 import '../widgets/dynamic_interactive_bottom_sheet.dart';
@@ -419,6 +420,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
         _isConnected = true;
         _isConnecting = false;
       });
+      GodotBridgeService.instance.attachRoom(room, isConnected: true);
 
       _startTimer();
     } catch (e) {
@@ -451,9 +453,17 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
 
     listener
       ..on<RoomDisconnectedEvent>((event) {
+        GodotBridgeService.instance.detachRoom();
         if (!mounted) return;
         setState(() {
           _isConnected = false;
+        });
+      })
+      ..on<RoomReconnectedEvent>((event) {
+        GodotBridgeService.instance.attachRoom(_room, isConnected: true);
+        if (!mounted) return;
+        setState(() {
+          _isConnected = true;
         });
       })
       ..on<AudioPlaybackStatusChanged>((event) {
@@ -615,6 +625,12 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
             } else if (type == 'godot_event_port') {
               // Agent SkillLayer server port discovery
               AgentSkillBridge.instance.onPortBroadcast(Map<String, dynamic>.from(data));
+            } else if (type == 'event_ack' ||
+                type == 'godot_command' ||
+                type == 'enter_world' ||
+                type == 'puruva_action' ||
+                type == 'highlight_object') {
+              GodotBridgeService.instance.handleIncomingDataPacket(Map<String, dynamic>.from(data));
             }
           }
         } catch (_) {}

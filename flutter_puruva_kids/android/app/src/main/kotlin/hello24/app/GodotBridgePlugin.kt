@@ -23,6 +23,8 @@ class GodotBridgePlugin(godot: Godot) : GodotPlugin(godot) {
 
     companion object {
         private const val TAG = "GodotBridgePlugin"
+        private const val MAX_PENDING_EVENTS = 64
+        private const val MAX_PENDING_ACTIONS = 32
         // Singleton reference so GodotHostPlugin can call us
         @Volatile var instance: GodotBridgePlugin? = null
             private set
@@ -33,6 +35,9 @@ class GodotBridgePlugin(godot: Godot) : GodotPlugin(godot) {
 
     // Reference back to GodotHostPlugin to push events → Flutter EventChannel
     var hostPlugin: GodotHostPlugin? = null
+    @Volatile private var isMainLoopStarted = false
+    private val pendingEvents = ArrayDeque<String>()
+    private val pendingActions = ArrayDeque<String>()
 
     override fun getPluginName(): String = "GodotBridgePlugin"
 
@@ -47,19 +52,27 @@ class GodotBridgePlugin(godot: Godot) : GodotPlugin(godot) {
         // Wire the pending host immediately — fixes the race condition where
         // EventChannel onListen fires before Godot finishes initialising.
         if (pendingHostPlugin != null) {
-            hostPlugin = pendingHostPlugin
+            attachHostPlugin(pendingHostPlugin!!)
             Log.d(TAG, "GodotBridgePlugin ready — hostPlugin wired from pending ✓")
         } else {
             Log.d(TAG, "GodotBridgePlugin ready — no pending hostPlugin yet")
         }
     }
 
+    fun attachHostPlugin(host: GodotHostPlugin) {
+        hostPlugin = host
+        flushPendingEvents()
+    }
+
     override fun onGodotMainLoopStarted() {
         super.onGodotMainLoopStarted()
+        isMainLoopStarted = true
+        flushPendingActions()
         Log.d(TAG, "Godot main loop started")
     }
 
     override fun onMainDestroy() {
+        isMainLoopStarted = false
         instance = null
         super.onMainDestroy()
     }
@@ -75,8 +88,26 @@ class GodotBridgePlugin(godot: Godot) : GodotPlugin(godot) {
      *     .connect("flutter_action_received", _on_flutter_action)
      */
     fun receiveFlutterAction(actionJson: String) {
+        if (!isMainLoopStarted) {
+            synchronized(pendingActions) {
+                if (pendingActions.size >= MAX_PENDING_ACTIONS) pendingActions.removeFirst()
+                pendingActions.addLast(actionJson)
+            }
+            Log.d(TAG, "⏳ Queued action until Godot main loop starts")
+            return
+        }
         Log.d(TAG, "→ Godot: $actionJson")
         emitSignal("flutter_action_received", actionJson)
+    }
+
+    private fun flushPendingActions() {
+        val toFlush: List<String>
+        synchronized(pendingActions) {
+            if (pendingActions.isEmpty()) return
+            toFlush = pendingActions.toList()
+            pendingActions.clear()
+        }
+        toFlush.forEach { emitSignal("flutter_action_received", it) }
     }
 
     @Volatile
@@ -111,9 +142,37 @@ class GodotBridgePlugin(godot: Godot) : GodotPlugin(godot) {
     @UsedByGodot
     fun sendEventToFlutter(jsonStr: String) {
         Log.d(TAG, "← Flutter: $jsonStr")
+        val host = hostPlugin
+        if (host == null) {
+            synchronized(pendingEvents) {
+                if (pendingEvents.size >= MAX_PENDING_EVENTS) pendingEvents.removeFirst()
+                pendingEvents.addLast(jsonStr)
+            }
+            Log.d(TAG, "⏳ Queued Godot event until hostPlugin attaches")
+            return
+        }
         // Route to GodotHostPlugin → Flutter EventChannel
         activity?.runOnUiThread {
-            hostPlugin?.sendEventToFlutter(jsonStr)
+            host.sendEventToFlutter(jsonStr)
+        }
+    }
+
+    @UsedByGodot
+    fun sendAckToFlutter(correlationId: String, status: String = "ok") {
+        val ackJson = """{"type":"action_ack","correlation_id":"$correlationId","status":"$status"}"""
+        sendEventToFlutter(ackJson)
+    }
+
+    private fun flushPendingEvents() {
+        val host = hostPlugin ?: return
+        val toFlush: List<String>
+        synchronized(pendingEvents) {
+            if (pendingEvents.isEmpty()) return
+            toFlush = pendingEvents.toList()
+            pendingEvents.clear()
+        }
+        activity?.runOnUiThread {
+            toFlush.forEach { host.sendEventToFlutter(it) }
         }
     }
 }

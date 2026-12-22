@@ -115,6 +115,49 @@ class TestGodotEventIntegration(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(resp)
         self.assertTrue(len(resp.speech) > 0)
 
+    async def test_07_godot_datachannel_ack_dedup_and_reconnect_flush(self):
+        import json
+        from events.data_channel import GodotDataChannelBridge
+
+        class _FakeParticipant:
+            def __init__(self):
+                self.sent = []
+
+            async def publish_data(self, data: bytes, reliable: bool = True):
+                self.sent.append(json.loads(data.decode("utf-8")))
+
+        class _FakeRoom:
+            def __init__(self, connected=True):
+                self.local_participant = _FakeParticipant() if connected else None
+
+        bridge = GodotDataChannelBridge()
+        # 1. Queue command while disconnected, then flush on reconnect
+        cid = await bridge.send_godot_command(None, {"type": "highlight_object", "object_id": "footprints"})
+        self.assertIn(cid, bridge._pending_commands)
+        room = _FakeRoom(connected=True)
+        flushed = await bridge.flush_pending(room)
+        self.assertEqual(flushed, 1)
+        self.assertEqual(room.local_participant.sent[0]["correlation_id"], cid)
+
+        # 2. action_ack clears pending command
+        await bridge.handle_incoming_packet(room, {"type": "action_ack", "correlation_id": cid, "status": "ok"})
+        self.assertNotIn(cid, bridge._pending_commands)
+
+        # 3. Inbound godot_event sends event_ack and deduplicates replay
+        handled_events = []
+
+        async def _on_evt(evt):
+            handled_events.append(evt)
+
+        pkt = {"type": "godot_event", "event_id": "evt-99", "event": "child_stuck", "world": "jungle_mystery"}
+        await bridge.handle_incoming_packet(room, pkt, on_godot_event=_on_evt)
+        await bridge.handle_incoming_packet(room, pkt, on_godot_event=_on_evt)
+        self.assertEqual(len(handled_events), 1)
+        acks = [m for m in room.local_participant.sent if m.get("type") == "event_ack"]
+        self.assertEqual(len(acks), 2)
+        self.assertEqual(acks[0]["status"], "ok")
+        self.assertEqual(acks[1]["status"], "duplicate_ok")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:livekit_client/livekit_client.dart';
 
 /// GodotBridgeService — Flutter-side bridge to the Godot 4.3 runtime.
 ///
@@ -24,6 +26,164 @@ class GodotBridgeService {
   // ── Event stream from Godot ───────────────────────────────────────────────
 
   Stream<Map<String, dynamic>>? _godotEventStream;
+  StreamSubscription<Map<String, dynamic>>? _roomForwardSub;
+  Room? _attachedRoom;
+  bool _roomConnected = false;
+
+  int _seq = 0;
+  static const int _maxQueuedEvents = 64;
+  static const int _maxQueuedActions = 32;
+  static const int _maxSeenEventIds = 256;
+
+  final ListQueue<Map<String, dynamic>> _pendingRoomEvents = ListQueue();
+  final ListQueue<Map<String, dynamic>> _pendingGodotActions = ListQueue();
+  final LinkedHashSet<String> _seenEventIds = LinkedHashSet<String>();
+  final Map<String, Map<String, dynamic>> _unackedRoomEvents = {};
+  final Map<String, int> _retryCounts = {};
+  Timer? _retryTimer;
+
+  /// Attach the active LiveKit Room so Godot events reliably forward to the AI Agent
+  /// with event_id, ack tracking, deduplication, and reconnect flushing.
+  void attachRoom(Room? room, {required bool isConnected}) {
+    _attachedRoom = room;
+    _roomConnected = isConnected && room != null;
+    _roomForwardSub ??= godotEvents.listen(_forwardEventToRoom);
+    if (_roomConnected) {
+      flushPendingRoomEvents();
+    }
+  }
+
+  void detachRoom() {
+    _roomConnected = false;
+    _attachedRoom = null;
+  }
+
+  void _forwardEventToRoom(Map<String, dynamic> event) {
+    final type = (event['type'] ?? '').toString();
+    if (type == 'action_ack') {
+      _publishRawToRoom(event);
+      return;
+    }
+    final evtId = (event['event_id'] ?? 'ge_${DateTime.now().millisecondsSinceEpoch}_${++_seq}').toString();
+    if (_seenEventIds.contains(evtId)) return;
+    _seenEventIds.add(evtId);
+    while (_seenEventIds.length > _maxSeenEventIds) {
+      _seenEventIds.remove(_seenEventIds.first);
+    }
+    final packet = <String, dynamic>{
+      'type': 'godot_event',
+      'event_id': evtId,
+      'seq': event['seq'] ?? _seq,
+      ...event,
+    };
+    if (!_roomConnected || _attachedRoom?.localParticipant == null) {
+      if (_pendingRoomEvents.length >= _maxQueuedEvents) {
+        _pendingRoomEvents.removeFirst();
+      }
+      _pendingRoomEvents.addLast(packet);
+      return;
+    }
+    _unackedRoomEvents[evtId] = packet;
+    _retryCounts[evtId] = 0;
+    _publishRawToRoom(packet);
+    _ensureRetryTimer();
+  }
+
+  void _publishRawToRoom(Map<String, dynamic> packet) {
+    try {
+      _attachedRoom?.localParticipant?.publishData(
+        utf8.encode(json.encode(packet)),
+        reliable: true,
+      );
+    } catch (e) {
+      debugPrint('[GodotBridge] LiveKit publishData error: $e');
+    }
+  }
+
+  void _ensureRetryTimer() {
+    _retryTimer ??= Timer.periodic(const Duration(seconds: 4), (_) {
+      if (!_roomConnected || _attachedRoom?.localParticipant == null || _unackedRoomEvents.isEmpty) {
+        if (_unackedRoomEvents.isEmpty) {
+          _retryTimer?.cancel();
+          _retryTimer = null;
+        }
+        return;
+      }
+      final keys = _unackedRoomEvents.keys.toList();
+      for (final evtId in keys) {
+        final attempts = _retryCounts[evtId] ?? 0;
+        if (attempts >= 2) {
+          _unackedRoomEvents.remove(evtId);
+          _retryCounts.remove(evtId);
+          continue;
+        }
+        _retryCounts[evtId] = attempts + 1;
+        final pkt = _unackedRoomEvents[evtId];
+        if (pkt != null) _publishRawToRoom(pkt);
+      }
+    });
+  }
+
+  /// Flush any Godot events buffered while LiveKit was disconnected/reconnecting.
+  void flushPendingRoomEvents() {
+    if (!_roomConnected || _attachedRoom?.localParticipant == null) return;
+    while (_pendingRoomEvents.isNotEmpty) {
+      final pkt = _pendingRoomEvents.removeFirst();
+      final evtId = pkt['event_id']?.toString();
+      if (evtId != null) {
+        _unackedRoomEvents[evtId] = pkt;
+        _retryCounts[evtId] = 0;
+      }
+      _publishRawToRoom(pkt);
+    }
+    if (_unackedRoomEvents.isNotEmpty) _ensureRetryTimer();
+  }
+
+  /// Handle event_ack or Agent -> Godot commands received over LiveKit DataChannel.
+  Future<void> handleIncomingDataPacket(Map<String, dynamic> data) async {
+    final type = (data['type'] ?? '').toString();
+    if (type == 'event_ack') {
+      final evtId = (data['event_id'] ?? '').toString();
+      if (evtId.isNotEmpty) {
+        _unackedRoomEvents.remove(evtId);
+        _retryCounts.remove(evtId);
+      }
+      return;
+    }
+    if (type == 'godot_command' || type == 'enter_world' || type == 'puruva_action' || type == 'highlight_object') {
+      final cid = (data['correlation_id'] ?? '').toString();
+      if (type == 'enter_world') {
+        final rawWorld = (data['world'] ?? data['adventure_id'] ?? '').toString();
+        final resolvedId = resolveAdventureId(rawWorld);
+        if (resolvedId == null) {
+          _publishRawToRoom({'type': 'action_ack', 'correlation_id': cid, 'action': type, 'world': rawWorld, 'status': 'error', 'reason': 'unsupported_world'});
+          return;
+        }
+        final launched = await launchAdventure(resolvedId);
+        _publishRawToRoom({'type': 'action_ack', 'correlation_id': cid, 'action': type, 'world': rawWorld, 'adventure_id': resolvedId, 'status': launched ? 'ok' : 'error'});
+        if (launched) await flushPendingActions();
+        return;
+      }
+      final running = await isGodotRunning();
+      if (!running) {
+        if (_pendingGodotActions.length >= _maxQueuedActions) _pendingGodotActions.removeFirst();
+        _pendingGodotActions.addLast(Map<String, dynamic>.from(data));
+        _publishRawToRoom({'type': 'action_ack', 'correlation_id': cid, 'action': type, 'status': 'queued', 'reason': 'godot_starting'});
+      } else {
+        await sendAction(Map<String, dynamic>.from(data));
+        _publishRawToRoom({'type': 'action_ack', 'correlation_id': cid, 'action': type, 'status': 'ok'});
+      }
+    }
+  }
+
+  Future<void> flushPendingActions() async {
+    if (_pendingGodotActions.isEmpty) return;
+    final running = await isGodotRunning();
+    if (!running) return;
+    while (_pendingGodotActions.isNotEmpty) {
+      await sendAction(_pendingGodotActions.removeFirst());
+    }
+  }
 
   /// Live stream of structured events from the Godot world.
   /// Subscribe to this to receive all Godot → Agent events.
@@ -44,12 +204,18 @@ class GodotBridgeService {
   /// Send a structured action to the Godot world.
   /// Actions are dispatched by AIBridge.gd → EventBus signals.
   Future<void> sendAction(Map<String, dynamic> action) async {
+    final enriched = <String, dynamic>{
+      'seq': action['seq'] ?? ++_seq,
+      ...action,
+    };
     try {
       await _methodChannel.invokeMethod('send_action', {
-        'action': json.encode(action),
+        'action': json.encode(enriched),
       });
     } on PlatformException catch (e) {
-      debugPrint('[GodotBridge] sendAction failed: ${e.message}');
+      debugPrint('[GodotBridge] sendAction failed (queued): ${e.message}');
+      if (_pendingGodotActions.length >= _maxQueuedActions) _pendingGodotActions.removeFirst();
+      _pendingGodotActions.addLast(enriched);
     }
   }
 
