@@ -1,5 +1,5 @@
 import { playTone, playSuccessChime } from './audio.js';
-import { buildCartoonExplorer, buildPuruvaBuddy } from './characters.js';
+import { buildCartoonExplorer } from './characters.js';
 import { buildJungleWorld } from './world_jungle.js';
 import { buildLearningCity } from './world_city.js';
 
@@ -81,9 +81,6 @@ let avatarGender = 'boy';
 let player = buildCartoonExplorer(THREE, avatarGender);
 player.position.set(0, 0, 2);
 scene.add(player);
-
-const puruvaBuddy = buildPuruvaBuddy(THREE);
-scene.add(puruvaBuddy);
 
 function setExplorerGender(gender, save = true) {
   avatarGender = gender === 'girl' ? 'girl' : 'boy';
@@ -224,8 +221,8 @@ function updateAtmosphere() {
 }
 
 function updateQuestUI() {
-  stickerCountEl.textContent = String(unlockedStickers.size);
-  gemCountEl.textContent = String(collectedGems.size);
+  if (stickerCountEl) stickerCountEl.textContent = String(unlockedStickers.size);
+  if (gemCountEl) gemCountEl.textContent = String(collectedGems.size);
   updateAtmosphere();
   btnCare.style.display = (currentWorldId === 'jungle_mystery_01' && questStage >= 11) ? 'inline-block' : 'none';
 
@@ -241,11 +238,12 @@ function updateQuestUI() {
     };
     if (cityMeta[questStage]) {
       const [t, s, gx, gz] = cityMeta[questStage];
-      questTitle.textContent = t; questSub.textContent = s;
+      if (questTitle) questTitle.textContent = t;
+      if (questSub) questSub.textContent = s;
       glowRing.position.set(gx, 0.08, gz); glowRing.visible = true;
     } else {
-      questTitle.textContent = '🏆 Learning City Champion!';
-      questSub.textContent = 'All 6 City Stations completed! Hunt Gems or Restart!';
+      if (questTitle) questTitle.textContent = '🏆 Learning City Champion!';
+      if (questSub) questSub.textContent = 'All 6 City Stations completed! Hunt Gems or Restart!';
       glowRing.visible = false;
     }
     return;
@@ -268,11 +266,12 @@ function updateQuestUI() {
 
   if (meta[questStage]) {
     const [t, s, gx, gz] = meta[questStage];
-    questTitle.textContent = t; questSub.textContent = s;
+    if (questTitle) questTitle.textContent = t;
+    if (questSub) questSub.textContent = s;
     glowRing.position.set(gx, 0.08, gz); glowRing.visible = true;
   } else {
-    questTitle.textContent = '🏆 Jungle Mystery Complete!';
-    questSub.textContent = 'Care for Baby Elephant or hunt all 10 Gems!';
+    if (questTitle) questTitle.textContent = '🏆 Jungle Mystery Complete!';
+    if (questSub) questSub.textContent = 'Care for Baby Elephant or hunt all 10 Gems!';
     glowRing.visible = false;
   }
 }
@@ -696,16 +695,6 @@ function animate(now) {
     }
   }
 
-  puruvaBuddy.position.lerp(new THREE.Vector3(player.position.x + 1.25, 0.75 + Math.sin(now * 0.004) * 0.16 + playerJumpY * 0.6, player.position.z + 0.6), 0.08);
-  if (bubble.style.display === 'block') {
-    puruvaBuddy.lookAt(player.position.x, puruvaBuddy.position.y + 0.9, player.position.z);
-    if (puruvaBuddy.userData.rightArm) puruvaBuddy.userData.rightArm.rotation.z = -0.8 + Math.sin(now * 0.015) * 0.45;
-  } else {
-    puruvaBuddy.lookAt(glowRing.position.x, puruvaBuddy.position.y + 0.8, glowRing.position.z);
-    if (puruvaBuddy.userData.rightArm) puruvaBuddy.userData.rightArm.rotation.z = -0.35;
-  }
-  puruvaBuddy.userData.halo.rotation.z += dt * 1.8;
-
   jungle.swayTrees.forEach((t, i) => { t.rotation.z = Math.sin(now * 0.0015 + i) * 0.025; });
   jungle.clouds.forEach((c) => { c.position.x += dt * 0.4; if (c.position.x > 28) c.position.x = -28; });
   jungle.monkey.position.y = Math.abs(Math.sin(now * 0.005)) * 0.35;
@@ -728,10 +717,12 @@ function animate(now) {
     if (d < minGemDist) { minGemDist = d; if (d < 2.8) nearestGem = gm; }
   });
   btnGem.style.display = nearestGem ? 'inline-block' : 'none';
-  if (collectedGems.size >= 10) radarTempEl.textContent = '🎉 All Found!';
-  else if (minGemDist < 4) radarTempEl.textContent = '🔥 Very Hot!';
-  else if (minGemDist < 10) radarTempEl.textContent = '🌤️ Warm';
-  else radarTempEl.textContent = '❄️ Cold';
+  if (radarTempEl) {
+    if (collectedGems.size >= 10) radarTempEl.textContent = '🎉 All Found!';
+    else if (minGemDist < 4) radarTempEl.textContent = '🔥 Very Hot!';
+    else if (minGemDist < 10) radarTempEl.textContent = '🌤️ Warm';
+    else radarTempEl.textContent = '❄️ Cold';
+  }
 
   nearestButterfly = null; let minBfDist = 99;
   jungle.butterflies.forEach((bf) => {
