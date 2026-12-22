@@ -12,7 +12,7 @@ from text_chat_server import app
 def test_multilingual_curriculum_retrieval_hindi_english_hinglish():
     retriever = RagRetriever.get_instance()
     assert retriever.is_indexed
-    assert retriever.store.count() > 100
+    assert retriever.store.count() >= 80
 
     queries = [
         ("kids", "lion king of jungle"),

@@ -10,7 +10,9 @@ from openai import OpenAI
 
 class TestLiveToolCalling(unittest.TestCase):
     def setUp(self):
-        self.api_key = os.getenv("GROQ_API_KEY")
+        self.api_key = (os.getenv("GROQ_API_KEY") or "").strip()
+        if not self.api_key or self.api_key.startswith("gsk_your"):
+            self.skipTest("GROQ_API_KEY not configured in CI; skipping live Groq tool-calling test.")
         self.model = os.getenv("GROQ_MODEL", "qwen/qwen3.8-27b")
         self.client = OpenAI(
             base_url="https://api.groq.com/openai/v1",
