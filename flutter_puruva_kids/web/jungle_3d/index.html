@@ -175,10 +175,23 @@
       <div id="hud-right">
         <div class="hud-card" id="stars-pill">⭐ <span id="stars-count">0</span></div>
         <button id="btn-stickers">📖 Stickers (<span id="sticker-count">0</span>/12)</button>
+        <button id="btn-avatar" style="pointer-events:auto;background:rgba(30,41,59,0.88);border:1.5px solid #38bdf8;color:#e0f2fe;border-radius:13px;padding:4px 9px;font-size:11px;font-weight:800;cursor:pointer;">🧑 Explorer</button>
       </div>
     </div>
 
     <div id="puruva-bubble"></div>
+
+    <!-- Boy / Girl Explorer Picker Modal -->
+    <div id="avatar-modal" class="overlay-modal">
+      <div class="modal-box" style="border-color:#38bdf8;">
+        <div class="modal-title">🌟 Choose Your Explorer!</div>
+        <div class="modal-q">Pick your 3D character — Puruva AI will guide you!</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px;">
+          <button class="puz-btn" id="pick-boy" style="background:linear-gradient(135deg,#2563eb,#1d4ed8);">👦<br/>Boy Explorer</button>
+          <button class="puz-btn" id="pick-girl" style="background:linear-gradient(135deg,#ec4899,#db2777);">👧<br/>Girl Explorer</button>
+        </div>
+      </div>
+    </div>
 
     <!-- Quiz / Story / Care Modal -->
     <div id="puzzle-modal" class="overlay-modal">
@@ -388,29 +401,117 @@
       scene.add(cg); clouds.push(cg);
     }
 
-    // Characters
-    function buildCharacter(bodyCol, headCol, hatCol) {
+    // ── Articulated 3D Cartoon Characters (Boy / Girl + Puruva AI) ───────────
+    let avatarGender = 'boy';
+    function buildCartoonExplorer(gender = 'boy') {
       const g = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.45, 1.0, 12), new THREE.MeshLambertMaterial({ color: bodyCol }));
-      body.position.y = 0.65; body.castShadow = true; g.add(body);
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.38, 16, 16), new THREE.MeshLambertMaterial({ color: headCol }));
-      head.position.y = 1.45; head.castShadow = true; g.add(head);
-      const hat = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.4, 12), new THREE.MeshLambertMaterial({ color: hatCol }));
-      hat.position.y = 1.85; g.add(hat);
+      const shirtCol = gender === 'girl' ? 0xec4899 : 0x2563eb;
+      const pantsCol = gender === 'girl' ? 0x7c3aed : 0x1e3a8a;
+      const skinCol = 0xfde68a;
+
+      // Legs (pivoted at hip)
+      const legGeo = new THREE.CylinderGeometry(0.11, 0.10, 0.55, 10);
+      const legMat = new THREE.MeshLambertMaterial({ color: pantsCol });
+      const leftLeg = new THREE.Mesh(legGeo, legMat);
+      leftLeg.position.set(-0.16, 0.30, 0); leftLeg.castShadow = true; g.add(leftLeg);
+      const rightLeg = new THREE.Mesh(legGeo, legMat);
+      rightLeg.position.set(0.16, 0.30, 0); rightLeg.castShadow = true; g.add(rightLeg);
+
+      // Torso + Backpack
+      const torso = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.28, 0.32, 0.68, 12),
+        new THREE.MeshLambertMaterial({ color: shirtCol })
+      );
+      torso.position.y = 0.88; torso.castShadow = true; g.add(torso);
+      const pack = new THREE.Mesh(
+        new THREE.BoxGeometry(0.36, 0.42, 0.22),
+        new THREE.MeshLambertMaterial({ color: 0xf59e0b })
+      );
+      pack.position.set(0, 0.90, -0.28); g.add(pack);
+
+      // Arms (pivoted at shoulder)
+      const armGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.48, 8);
+      const armMat = new THREE.MeshLambertMaterial({ color: skinCol });
+      const leftArm = new THREE.Mesh(armGeo, armMat);
+      leftArm.position.set(-0.36, 0.86, 0); g.add(leftArm);
+      const rightArm = new THREE.Mesh(armGeo, armMat);
+      rightArm.position.set(0.36, 0.86, 0); g.add(rightArm);
+
+      // Head + Eyes + Smile
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.33, 18, 18), new THREE.MeshLambertMaterial({ color: skinCol }));
+      head.position.y = 1.50; head.castShadow = true; g.add(head);
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+      [-0.11, 0.11].forEach((ex) => {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), eyeMat);
+        eye.position.set(ex, 1.53, 0.29); g.add(eye);
+      });
+      const smile = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.02, 6, 12, Math.PI), new THREE.MeshBasicMaterial({ color: 0xbe123c }));
+      smile.position.set(0, 1.43, 0.29); smile.rotation.z = Math.PI; g.add(smile);
+
+      if (gender === 'girl') {
+        const hairBand = new THREE.Mesh(new THREE.TorusGeometry(0.31, 0.05, 8, 16), new THREE.MeshLambertMaterial({ color: 0xf43f5e }));
+        hairBand.position.set(0, 1.72, 0); hairBand.rotation.x = Math.PI / 2; g.add(hairBand);
+        [-0.32, 0.32].forEach((px) => {
+          const puff = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), new THREE.MeshLambertMaterial({ color: 0x451a03 }));
+          puff.position.set(px, 1.58, -0.08); g.add(puff);
+        });
+      } else {
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.34, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xef4444 }));
+        cap.position.y = 1.55; g.add(cap);
+        const visor = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.05, 0.22), new THREE.MeshLambertMaterial({ color: 0xdc2626 }));
+        visor.position.set(0, 1.56, 0.28); g.add(visor);
+      }
+
+      g.userData = { leftLeg, rightLeg, leftArm, rightArm };
       return g;
     }
 
-    const player = buildCharacter(0x2563eb, 0xfde68a, 0xef4444);
+    function buildCharacter(bodyCol, headCol, hatCol) {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.40, 0.9, 12), new THREE.MeshLambertMaterial({ color: bodyCol }));
+      body.position.y = 0.6; body.castShadow = true; g.add(body);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.34, 16, 16), new THREE.MeshLambertMaterial({ color: headCol }));
+      head.position.y = 1.35; head.castShadow = true; g.add(head);
+      const hat = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.35, 12), new THREE.MeshLambertMaterial({ color: hatCol }));
+      hat.position.y = 1.72; g.add(hat);
+      return g;
+    }
+
+    let player = buildCartoonExplorer(avatarGender);
     player.position.set(0, 0, 2);
     scene.add(player);
 
+    function setExplorerGender(gender, save = true) {
+      avatarGender = gender === 'girl' ? 'girl' : 'boy';
+      const oldPos = player.position.clone();
+      const oldRot = player.rotation.y;
+      scene.remove(player);
+      player = buildCartoonExplorer(avatarGender);
+      player.position.copy(oldPos);
+      player.rotation.y = oldRot;
+      scene.add(player);
+      document.getElementById('btn-avatar').textContent = avatarGender === 'girl' ? '👧 Girl' : '👦 Boy';
+      if (save) saveProgressToFlutter();
+    }
+
+    // Permanent Female Puruva AI Companion (Articulated + Expressive)
     const puruvaBuddy = new THREE.Group();
-    const pBody = new THREE.Mesh(new THREE.SphereGeometry(0.35, 16, 16), new THREE.MeshPhongMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.4 }));
-    puruvaBuddy.add(pBody);
-    const pHalo = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.05, 8, 24), new THREE.MeshBasicMaterial({ color: 0xfde047 }));
-    pHalo.rotation.x = Math.PI / 2;
-    puruvaBuddy.add(pHalo);
-    puruvaBuddy.position.set(1.2, 1.7, 2);
+    const pDress = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.72, 14), new THREE.MeshPhongMaterial({ color: 0x0ea5e9, emissive: 0x0369a1, emissiveIntensity: 0.25 }));
+    pDress.position.y = 0.45; puruvaBuddy.add(pDress);
+    const pHead = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 16), new THREE.MeshLambertMaterial({ color: 0xfde68a }));
+    pHead.position.y = 1.02; puruvaBuddy.add(pHead);
+    const pHair = new THREE.Mesh(new THREE.SphereGeometry(0.30, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), new THREE.MeshLambertMaterial({ color: 0x451a03 }));
+    pHair.position.set(0, 1.05, -0.02); pHair.rotation.x = -0.2; puruvaBuddy.add(pHair);
+    [-0.09, 0.09].forEach((ex) => {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 8), new THREE.MeshBasicMaterial({ color: 0x0f172a }));
+      eye.position.set(ex, 1.04, 0.24); puruvaBuddy.add(eye);
+    });
+    const pArmR = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.36, 8), new THREE.MeshLambertMaterial({ color: 0xfde68a }));
+    pArmR.position.set(0.28, 0.65, 0.05); puruvaBuddy.add(pArmR);
+    const pHalo = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.04, 8, 24), new THREE.MeshBasicMaterial({ color: 0xfde047 }));
+    pHalo.rotation.x = Math.PI / 2; pHalo.position.y = 1.38; puruvaBuddy.add(pHalo);
+    puruvaBuddy.position.set(1.2, 0.6, 2);
+    puruvaBuddy.userData = { rightArm: pArmR };
     scene.add(puruvaBuddy);
 
     // 10 Quest Landmarks
@@ -621,6 +722,7 @@
         quest_stage: questStage,
         stars_earned: stars,
         butterflies_caught: butterfliesCaught,
+        avatar_gender: avatarGender,
         gems_collected: Array.from(collectedGems),
         stickers: Array.from(unlockedStickers),
         player_x: Number(player.position.x.toFixed(2)),
@@ -858,126 +960,64 @@
     }
     btnCare.addEventListener('click', openElephantCare);
 
-    // ── 10-Quest Progression ─────────────────────────────────────────────────
+    // ── 10-Quest Progression (100% API-Driven Study Puzzles) ────────────────
+    const STAGE_STICKER = { 1: 'tracker', 2: 'mango', 3: 'deer', 4: 'coco', 5: 'lotus', 6: 'bridge', 9: 'chest' };
+    let activeApiPuzzle = null;
+    let puzzleAttemptCount = 0;
+
+    function renderApiPuzzleModal(card) {
+      if (!card) return;
+      activeApiPuzzle = card;
+      puzzleAttemptCount = 0;
+      modalOpen = true;
+      puzzleTitle.textContent = card.title || '🌟 Jungle Study Challenge';
+      puzzleQ.textContent = card.question || 'Solve this challenge!';
+      puzzleFb.textContent = '';
+      puzzleOpts.innerHTML = '';
+      const opts = Array.isArray(card.options) ? card.options : [];
+      const cls = ['green', 'orange', 'purple'];
+      opts.forEach((optText, i) => {
+        const b = document.createElement('button');
+        b.className = 'puz-btn ' + cls[i % cls.length];
+        b.textContent = String(optText);
+        b.onclick = () => {
+          puzzleAttemptCount += 1;
+          const correctIdx = Number(card.correct_index ?? 0);
+          const isCorrect = (i === correctIdx) || (String(optText).trim() === String(card.correct || '').trim());
+          emitToFlutter({
+            event: 'puzzle_answered',
+            quest_stage: questStage,
+            puzzle_id: card.id || '',
+            selected_option: String(optText),
+            is_correct: isCorrect,
+            attempt_count: puzzleAttemptCount,
+            clue: card.clue || '',
+            fact: card.fact || '',
+            correct_answer: card.correct || '',
+            reward_stars: Number(card.reward_stars || 3),
+          });
+          if (!isCorrect) {
+            playTone(220, 0.18, 'sawtooth');
+            puzzleFb.textContent = 'Puruva clue de rahi hai...';
+          } else {
+            playSuccessChime();
+            puzzleFb.textContent = '🎉 Bilkul Sahi! Agla rasta khul raha hai...';
+          }
+        };
+        puzzleOpts.appendChild(b);
+      });
+      puzzleModal.style.display = 'flex';
+    }
+
     function triggerCurrentQuestInteraction() {
       if (modalOpen) return;
-      if (questStage === 1) {
-        openMiniPuzzle({
-          title: '🐾 Footprint Clue!',
-          question: 'Ye bade-bade gol footprints kiske ho sakte hain?',
-          options: [
-            { label: '🐘 Baby Elephant (Haathi)', correct: true },
-            { label: '🐒 Small Monkey', correct: false, hint: 'Monkey ke feet chhote hote hain!' },
-            { label: '🐦 Little Bird', correct: false, hint: 'Bird ke feet bahut chhote hote hain!' },
-          ],
-          onCorrect: () => {
-            stars += 3; questStage = 2; unlockSticker('tracker');
-            showBubble('Footprint Tracker Sticker mila! Ab LEFT mein Mango Tree par chalo!');
-            emitToFlutter({ event: 'object_interacted', object_id: 'footprints', reward_stars: 3 });
-            updateQuestUI(); saveProgressToFlutter();
-          },
-        });
-      } else if (questStage === 2) {
-        openMiniPuzzle({
-          title: '🥭 Magic Mango Math!',
-          question: 'Ped par 3 peele aam hain aur 2 aur aa gaye! Total kitne aam hue?',
-          options: [
-            { label: '4 Mangoes', correct: false, hint: '3 + 2 phir se gino!' },
-            { label: '5 Mangoes', correct: true },
-            { label: '7 Mangoes', correct: false, hint: '3 aur 2 milakar kitne?' },
-          ],
-          onCorrect: () => {
-            stars += 5; questStage = 3; unlockSticker('mango');
-            spawnConfetti(mangoTree.position);
-            showBubble('Mango Math Sticker! Ab Spotted Deer se milne chalo!');
-            emitToFlutter({ event: 'puzzle_completed', puzzle_id: 'mango_math', reward_stars: 5 });
-            updateQuestUI(); saveProgressToFlutter();
-          },
-        });
-      } else if (questStage === 3) {
-        openMiniPuzzle({
-          title: '🦌 Spotted Deer Nature Quiz!',
-          question: 'Deer poochhta hai: Trees humein saans lene ke liye kya dete hain?',
-          options: [
-            { label: '🌬️ Fresh Oxygen & Shade', correct: true },
-            { label: '📺 Television', correct: false, hint: 'Trees nature ki cheez dete hain!' },
-            { label: '🚗 Petrol', correct: false, hint: 'Socho — jo humein taazi hawa deta hai!' },
-          ],
-          onCorrect: () => {
-            stars += 3; questStage = 4; unlockSticker('deer');
-            spawnConfetti(deer.position);
-            showBubble('Deer Buddy Sticker mila! Ab RIGHT mein Coco Monkey se milo!');
-            emitToFlutter({ event: 'object_interacted', object_id: 'spotted_deer', reward_stars: 3 });
-            updateQuestUI(); saveProgressToFlutter();
-          },
-        });
-      } else if (questStage === 4) {
-        openMiniPuzzle({
-          title: '🐒 Coco Monkey Riddle!',
-          question: 'Coco poochhta hai: Jungle mein sabse lambi gardan kis animal ki hoti hai?',
-          options: [
-            { label: '🦒 Giraffe', correct: true },
-            { label: '🐸 Frog', correct: false, hint: 'Frog toh chhota hota hai!' },
-            { label: '🐢 Turtle', correct: false, hint: 'Jo ped ke patte upar se khata hai!' },
-          ],
-          onCorrect: () => {
-            stars += 4; questStage = 5; unlockSticker('coco');
-            showBubble('Coco khush hua! Ab Pink River Sign par Lotus count karein!');
-            emitToFlutter({ event: 'npc_approached', npc_id: 'monkey_npc', reward_stars: 4 });
-            updateQuestUI(); saveProgressToFlutter();
-          },
-        });
-      } else if (questStage === 5) {
-        openMiniPuzzle({
-          title: '🪷 River Lotus Counting!',
-          question: 'River mein kitne Pink Lotus flowers tair rahe hain? (4 dikh rahe hain!)',
-          options: [
-            { label: '🪷 4 Pink Lotuses', correct: true },
-            { label: '🪷 9 Lotuses', correct: false, hint: 'Dhyan se river mein gino!' },
-          ],
-          onCorrect: () => {
-            stars += 4; questStage = 6; unlockSticker('lotus');
-            showBubble('River Counter Sticker! Ab Rainbow Bridge fix karte hain!');
-            emitToFlutter({ event: 'puzzle_completed', puzzle_id: 'river_lotus', reward_stars: 4 });
-            updateQuestUI(); saveProgressToFlutter();
-          },
-        });
-      } else if (questStage === 6) {
-        openMiniPuzzle({
-          title: '🌈 Repair Rainbow Bridge!',
-          question: 'Bridge complete karne ke liye sahi Rainbow sequence chuno:',
-          options: [
-            { label: '🔴 Red → 🟡 Yellow → 🟢 Green', correct: true },
-            { label: '⚫ Black → ⚪ White → ⚫ Black', correct: false, hint: 'Rainbow colors yaad karo!' },
-          ],
-          onCorrect: () => {
-            stars += 5; questStage = 7; unlockSticker('bridge');
-            spawnConfetti(bridgeBase.position);
-            showBubble('Bridge Builder Sticker! Ab bridge paar karke Jungle Drums bajao!');
-            emitToFlutter({ event: 'puzzle_completed', puzzle_id: 'rainbow_bridge', reward_stars: 5 });
-            updateQuestUI(); saveProgressToFlutter();
-          },
-        });
+      if ([1, 2, 3, 4, 5, 6, 9].includes(questStage)) {
+        showBubble('Puruva Study Material se naya challenge laa rahi hai...', 2500);
+        emitToFlutter({ event: 'quest_puzzle_requested', quest_stage: questStage });
       } else if (questStage === 7) {
         startDrumGame();
       } else if (questStage === 8) {
         startCampfireStory(1);
-      } else if (questStage === 9) {
-        openMiniPuzzle({
-          title: '🔐 Crystal Cave Secret Lock!',
-          question: 'Chest kholne ke liye sahi Phonics + Nature code chuno ("E" se Elephant!):',
-          options: [
-            { label: '⭐ E • 🌿 Leaf • ☀️ Sun', correct: true },
-            { label: '🚗 Z • 📱 Phone • 📺 TV', correct: false, hint: 'Elephant "E" se shuru hota hai!' },
-          ],
-          onCorrect: () => {
-            stars += 5; questStage = 10; unlockSticker('chest'); babyElephant.visible = true;
-            spawnConfetti(chest.position);
-            showBubble('Lock Breaker Sticker! Dekho Baby Elephant aa gaya — rescue karo!');
-            emitToFlutter({ event: 'puzzle_completed', puzzle_id: 'cave_chest', reward_stars: 5 });
-            updateQuestUI(); saveProgressToFlutter();
-          },
-        });
       } else if (questStage === 10) {
         stars += 10; questStage = 11; unlockSticker('hero');
         playSuccessChime(); spawnConfetti(babyElephant.position);
@@ -990,6 +1030,19 @@
     btnInteract.addEventListener('click', triggerCurrentQuestInteraction);
     document.getElementById('btn-jump').addEventListener('click', () => {
       if (playerJumpY <= 0.02) { jumpVel = 8.5; spinLeft = Math.PI * 2; playTone(440, 0.12, 'sine'); }
+    });
+    document.getElementById('btn-avatar').addEventListener('click', () => {
+      document.getElementById('avatar-modal').style.display = 'flex';
+    });
+    document.getElementById('pick-boy').addEventListener('click', () => {
+      setExplorerGender('boy');
+      document.getElementById('avatar-modal').style.display = 'none';
+      showBubble('Awesome Boy Explorer! Chalo Jungle explore karein!');
+    });
+    document.getElementById('pick-girl').addEventListener('click', () => {
+      setExplorerGender('girl');
+      document.getElementById('avatar-modal').style.display = 'none';
+      showBubble('Awesome Girl Explorer! Chalo Jungle explore karein!');
     });
     document.getElementById('btn-stickers').addEventListener('click', () => {
       renderStickerBook(); document.getElementById('sticker-modal').style.display = 'flex';
@@ -1055,6 +1108,11 @@
             if (collectedGems.has(gm.userData.id)) { gm.userData.collected = true; gm.visible = false; }
           });
         }
+        if (typeof action.avatar_gender === 'string') {
+          setExplorerGender(action.avatar_gender, false);
+        } else if (!action.quest_stage || Number(action.quest_stage) <= 1) {
+          document.getElementById('avatar-modal').style.display = 'flex';
+        }
         if (typeof action.player_x === 'number' && typeof action.player_z === 'number') {
           player.position.set(action.player_x, 0, action.player_z);
         }
@@ -1064,7 +1122,28 @@
         }
         return;
       }
+      if (t === 'show_api_puzzle') {
+        renderApiPuzzleModal(action.puzzle_card);
+        return;
+      }
+      if (t === 'puzzle_unlock_next') {
+        puzzleModal.style.display = 'none';
+        modalOpen = false;
+        activeApiPuzzle = null;
+        const earned = Number(action.reward_stars || 3);
+        stars += earned;
+        const stickerId = STAGE_STICKER[questStage];
+        if (stickerId) unlockSticker(stickerId);
+        questStage += 1;
+        if (questStage >= 10) babyElephant.visible = true;
+        spawnConfetti(player.position);
+        showBubble(action.speech || 'Shabash! Agla mission unlock ho gaya!', 4800);
+        updateQuestUI();
+        saveProgressToFlutter();
+        return;
+      }
       if (t === 'show_hint' || t === 'puruva_speak') {
+        if (modalOpen && action.text) puzzleFb.textContent = action.text;
         showBubble(action.text || 'Chalo aage dekhte hain!', 5000);
       } else if (t === 'puruva_celebrate' || t === 'puruva_spell') {
         playSuccessChime(); spawnConfetti(player.position);
@@ -1143,7 +1222,36 @@
       }
       player.position.y = playerJumpY + walkBob;
 
-      puruvaBuddy.position.lerp(new THREE.Vector3(player.position.x + 1.15, 1.85 + Math.sin(now * 0.004) * 0.18 + playerJumpY * 0.6, player.position.z + 0.6), 0.08);
+      // Articulated Limb Animations (Walk / Jump / Idle)
+      const limbs = player.userData || {};
+      if (limbs.leftLeg && limbs.rightLeg && limbs.leftArm && limbs.rightArm) {
+        if (playerJumpY > 0.1) {
+          limbs.leftArm.rotation.x = -2.4;
+          limbs.rightArm.rotation.x = -2.4;
+          limbs.leftLeg.rotation.x = 0.4;
+          limbs.rightLeg.rotation.x = -0.4;
+        } else if (len > 0.05 && !modalOpen) {
+          const swing = Math.sin(now * 0.014) * 0.7;
+          limbs.leftLeg.rotation.x = swing;
+          limbs.rightLeg.rotation.x = -swing;
+          limbs.leftArm.rotation.x = -swing * 0.8;
+          limbs.rightArm.rotation.x = swing * 0.8;
+        } else {
+          limbs.leftLeg.rotation.x = 0;
+          limbs.rightLeg.rotation.x = 0;
+          limbs.leftArm.rotation.x = 0;
+          limbs.rightArm.rotation.x = 0;
+        }
+      }
+
+      puruvaBuddy.position.lerp(new THREE.Vector3(player.position.x + 1.25, 0.75 + Math.sin(now * 0.004) * 0.16 + playerJumpY * 0.6, player.position.z + 0.6), 0.08);
+      if (bubble.style.display === 'block') {
+        puruvaBuddy.lookAt(player.position.x, puruvaBuddy.position.y + 0.9, player.position.z);
+        if (puruvaBuddy.userData.rightArm) puruvaBuddy.userData.rightArm.rotation.z = -0.8 + Math.sin(now * 0.015) * 0.45;
+      } else {
+        puruvaBuddy.lookAt(glowRing.position.x, puruvaBuddy.position.y + 0.8, glowRing.position.z);
+        if (puruvaBuddy.userData.rightArm) puruvaBuddy.userData.rightArm.rotation.z = -0.35;
+      }
       pHalo.rotation.z += dt * 1.8;
 
       swayTrees.forEach((t, i) => { t.rotation.z = Math.sin(now * 0.0015 + i) * 0.025; });

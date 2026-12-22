@@ -19,6 +19,7 @@ from mcp_server.tool_client import get_default_tool_client
 from rag.curriculum_loader import CurriculumLoader
 from rag.retriever import RagRetriever
 from safety.kids_guard import check_kids_input, sanitize_kids_output
+from workflows.adventure_agent import AdventureAgent
 from workflows.adventure_creator import (
     audit_manifest_assets,
     create_adventure_blueprint,
@@ -366,6 +367,11 @@ async def create_adventure(req: CreateAdventureRequest) -> Dict[str, Any]:
         "manifest": manifest.model_dump(),
         "asset_audit": audit_manifest_assets(manifest),
     }
+
+
+@app.post("/adventure/turn")
+async def adventure_turn(payload: Dict[str, Any]) -> Dict[str, Any]:
+    return await AdventureAgent.handle_turn(payload)
 
 
 class TtsRequest(BaseModel):

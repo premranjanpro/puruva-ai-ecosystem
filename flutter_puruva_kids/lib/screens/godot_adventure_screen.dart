@@ -162,6 +162,7 @@ class _GodotAdventureScreenState extends State<GodotAdventureScreen> {
         'quest_stage': (event['quest_stage'] as num?)?.toInt() ?? _questStage,
         'stars_earned': (event['stars_earned'] as num?)?.toInt() ?? _starsEarned,
         'butterflies_caught': (event['butterflies_caught'] as num?)?.toInt() ?? 0,
+        if (event['avatar_gender'] != null) 'avatar_gender': event['avatar_gender'],
         if (event['gems_collected'] is List) 'gems_collected': event['gems_collected'],
         if (event['stickers'] is List) 'stickers': event['stickers'],
         if (event['player_x'] != null) 'player_x': event['player_x'],
@@ -189,6 +190,8 @@ class _GodotAdventureScreenState extends State<GodotAdventureScreen> {
         });
       }
       _saveProgressLocally(event);
+    } else if (evt == 'quest_puzzle_requested' || evt == 'puzzle_answered') {
+      _callDedicatedAdventureAgent(evt, event);
     }
 
     // Forward to LiveKit room DataChannel + optional parent callback + AgentSkillBridge
@@ -310,6 +313,52 @@ class _GodotAdventureScreenState extends State<GodotAdventureScreen> {
       await _speakLocal(fallback);
     } finally {
       if (mounted) setState(() => _askingAi = false);
+    }
+  }
+
+  Future<void> _callDedicatedAdventureAgent(
+      String evt, Map<String, dynamic> event) async {
+    try {
+      final res = await ApiClient.post('/api/ai/adventure-turn', {
+        'event': evt,
+        'user_id': _userId,
+        'child_name': _childName,
+        'age': ApiClient.user?['age'] ?? 7,
+        'adventure_id': widget.adventureId,
+        'quest_stage': (event['quest_stage'] as num?)?.toInt() ?? _questStage,
+        if (event['puzzle_id'] != null) 'puzzle_id': event['puzzle_id'],
+        if (event['selected_option'] != null)
+          'selected_option': event['selected_option'],
+        if (event['is_correct'] != null) 'is_correct': event['is_correct'],
+        if (event['attempt_count'] != null)
+          'attempt_count': event['attempt_count'],
+        if (event['clue'] != null) 'clue': event['clue'],
+        if (event['fact'] != null) 'fact': event['fact'],
+        if (event['correct_answer'] != null)
+          'correct_answer': event['correct_answer'],
+        if (event['reward_stars'] != null)
+          'reward_stars': event['reward_stars'],
+      });
+
+      final speech = (res['speech'] ?? '').toString().trim();
+      final mcp = res['mcp_action'];
+      if (mcp is Map) {
+        await _bridge.sendAction(Map<String, dynamic>.from(mcp));
+      }
+      if (speech.isNotEmpty) {
+        await _speakLocal(speech);
+      }
+      if (evt == 'puzzle_answered' && res['is_correct'] == true) {
+        final reward = (event['reward_stars'] as num?)?.toInt() ?? 3;
+        _persistAdventureStars(
+            reward, (event['puzzle_id'] ?? 'api_puzzle').toString());
+      }
+    } catch (e) {
+      debugPrint('[AdventureScreen] AdventureAgent error: $e');
+      await _bridge.sendAction({
+        'type': 'show_hint',
+        'text': 'Network check karein — Study Material load karne mein issue aaya!',
+      });
     }
   }
 

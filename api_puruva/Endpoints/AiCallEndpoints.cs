@@ -1247,6 +1247,29 @@ public static class AiCallEndpoints
             });
         });
 
+        app.MapPost("/api/ai/adventure-turn", async (System.Text.Json.JsonElement body, ClaimsPrincipal cp) =>
+        {
+            var aiBrainUrl = (Environment.GetEnvironmentVariable("AI_AGENT_HTTP_URL") ?? "http://localhost:8090").TrimEnd('/');
+            try
+            {
+                var dict = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object?>>(body.GetRawText())
+                           ?? new Dictionary<string, object?>();
+                if (!dict.ContainsKey("user_id") || string.IsNullOrWhiteSpace(dict["user_id"]?.ToString()))
+                {
+                    var sub = cp.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                    if (!string.IsNullOrWhiteSpace(sub)) dict["user_id"] = sub;
+                }
+                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+                var resp = await http.PostAsJsonAsync($"{aiBrainUrl}/adventure/turn", dict);
+                var raw = await resp.Content.ReadAsStringAsync();
+                return Results.Content(raw, "application/json", statusCode: (int)resp.StatusCode);
+            }
+            catch (Exception ex)
+            {
+                return Results.Json(new { success = false, error = ex.Message }, statusCode: 502);
+            }
+        });
+
     }
 }
 
