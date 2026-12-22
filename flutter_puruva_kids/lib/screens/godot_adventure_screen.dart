@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:speech_to_text/speech_to_text.dart';
 
 import '../adventures/jungle_mystery/jungle_3d_view.dart';
 import '../services/agent_skill_bridge.dart';
@@ -37,6 +38,7 @@ class _GodotAdventureScreenState extends State<GodotAdventureScreen> {
   final _bridge = GodotBridgeService.instance;
   final _agentBridge = AgentSkillBridge.instance;
   final FlutterTts _tts = FlutterTts();
+  final SpeechToText _speech = SpeechToText();
   final TextEditingController _askController = TextEditingController();
 
   int _starsEarned = 0;
@@ -44,6 +46,7 @@ class _GodotAdventureScreenState extends State<GodotAdventureScreen> {
   bool _sceneReady = false;
   bool _voiceEnabled = true;
   bool _askingAi = false;
+  bool _listening = false;
 
   String get _userId => ApiClient.user?['id']?.toString() ?? 'guest';
   String get _childName => ApiClient.user?['name']?.toString() ?? 'Champ';
@@ -82,8 +85,43 @@ class _GodotAdventureScreenState extends State<GodotAdventureScreen> {
   void dispose() {
     _bridge.setExternal3DActive(false);
     _tts.stop();
+    _speech.stop();
     _askController.dispose();
     super.dispose();
+  }
+
+  Future<void> _toggleVoiceAsk() async {
+    if (_listening) {
+      await _speech.stop();
+      if (mounted) setState(() => _listening = false);
+      return;
+    }
+    try {
+      final available = await _speech.initialize();
+      if (!available) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Mic not available — type your question below!')),
+          );
+        }
+        return;
+      }
+      if (mounted) setState(() => _listening = true);
+      await _speech.listen(
+        localeId: 'en_IN',
+        listenFor: const Duration(seconds: 7),
+        onResult: (res) {
+          if (mounted) _askController.text = res.recognizedWords;
+          if (res.finalResult && res.recognizedWords.trim().isNotEmpty) {
+            if (mounted) setState(() => _listening = false);
+            _askPuruvaAI(res.recognizedWords);
+          }
+        },
+      );
+    } catch (e) {
+      debugPrint('[AdventureScreen] Mic listen error: $e');
+      if (mounted) setState(() => _listening = false);
+    }
   }
 
   Future<void> _restoreSavedProgress() async {
@@ -124,6 +162,7 @@ class _GodotAdventureScreenState extends State<GodotAdventureScreen> {
         'quest_stage': (event['quest_stage'] as num?)?.toInt() ?? _questStage,
         'stars_earned': (event['stars_earned'] as num?)?.toInt() ?? _starsEarned,
         'butterflies_caught': (event['butterflies_caught'] as num?)?.toInt() ?? 0,
+        if (event['stickers'] is List) 'stickers': event['stickers'],
         if (event['player_x'] != null) 'player_x': event['player_x'],
         if (event['player_z'] != null) 'player_z': event['player_z'],
       };
@@ -193,6 +232,8 @@ class _GodotAdventureScreenState extends State<GodotAdventureScreen> {
         _speakLocal('Shabash $_childName! Ye Baby Elephant ke footprints hain! Ab left mein Magic Mango Tree par chalo!');
       } else if (obj == 'butterfly') {
         _speakLocal('Wah! Glowing butterfly pakad li! Ek bonus star mila!');
+      } else if (obj == 'spotted_deer') {
+        _speakLocal('Aww! Spotted Deer tumhara dost ban gaya! Deer Explorer sticker mila!');
       }
     } else if (evt == 'npc_approached') {
       _speakLocal('Coco Monkey khush ho gaya! Ab Rainbow Bridge fix karne chalo!');
@@ -404,6 +445,14 @@ class _GodotAdventureScreenState extends State<GodotAdventureScreen> {
                   const SizedBox(height: 6),
                   Row(
                     children: [
+                      IconButton(
+                        onPressed: _askingAi ? null : _toggleVoiceAsk,
+                        icon: Icon(
+                          _listening ? Icons.mic : Icons.mic_none_rounded,
+                          color: _listening ? const Color(0xFFF43F5E) : const Color(0xFF4ADE80),
+                        ),
+                        tooltip: _listening ? 'Listening...' : 'Speak to Puruva',
+                      ),
                       Expanded(
                         child: TextField(
                           controller: _askController,
@@ -411,7 +460,9 @@ class _GodotAdventureScreenState extends State<GodotAdventureScreen> {
                           textInputAction: TextInputAction.send,
                           onSubmitted: _askPuruvaAI,
                           decoration: InputDecoration(
-                            hintText: 'Ask Puruva AI anything in Jungle...',
+                            hintText: _listening
+                                ? 'Listening... Bol kar poochho!'
+                                : 'Ask Puruva AI anything in Jungle...',
                             hintStyle: const TextStyle(color: Colors.white54, fontSize: 12),
                             isDense: true,
                             contentPadding: const EdgeInsets.symmetric(
