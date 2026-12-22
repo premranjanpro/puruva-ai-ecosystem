@@ -499,6 +499,7 @@ document.getElementById('btn-jump').addEventListener('click', () => {
 document.getElementById('btn-avatar').addEventListener('click', () => { document.getElementById('avatar-modal').style.display = 'flex'; });
 document.getElementById('pick-boy').addEventListener('click', () => { setExplorerGender('boy'); document.getElementById('avatar-modal').style.display = 'none'; showBubble('Awesome Boy Explorer!'); });
 document.getElementById('pick-girl').addEventListener('click', () => { setExplorerGender('girl'); document.getElementById('avatar-modal').style.display = 'none'; showBubble('Awesome Girl Explorer!'); });
+document.getElementById('btn-close-avatar').addEventListener('click', () => { document.getElementById('avatar-modal').style.display = 'none'; });
 document.getElementById('btn-stickers').addEventListener('click', () => { renderStickerBook(); document.getElementById('sticker-modal').style.display = 'flex'; });
 document.getElementById('btn-close-stickers').addEventListener('click', () => { document.getElementById('sticker-modal').style.display = 'none'; });
 document.getElementById('btn-hint').addEventListener('click', () => {

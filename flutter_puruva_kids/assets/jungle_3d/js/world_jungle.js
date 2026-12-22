@@ -94,7 +94,7 @@ export function buildJungleWorld(THREE, scene) {
   [
     [-7, -3, 1.1], [7, -4, 1.0], [-14, -13, 1.25], [14, -10, 1.2],
     [-18, -26, 1.3], [16, -24, 1.15], [3, -32, 1.4], [-14, -31, 1.0],
-    [13, 3, 1.1], [-12, 4, 1.05], [-20, -4, 1.15], [20, -14, 1.2],
+    [15, 5, 1.1], [-15, 5, 1.05], [-20, -4, 1.15], [20, -14, 1.2],
   ].forEach(([x, z, s]) => {
     const g = new THREE.Group();
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28 * s, 0.42 * s, 2.4 * s, 8), new THREE.MeshLambertMaterial({ color: 0x78350f }));
