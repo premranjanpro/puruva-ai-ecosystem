@@ -203,7 +203,11 @@ async def enforce_language_reply(
         except Exception:
             pass
 
-    # Preserve the original sanitized answer instead of replacing a good general-knowledge reply.
+    # Deterministic language fallback when LLM rewrite is unavailable: preserve content with target-language framing.
+    if lang in ("hindi", "hi", "hi-in"):
+        return f"चलो दोस्त! {txt}"
+    if lang not in ("english", "en", "en-in", "en-us"):
+        return f"Chalo champ! {txt} Kya pasand hai?"
     return txt
 
 
