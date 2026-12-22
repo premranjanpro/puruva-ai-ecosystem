@@ -32,8 +32,8 @@
     - [quiz | rerank=0.84] Question: Jungle ka Raja kaun hai? | Answer: Lion (Sher)
     - [story | rerank=0.79] Sher aur Chuha: Ek baar ek chhote chuhe ne sher ki madad ki...
     ```
-  - **Citation / Grounding:** Har retrieved chunk ko uske `source_type` (`study`, `quiz`, `story`, etc.) aur `rerank` score ke saath LLM prompt mein inject kiya jata hai taaki AI answer DB source documents se grounded rahe.
-  - **RAG Evaluation:** Search aur answer quality ko `/api/admin/evaluations` aur RAG telemetry (`RAG Used` badge, rerank scores, stage-1/stage-2 hit counts) ke through measure aur track kiya jata hai.
+  - **Citation / Grounding:** Each retrieved chunk is injected into the LLM prompt with its `source_type` (`study`, `quiz`, `story`, etc.) and `rerank` score so the AI answer stays grounded in the database source documents.
+  - **RAG Evaluation:** Search and answer quality are measured and tracked through `/api/admin/evaluations` and RAG telemetry (`RAG Used` badge, rerank scores, stage-1/stage-2 hit counts).
 - **WhatsApp-Style Kids Chat & Unified History:** Pinned Puruva AI chat + Friends chat (`kids_chat_messages` + Dashboard AI voice transcript merge), 4-option interactive cards, fireworks rewards, friend codes/QR, and non-repeating age-wise Mystery Boxes (`kids_mystery_boxes`).
 - **AI Voice & Semantic Turn Detection Controls:** Admin-configurable LiveKit Semantic Turn Detector (`EOUModel`), speaking speed, endpointing delay, VAD sensitivity, noise filter, and age presets (`/api/admin/voice-settings`).
 - **Observability, Study Usage Reports & Session Evaluation:** Centralized `system_error_logs`, 50/page paginated `kids_study_usage_logs`, dual-path `kids_user_study_cache`, and automated per-session `Eval: XX%` badges in `#/puruva_kids/progress`.
@@ -132,15 +132,15 @@ Every tab in the Puruva Kids Admin & App ecosystem serves a specific workflow. H
 
 ### LangGraph Orchestrator, Multi-LLM & 768-d RAG
 
-Voice (`ai-agent/agent.py`) aur Text (`ai-agent/text_chat_server.py`) dono ek hi decoupled **LangGraph `StateGraph`** (`ai-agent/orchestrator/study_graph.py`) use karte hain:
+Both Voice (`ai-agent/agent.py`) and Text (`ai-agent/text_chat_server.py`) share the same decoupled **LangGraph `StateGraph`** (`ai-agent/orchestrator/study_graph.py`):
 
-1. **`safety_and_intent` Node:** Kids safety check karta hai aur 3 modes mein route karta hai:
+1. **`safety_and_intent` Node:** Runs kids safety checks and routes the turn into one of 3 modes:
    - **`study_pack`**: Data-driven `StudyPackRegistry` (`orchestrator/study_packs.py`) + `ActivityHandlerRegistry` (`orchestrator/activity_handlers.py`) for 11 activity types (`quiz`, `puzzle`, `swap`, `yes_no`, `good_bad_habit`, `simple_question`, `story`, `video`, `drawing`, `music`, `rhymes`) with adaptive `2–10` item groups.
    - **`casual_roleplay`**: `school_chat`, `park_chat`, `simple_chat` for natural everyday kids conversation.
-   - **`dynamic_rag_llm`**: Out-of-study-material questions ke liye **768-d `intfloat/multilingual-e5-base` RAG** + **Multi-LLM Provider Pool** (Groq / configured providers).
-2. **`rag_and_memory` Node:** `rag/vector_service.py` se 768-d cosine similarity + hybrid reranking context fetch karta hai.
-3. **`study_evaluator` Node:** Sahi jawab par praise + star, galat jawab par gentle hint + retry, aur smart kid-pacing (accuracy ke hisaab se group size `2..10` adjust).
-4. **`llm_response` Node:** Channel-aware (`voice` vs `text`) response generate karta hai.
+   - **`dynamic_rag_llm`**: For out-of-study-material questions, uses **768-d `intfloat/multilingual-e5-base` RAG** + **Multi-LLM Provider Pool** (Groq / configured providers).
+2. **`rag_and_memory` Node:** Fetches 768-d cosine similarity and hybrid-reranked context from `rag/vector_service.py`.
+3. **`study_evaluator` Node:** Gives praise + stars on right answers, gentle hints + retry on wrong answers, and smart kid-pacing (adjusts group size `2..10` based on accuracy).
+4. **`llm_response` Node:** Generates a channel-aware (`voice` vs `text`) response.
 
 ### API Documentation (Swagger & OpenAPI)
 - **Swagger UI:** `http://localhost:5063/swagger` (`http://localhost:5063/swagger/index.html`)
