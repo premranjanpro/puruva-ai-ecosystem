@@ -146,7 +146,7 @@ class _GodotAdventureScreenState extends State<GodotAdventureScreen> {
           'type': 'restore_progress',
           ...saved,
         });
-        if (stage > 1 && stage <= 6) {
+        if (stage > 1 && stage <= 10) {
           _speakLocal('Welcome back $_childName! Quest $stage se continue karte hain!');
         }
       }
@@ -162,6 +162,7 @@ class _GodotAdventureScreenState extends State<GodotAdventureScreen> {
         'quest_stage': (event['quest_stage'] as num?)?.toInt() ?? _questStage,
         'stars_earned': (event['stars_earned'] as num?)?.toInt() ?? _starsEarned,
         'butterflies_caught': (event['butterflies_caught'] as num?)?.toInt() ?? 0,
+        if (event['gems_collected'] is List) 'gems_collected': event['gems_collected'],
         if (event['stickers'] is List) 'stickers': event['stickers'],
         if (event['player_x'] != null) 'player_x': event['player_x'],
         if (event['player_z'] != null) 'player_z': event['player_z'],
@@ -233,16 +234,29 @@ class _GodotAdventureScreenState extends State<GodotAdventureScreen> {
       } else if (obj == 'butterfly') {
         _speakLocal('Wah! Glowing butterfly pakad li! Ek bonus star mila!');
       } else if (obj == 'spotted_deer') {
-        _speakLocal('Aww! Spotted Deer tumhara dost ban gaya! Deer Explorer sticker mila!');
+        _speakLocal('Aww! Spotted Deer tumhara dost ban gaya! Deer Buddy sticker mila!');
+      } else if (obj == 'hidden_gem') {
+        _speakLocal('Chamakta hua Jungle Gem mil gaya! Do bonus stars mile!');
+      } else if (obj == 'elephant_care') {
+        _speakLocal('Baby Elephant bahut khush ho gaya! Aur ek star mila!');
       }
+    } else if (evt == 'story_choice') {
+      final choice = (event['choice'] ?? '').toString();
+      _speakLocal('Wah, mast choice! $choice! Chalo dekhte hain aage kya hota hai!');
     } else if (evt == 'npc_approached') {
-      _speakLocal('Coco Monkey khush ho gaya! Ab Rainbow Bridge fix karne chalo!');
+      _speakLocal('Coco Monkey khush ho gaya! Ab Pink River Sign par Lotus count karein!');
     } else if (evt == 'puzzle_completed') {
       final pid = (event['puzzle_id'] ?? '').toString();
       if (pid == 'mango_math') {
-        _speakLocal('Bilkul sahi! Paanch aam! Ab right mein Coco Monkey se clue lo!');
+        _speakLocal('Bilkul sahi! Paanch aam! Ab Spotted Deer se milo!');
+      } else if (pid == 'river_lotus') {
+        _speakLocal('Shabash! Chaar lotus! Ab Rainbow Bridge fix karte hain!');
       } else if (pid == 'rainbow_bridge') {
-        _speakLocal('Awesome! Rainbow Bridge ban gaya! Ab Golden Chest kholo!');
+        _speakLocal('Awesome! Rainbow Bridge ban gaya! Ab 3D Jungle Drums bajao!');
+      } else if (pid == 'jungle_drums') {
+        _speakLocal('Kya beat bajayi! Tum Drum Master ho! Ab Campfire Story par chalo!');
+      } else if (pid == 'campfire_story') {
+        _speakLocal('Kitni pyari campfire story thi! Ab Crystal Cave ki Golden Chest kholo!');
       } else if (pid == 'cave_chest') {
         _speakLocal('Golden Chest khul gayi! Cave ke paas Baby Elephant ko rescue karo!');
       }
@@ -255,11 +269,25 @@ class _GodotAdventureScreenState extends State<GodotAdventureScreen> {
     final clean = userPrompt.trim();
     if (clean.isEmpty || _askingAi) return;
     _askController.clear();
+
+    // Voice Magic Spell easter eggs!
+    final lower = clean.toLowerCase();
+    if (lower.contains('chamko') ||
+        lower.contains('open sesame') ||
+        lower.contains('khul ja') ||
+        lower.contains('magic') ||
+        lower.contains('dance')) {
+      const spellReply = '🪄 Abracadabra! Magic Sparkles! Tumhara jaadu chal gaya Champ!';
+      await _bridge.sendAction({'type': 'puruva_spell', 'text': spellReply});
+      await _speakLocal(spellReply);
+      return;
+    }
+
     setState(() => _askingAi = true);
 
     try {
       final contextPrompt =
-          '[3D Adventure: Jungle Mystery | Quest $_questStage/6 | Child: $_childName] '
+          '[3D Adventure: Jungle Mystery | Quest ${_questStage > 10 ? 10 : _questStage}/10 | Child: $_childName] '
           'Keep reply super short (1-2 fun Hinglish sentences for a kid). Child asks: $clean';
 
       final res = await ApiClient.post('/api/ai/text-chat', {
@@ -358,7 +386,7 @@ class _GodotAdventureScreenState extends State<GodotAdventureScreen> {
                         ),
                         Text(
                           _sceneReady
-                              ? 'Quest ${_questStage > 6 ? 6 : _questStage}/6 • AI Buddy Active'
+                              ? 'Quest ${_questStage > 10 ? 10 : _questStage}/10 • AI Buddy Active'
                               : 'Loading 3D Jungle...',
                           style: TextStyle(
                             color: _sceneReady
