@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../../features/chat/kids_chat_room_screen.dart';
 import '../../games/all_games_screen.dart';
 import '../../services/api_client.dart';
+import 'all_drawings_screen.dart';
 
 /// Dedicated full-screen grouped box-grid page for all Learning Activities.
 /// Keeps the side drawer super simple so kids never get overwhelmed.
@@ -64,6 +65,13 @@ class LearningActivitiesHubScreen extends StatelessWidget {
     }
     final uid = userId.isNotEmpty ? userId : (ApiClient.user?['id']?.toString() ?? 'kid');
     final base = apiBaseUrl.isNotEmpty ? apiBaseUrl : ApiClient.baseUrl;
+    if (cat == 'drawing_sketch') {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => AllDrawingsScreen(userId: uid, apiBaseUrl: base)),
+      );
+      return;
+    }
     Navigator.push(
       context,
       MaterialPageRoute(

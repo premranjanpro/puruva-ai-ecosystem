@@ -12,6 +12,7 @@ import 'package:speech_to_text/speech_to_text.dart' as stt;
 import '../../services/kids_profile_service.dart';
 import '../../services/signalr_service.dart';
 import '../../games/all_games_screen.dart';
+import '../../screens/all_drawings_screen.dart';
 import '../../widgets/dynamic_interactive_bottom_sheet.dart';
 import 'fireworks_overlay.dart';
 import 'friend_quiz_widgets.dart';
@@ -25,6 +26,7 @@ class KidsChatRoomScreen extends StatefulWidget {
   final bool isPuruvaAi;
   final String? initialCategory;
   final int focusItemCount;
+  final Map<String, dynamic>? initialStudyCard;
 
   const KidsChatRoomScreen({
     super.key,
@@ -34,6 +36,7 @@ class KidsChatRoomScreen extends StatefulWidget {
     this.isPuruvaAi = true,
     this.initialCategory,
     this.focusItemCount = 0,
+    this.initialStudyCard,
   });
 
   @override
@@ -503,7 +506,20 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
     } catch (_) {}
 
     if (!mounted) return;
-    if (widget.isPuruvaAi && _focusedCategory != null && _focusRemaining > 0) {
+    if (widget.isPuruvaAi && widget.initialStudyCard != null) {
+      final card = Map<String, dynamic>.from(widget.initialStudyCard!);
+      _appendBubble({
+        'sender': 'ai',
+        'type': 'study_card',
+        'item': card,
+        'text': (card['title'] ?? 'Study Card').toString(),
+        'answered': false,
+        'sceneIndex': 0,
+        'riddleRevealed': false,
+      }, persist: false);
+      final speakText = (card['voiceText'] ?? card['speakText'] ?? card['title'] ?? '').toString();
+      if (speakText.isNotEmpty) _speakNeural(speakText);
+    } else if (widget.isPuruvaAi && _focusedCategory != null && _focusRemaining > 0) {
       _speakAndAppend(
         'Chalo champ! Aaj "${widget.title}" ke $_focusRemaining mazedar activities khelte hain! 🎉',
         persist: false,
@@ -2211,7 +2227,7 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
                         snapshotBase64: snapB64,
                       ),
                     )
-                  else
+                  else ...[
                     _MiniDrawingCanvas(
                       onDone: (snapB64) => _submitChatDrawing(
                         item: item,
@@ -2222,6 +2238,41 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
                       ),
                       rewardStars: rewardStars,
                     ),
+                    const SizedBox(height: 6),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => AllDrawingsScreen(
+                                userId: widget.userId,
+                                apiBaseUrl: widget.apiBaseUrl,
+                                onSelectDrawing: (card) {
+                                  _appendBubble({
+                                    'sender': 'ai',
+                                    'type': 'study_card',
+                                    'item': card,
+                                    'text': (card['title'] ?? 'Drawing Sketch').toString(),
+                                    'answered': false,
+                                    'sceneIndex': 0,
+                                    'riddleRevealed': false,
+                                  }, persist: false);
+                                  final v = (card['voiceText'] ?? '').toString();
+                                  if (v.isNotEmpty) _speakNeural(v);
+                                },
+                              ),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.palette_rounded, size: 15, color: Color(0xFFF472B6)),
+                        label: const Text(
+                          '🎨 All Sketches',
+                          style: TextStyle(color: Color(0xFFF472B6), fontSize: 12, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             )
