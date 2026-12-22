@@ -1,6 +1,6 @@
 # Puruva AI — Bilingual Voice Companion, 3D Learning & Adaptive Kids Platform
 
-**Puruva AI** is a full-stack, real-time voice companion and interactive 3D learning platform built for kids ages 3–12. It speaks **Hindi, Hinglish, and English** naturally over WebRTC, adapts to each child's pace, and pairs live voice conversations with **11+ bundled Godot 4.3 3D adventure worlds**, **10-scene karaoke stories**, **daily mystery boxes**, and a **full-trace Admin & Telemetry workspace**.
+**Puruva AI** is a full-stack, real-time voice companion and interactive 3D learning platform built for kids ages 3–12. It speaks **Hindi, Hinglish, and English** naturally over WebRTC, adapts to each child's pace, and pairs live voice conversations with an interactive **Three.js 3D Jungle Mystery Adventure (Web & Mobile)**, **10-scene karaoke stories**, **daily mystery boxes**, and a **full-trace Admin & Telemetry workspace**.
 
 > **Interactive Architecture & Deep-Dive:** Open [INDEX.html](INDEX.html) or [architecture/index.html](architecture/index.html) in your browser for the complete system diagram, voice pipeline timings, and AI learning guide.
 
@@ -9,7 +9,7 @@
 ## Table of Contents
 
 - [What's New in the Latest Release](#whats-new-in-the-latest-release)
-- [Mobile App Showcase (Flutter + Godot 4.3)](#mobile-app-showcase-flutter--godot-43)
+- [App Showcase (Flutter + Three.js 3D Adventure)](#app-showcase-flutter--threejs-3d-adventure)
 - [Web Admin & Telemetry Showcase](#web-admin--telemetry-showcase)
 - [Tab-by-Tab Feature Guide & Real Examples](#tab-by-tab-feature-guide--real-examples)
 - [System Architecture](#system-architecture)
@@ -38,7 +38,7 @@
 - **AI Voice & Semantic Turn Detection Controls:** Admin-configurable LiveKit Semantic Turn Detector (`EOUModel`), speaking speed, endpointing delay, VAD sensitivity, noise filter, and age presets (`/api/admin/voice-settings`).
 - **Observability, Study Usage Reports & Session Evaluation:** Centralized `system_error_logs`, 50/page paginated `kids_study_usage_logs`, dual-path `kids_user_study_cache`, and automated per-session `Eval: XX%` badges in `#/puruva_kids/progress`.
 - **5-Tab Request/Response Telemetry Modal:** Inspect every AI turn in `#/puruva_kids/progress` across **Overview**, **Vector Search (Stage 1)**, **Reranking (Stage 2)**, **Memory & Cache**, and **Raw Payloads**, with one-click **Copy Trace JSON**.
-- **11 Bundled Godot 4.3 3D Worlds:** Zero-download playable adventures (*Jungle Mystery*, *Space Adventure*, *3D Zoo*, *Science World*, *Museum Adventure*, *Water Park*, and more) embedded directly via JNI bridge.
+- **Unified Three.js 3D Jungle Mystery Adventure (Web + Mobile):** One complete, colorful 3D world with an animated Kid Explorer, Puruva AI Buddy, Monkey NPC, Mystery Cave, Secret Chest, Baby Elephant rescue, 3rd-person orbit camera, 3D joystick/WASD controls, sound effects, and live LiveKit AI voice reactions on both Web and Mobile.
 - **Daily Mystery Box & Star Jar:** Gamified daily surprise puzzles that reward kids with stars (`+5 Stars`) saved to their learning jar.
 - **10-Scene Karaoke Stories:** Bilingual stories (e.g., *The Honest Woodcutter*) with live karaoke text highlighting and a dedicated **Seekh / Moral of the Story** card.
 - **Parental Controls & Buddy Personas:** Choose between **Robot Buddy**, **Mascot Host**, or **Coyote Pup**, set **Daily Screen-Time Limits**, toggle **Bedtime Safe Mode**, and enforce **Kid-Safe AI Filters**.
@@ -46,7 +46,7 @@
 
 ---
 
-## Mobile App Showcase (Flutter + Godot 4.3)
+## App Showcase (Flutter + Three.js 3D Adventure)
 
 ### 1. Live Voice Companion & Quick Prompts
 Kids can talk naturally in Hindi, Hinglish, or English, or tap quick-start cards like *3D World*, *Mystery Box*, *10-Scene Story*, and daily learning prompts.
@@ -60,8 +60,8 @@ Real-time WebRTC call controls (**Pause**, **Mute**, **Speaker**, **End**) along
 |---|---|
 | ![Active Call Controls](screenshots/app/WhatsApp%20Image%202026-12-16%20at%2022.50.05%20(3).jpeg) | ![AI Speaking & Progress](screenshots/app/WhatsApp%20Image%202026-12-16%20at%2022.50.05.jpeg) |
 
-### 3. Adventure World — 11 Bundled Godot 4.3 3D Worlds
-All 11 3D worlds are bundled in `main.pck` and launch instantly without extra downloads, tagged by duration, difficulty, and age group.
+### 3. 3D Adventure World — Three.js Jungle Mystery (Web & Mobile)
+A complete, interactive 3D adventure where kids explore a vibrant jungle, follow glowing footprints, talk to Coco the Monkey, open the Mystery Chest, and rescue the Baby Elephant while Puruva AI reacts live over voice and DataChannel.
 
 ![Adventure World 3D Games](screenshots/app/WhatsApp%20Image%202026-12-16%20at%2022.50.07.jpeg)
 
@@ -105,9 +105,9 @@ Click **Details** on any turn to inspect token usage, cost (`$0.00000` for local
 
 ### 3. Additional Admin & Studio Views
 
-| Godot 3D Worlds Registry | AI Adventure Creator Studio | Storyboard & Resource Modal |
+| 3D Adventure Registry | AI Adventure Creator Studio | Storyboard & Resource Modal |
 |---|---|---|
-| ![Godot 3D Worlds Registry](architecture/screenshots/03_admin_godot_worlds_registry.jpg) | ![AI Adventure Creator Studio](architecture/screenshots/04_admin_ai_adventure_creator.png) | ![Admin Story Modal](architecture/screenshots/05_admin_story_modal_view.jpg) |
+| ![3D Adventure Registry](architecture/screenshots/03_admin_godot_worlds_registry.jpg) | ![AI Adventure Creator Studio](architecture/screenshots/04_admin_ai_adventure_creator.png) | ![Admin Story Modal](architecture/screenshots/05_admin_story_modal_view.jpg) |
 
 ---
 
@@ -121,8 +121,8 @@ Every tab in the Puruva Kids Admin & App ecosystem serves a specific workflow. H
    - *Example:* Track how many times a child opened *"A for Apple"* via manual tap (`study_item_opened`) vs. AI recommendation (`show_learning_card`), filter by `7d` / `month` / `all`, or flush stale cache entries.
 3. **Content & 10-Scene Stories (`#/puruva_kids`)**
    - *Example:* Manage **242+ verified resources** (54 Quizzes, 53 Puzzles, 52 Cinematic Stories, 26 ABCD, 24 Hindi Varnamala, 30 Counting cards) with per-item `ai_persona_hint` and `Series → Random` progression.
-4. **Godot 3D Worlds Registry**
-   - *Example:* Register or toggle 3D worlds like *Jungle Mystery* (Age 4–8, Easy, 12m) or *Science World* (Age 6–12, Medium, 12m) and sync metadata to the Flutter app.
+4. **3D Adventure Registry**
+   - *Example:* Manage and launch the 3D *Jungle Mystery* adventure (Age 5–10, Easy, 15m) and sync metadata to the Flutter Web & Mobile app.
 5. **AI Adventure Creator Studio**
    - *Example:* Author new multi-scene interactive adventures with custom prompts, age tags, and difficulty levels without touching mobile code.
 
@@ -179,9 +179,9 @@ Child (Flutter App: Voice / Tap)
    │               5. ResilientGroqLLM (qwen/qwen3.8-27b → gpt-oss-20b/120b failover)
    │               6. TtsFactory (Edge-TTS hi-IN-SwaraNeural / Sarvam AI / Kokoro-82M)
    │
-   └──► Godot 4.3 3D Adventure Engine (GodotAdventureActivity + main.pck)
-           • 11+ Bundled 3D Worlds (Jungle, Zoo, Space, Science, Museum, Water Park, etc.)
-           • Bidirectional JNI Bridge (GodotHostPlugin ↔ GodotBridgePlugin ↔ AIBridge.gd)
+   └──► Three.js 3D Jungle Mystery Engine (Web HtmlElementView + Mobile WebViewWidget)
+           • 1 Complete 3D World (Jungle Mystery: Footprints, Monkey NPC, Mystery Chest, Baby Elephant Rescue)
+           • Bidirectional Bridge (Puruva3DBridge / postMessage ↔ GodotBridgeService ↔ LiveKit DataChannel)
 ```
 
 ---
@@ -236,7 +236,7 @@ flowchart TD
     TOOLS -->|"Quiz / Puzzle / Story"| HYD["KidsStudyHydrator + Card-Voice Sync"]
     TOOLS -->|"Alphabet / Phonics / Math"| HYD
     TOOLS -->|"Play Games"| ARCADE["Kids Game Arcade (16 Games)"]
-    TOOLS -->|"3D World"| GODOT["Godot 3D World Command"]
+    TOOLS -->|"3D World"| THREE["Three.js 3D Jungle Mystery Command"]
     ORCH --> LLM["Multi-LLM Engine (Groq Llama-3.3-70B -> gpt-oss-120b/20b fallback)"]
     LLM --> GUARD["Anti-Hallucination & Evaluation (grounding_guard.py + evaluator.py)"]
     GUARD -->|"Strips URLs/code, checks RAG overlap & language consistency"| SYNC["Sync replyText = card.voiceText & Store Semantic Cache"]

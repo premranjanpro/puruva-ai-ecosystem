@@ -2,21 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../services/godot_bridge_service.dart';
 import '../services/agent_skill_bridge.dart';
+import '../services/api_client.dart';
+import '../services/godot_bridge_service.dart';
+import '../adventures/jungle_mystery/jungle_3d_view.dart';
 
-/// GodotAdventureScreen — launches Godot 4.3 as a full-screen Android Activity.
-///
-/// Architecture (Activity-based):
-///   Flutter PLAY button → this screen
-///     → GodotBridgeService.launchAdventure(id)
-///       → MethodChannel → GodotHostPlugin.startActivity(GodotAdventureActivity)
-///         → Godot runs full-screen in its own Activity (implements GodotHost)
-///           → Godot scene plays
-///   User presses Back → GodotAdventureActivity.finish() → Flutter resumes
-///
-/// Events from Godot (puzzle_completed, adventure_completed) come through
-/// EventChannel → GodotBridgeService.godotEvents stream.
+/// Unified 3D Adventure Screen hosting the interactive Three.js Jungle Mystery
+/// world on both Web (HtmlElementView) and Mobile (WebViewWidget), wired to
+/// LiveKit AI voice & DataChannel via [GodotBridgeService].
 class GodotAdventureScreen extends StatefulWidget {
   final String adventureId;
   final String adventureTitle;
@@ -35,75 +28,63 @@ class GodotAdventureScreen extends StatefulWidget {
   State<GodotAdventureScreen> createState() => _GodotAdventureScreenState();
 }
 
-class _GodotAdventureScreenState extends State<GodotAdventureScreen>
-    with WidgetsBindingObserver {
+class _GodotAdventureScreenState extends State<GodotAdventureScreen> {
   final _bridge = GodotBridgeService.instance;
   final _agentBridge = AgentSkillBridge.instance;
 
-  StreamSubscription<Map<String, dynamic>>? _eventSub;
-
-  bool _launching = true;  // true while showing launch animation
-  bool _launched  = false; // true after Godot Activity was started
-  int  _starsEarned = 0;
+  int _starsEarned = 0;
+  bool _sceneReady = false;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    _subscribeToGodotEvents();
-    _launchGodot();
+    _bridge.setExternal3DActive(true);
   }
 
   @override
   void dispose() {
-    _eventSub?.cancel();
-    WidgetsBinding.instance.removeObserver(this);
+    _bridge.setExternal3DActive(false);
     super.dispose();
   }
 
-  /// When user presses Back in Godot Activity, app resumes → pop Flutter screen.
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _launched) {
-      if (mounted) Navigator.of(context).pop();
+  void _on3DEvent(Map<String, dynamic> event) {
+    final evt = (event['event'] ?? event['type'] ?? '').toString();
+    if (evt == 'adventure_ready' && mounted) {
+      setState(() => _sceneReady = true);
     }
-  }
 
-  Future<void> _launchGodot() async {
-    await Future.delayed(const Duration(milliseconds: 500));
-    if (!mounted) return;
-
-    bool success = false;
-    try {
-      success = await _bridge.launchAdventure(widget.adventureId);
-    } catch (e) {
-      debugPrint('[AdventureScreen] Godot launch error: $e');
-      success = false;
+    // Forward to LiveKit room DataChannel + optional parent callback + AgentSkillBridge
+    _bridge.emitExternalEvent(event);
+    widget.onGodotEvent?.call(event);
+    if (_agentBridge.isReady) {
+      _forwardEventToAgent(event);
     }
-    if (mounted) {
-      setState(() {
-        _launching = false;
-        _launched  = success;
-      });
-      if (!success) {
+
+    if (evt == 'puzzle_completed') {
+      final stars = (event['reward_stars'] as num?)?.toInt() ?? 10;
+      if (mounted) setState(() => _starsEarned += stars);
+      _persistAdventureStars(stars, event['quest_id']?.toString() ?? 'quest');
+    } else if (evt == 'adventure_completed') {
+      final bonus = (event['reward_stars'] as num?)?.toInt() ?? 10;
+      if (mounted) setState(() => _starsEarned += bonus);
+      _persistAdventureStars(bonus, 'jungle_mystery_complete');
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('3D Godot engine is not bundled on this build yet. Returning to Adventures!')),
+          SnackBar(
+            backgroundColor: const Color(0xFF16A34A),
+            content: Text('🎉 Jungle Mystery Complete! +$_starsEarned ⭐'),
+          ),
         );
-        await Future.delayed(const Duration(seconds: 2));
-        if (mounted) Navigator.of(context).pop();
+      }
+    } else if (evt == 'return_to_flutter') {
+      if (mounted) {
+        Navigator.of(context).pop({
+          'completed': true,
+          'adventure_id': widget.adventureId,
+          'stars': _starsEarned,
+        });
       }
     }
-  }
-
-  void _subscribeToGodotEvents() {
-    _eventSub = _bridge.godotEvents.listen(
-      (event) {
-        _handleGodotEvent(event);
-        widget.onGodotEvent?.call(event);
-        if (_agentBridge.isReady) _forwardEventToAgent(event);
-      },
-      onError: (err) => debugPrint('[AdventureScreen] Event error: $err'),
-    );
   }
 
   Future<void> _forwardEventToAgent(Map<String, dynamic> event) async {
@@ -111,181 +92,120 @@ class _GodotAdventureScreenState extends State<GodotAdventureScreen>
       final response = await _agentBridge.sendGodotEvent(event);
       if (response == null) return;
       final action = response['action'];
-      if (action is Map<String, dynamic>) await _bridge.sendAction(action);
+      if (action is Map<String, dynamic>) {
+        await _bridge.sendAction(action);
+      }
     } catch (e) {
       debugPrint('[AdventureScreen] Agent relay error: $e');
     }
   }
 
-  void _handleGodotEvent(Map<String, dynamic> event) {
-    final evt = event['event'] as String? ?? '';
-    switch (evt) {
-      case 'puzzle_completed':
-        final stars = (event['reward_stars'] as int?) ?? 10;
-        setState(() => _starsEarned += stars);
-        break;
-      case 'adventure_completed':
-        if (mounted) {
-          Navigator.of(context).pop({
-            'completed': true,
-            'adventure_id': widget.adventureId,
-            'stars': _starsEarned,
-            'badge': event['badge'],
-          });
-        }
-        break;
-      case 'return_to_flutter':
-        if (mounted) Navigator.of(context).pop();
-        break;
+  Future<void> _persistAdventureStars(int stars, String milestone) async {
+    try {
+      await ApiClient.post('/api/kids/chat/persist', {
+        'role': 'assistant',
+        'content': '3D Jungle Mystery milestone: $milestone (+$stars ⭐)',
+        'reward_stars': stars,
+        'source_type': 'adventure_3d',
+        'source_id': widget.adventureId,
+      });
+    } catch (e) {
+      debugPrint('[AdventureScreen] Star persist skipped: $e');
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = _adventureTheme(widget.adventureId);
     return Scaffold(
-      backgroundColor: Colors.black,
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: theme.gradientColors,
-          ),
-        ),
-        child: SafeArea(
-          child: Stack(
-            children: [
-              // Back button
-              Positioned(
-                top: 8, left: 8,
-                child: IconButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white70),
+      backgroundColor: const Color(0xFF0A1F14),
+      body: SafeArea(
+        child: Column(
+          children: [
+            // Compact Top Bar
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: const BoxDecoration(
+                color: Color(0xFF0F2D1D),
+                border: Border(
+                  bottom: BorderSide(color: Color(0xFF1E4D33), width: 1),
                 ),
               ),
-              // Center content
-              Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(theme.emoji, style: const TextStyle(fontSize: 80)),
-                    const SizedBox(height: 24),
-                    Text(
-                      widget.adventureTitle,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 26,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.5,
-                      ),
+              child: Row(
+                children: [
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop({
+                      'adventure_id': widget.adventureId,
+                      'stars': _starsEarned,
+                    }),
+                    icon: const Icon(Icons.arrow_back_ios_new,
+                        color: Colors.white, size: 20),
+                    tooltip: 'Back',
+                  ),
+                  const Text('🌿', style: TextStyle(fontSize: 22)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.adventureTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Text(
+                          _sceneReady
+                              ? '3D World Ready • AI Buddy Connected'
+                              : 'Loading 3D Jungle...',
+                          style: TextStyle(
+                            color: _sceneReady
+                                ? const Color(0xFF4ADE80)
+                                : Colors.white60,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 12),
-                    Text(
-                      _launching
-                          ? 'Adventure load ho raha hai... 🚀'
-                          : _launched
-                              ? 'Godot screen par aa raha hai!'
-                              : '❌ Launch failed — wapas jao',
-                      style: const TextStyle(color: Colors.white70, fontSize: 15),
+                  ),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1E4D33),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: const Color(0xFFFACC15)),
                     ),
-                    const SizedBox(height: 32),
-                    if (_launching)
-                      SizedBox(
-                        width: 48, height: 48,
-                        child: CircularProgressIndicator(
-                          color: theme.accentColor, strokeWidth: 3,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text('⭐', style: TextStyle(fontSize: 15)),
+                        const SizedBox(width: 4),
+                        Text(
+                          '$_starsEarned',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
+                          ),
                         ),
-                      ),
-                    if (_starsEarned > 0) ...[
-                      const SizedBox(height: 24),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                        decoration: BoxDecoration(
-                          color: Colors.black38,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Text('⭐', style: TextStyle(fontSize: 22)),
-                            const SizedBox(width: 8),
-                            Text(
-                              '$_starsEarned Stars!',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 18,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+            // Full-screen Unified 3D World
+            Expanded(
+              child: Jungle3dView(onEvent: _on3DEvent),
+            ),
+          ],
         ),
       ),
     );
   }
-
-  _AdventureTheme _adventureTheme(String id) {
-    switch (id) {
-      case 'jungle_mystery_01':
-        return _AdventureTheme(
-          gradientColors: const [Color(0xFF0d3b0d), Color(0xFF1a5c1a)],
-          emoji: '🌿', accentColor: const Color(0xFF4CAF50),
-        );
-      case 'space_adventure_01':
-        return _AdventureTheme(
-          gradientColors: const [Color(0xFF030318), Color(0xFF0a0a3d)],
-          emoji: '🚀', accentColor: const Color(0xFF7C4DFF),
-        );
-      case 'zoo_adventure_01':
-        return _AdventureTheme(
-          gradientColors: const [Color(0xFF2d1b00), Color(0xFF5c3a00)],
-          emoji: '🦁', accentColor: const Color(0xFFFF9800),
-        );
-      case 'science_world_01':
-        return _AdventureTheme(
-          gradientColors: const [Color(0xFF00131a), Color(0xFF00303d)],
-          emoji: '🔬', accentColor: const Color(0xFF00BCD4),
-        );
-      case 'museum_adventure_01':
-        return _AdventureTheme(
-          gradientColors: const [Color(0xFF1a1000), Color(0xFF3d2800)],
-          emoji: '🦕', accentColor: const Color(0xFFFFEB3B),
-        );
-      case 'water_park_01':
-        return _AdventureTheme(
-          gradientColors: const [Color(0xFF001433), Color(0xFF00264d)],
-          emoji: '🌊', accentColor: const Color(0xFF2196F3),
-        );
-      case 'india_adventure_01':
-        return _AdventureTheme(
-          gradientColors: const [Color(0xFF1a0000), Color(0xFF3d0000)],
-          emoji: '🇮🇳', accentColor: const Color(0xFFFF5722),
-        );
-      default:
-        return _AdventureTheme(
-          gradientColors: const [Color(0xFF1a1a2e), Color(0xFF16213e)],
-          emoji: '🎮', accentColor: const Color(0xFF9C27B0),
-        );
-    }
-  }
-}
-
-class _AdventureTheme {
-  final List<Color> gradientColors;
-  final String emoji;
-  final Color accentColor;
-  const _AdventureTheme({
-    required this.gradientColors,
-    required this.emoji,
-    required this.accentColor,
-  });
 }

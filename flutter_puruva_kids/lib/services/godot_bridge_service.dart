@@ -27,8 +27,28 @@ class GodotBridgeService {
 
   Stream<Map<String, dynamic>>? _godotEventStream;
   StreamSubscription<Map<String, dynamic>>? _roomForwardSub;
+  final StreamController<Map<String, dynamic>> _outboundActionStream =
+      StreamController<Map<String, dynamic>>.broadcast();
+  bool _external3DActive = false;
   Room? _attachedRoom;
   bool _roomConnected = false;
+
+  /// Live stream of AI/Flutter commands for the unified Three.js 3D adventure view.
+  Stream<Map<String, dynamic>> get incomingActions => _outboundActionStream.stream;
+
+  void setExternal3DActive(bool active) {
+    _external3DActive = active;
+    if (active && _pendingGodotActions.isNotEmpty) {
+      while (_pendingGodotActions.isNotEmpty) {
+        _outboundActionStream.add(_pendingGodotActions.removeFirst());
+      }
+    }
+  }
+
+  /// Forward an event from the unified Three.js 3D view to the active LiveKit room.
+  void emitExternalEvent(Map<String, dynamic> event) {
+    _forwardEventToRoom(event);
+  }
 
   int _seq = 0;
   static const int _maxQueuedEvents = 64;
@@ -164,6 +184,11 @@ class GodotBridgeService {
         if (launched) await flushPendingActions();
         return;
       }
+      if (_external3DActive) {
+        await sendAction(Map<String, dynamic>.from(data));
+        _publishRawToRoom({'type': 'action_ack', 'correlation_id': cid, 'action': type, 'status': 'ok'});
+        return;
+      }
       final running = await isGodotRunning();
       if (!running) {
         if (_pendingGodotActions.length >= _maxQueuedActions) _pendingGodotActions.removeFirst();
@@ -208,10 +233,14 @@ class GodotBridgeService {
       'seq': action['seq'] ?? ++_seq,
       ...action,
     };
+    _outboundActionStream.add(enriched);
+    if (_external3DActive) return;
     try {
       await _methodChannel.invokeMethod('send_action', {
         'action': json.encode(enriched),
       });
+    } on MissingPluginException {
+      // Ignored on Web / non-Godot hosts where Three.js handles actions via incomingActions.
     } on PlatformException catch (e) {
       debugPrint('[GodotBridge] sendAction failed (queued): ${e.message}');
       if (_pendingGodotActions.length >= _maxQueuedActions) _pendingGodotActions.removeFirst();

@@ -69,8 +69,7 @@ class _AdventureCard {
   }
 }
 
-/// All 7 adventures — all playable, all bundled locally.
-/// No download needed. No "Coming Soon" labels.
+/// Complete 3D Jungle Mystery adventure — playable on both Web and Mobile.
 const _adventures = [
   _AdventureCard(
     id: 'jungle_mystery_01',
@@ -86,140 +85,10 @@ const _adventures = [
     difficulty: 'Easy',
     ageRange: [5, 10],
   ),
-  _AdventureCard(
-    id: 'solar_system_01',
-    title: 'Space Adventure',
-    titleHindi: 'अंतरिक्ष यात्रा',
-    description: 'Rocket mein udke planets dekho aur Energy Beacons activate karo! 🚀',
-    emoji: '🚀',
-    themeColor: Color(0xFF7C4DFF),
-    bgGradientStart: Color(0xFF1a1040),
-    bgGradientEnd: Color(0xFF0d0825),
-    estimatedMinutes: 15,
-    difficulty: 'Easy',
-    ageRange: [5, 12],
-  ),
-  _AdventureCard(
-    id: 'zoo_explorer_01',
-    title: '3D Zoo',
-    titleHindi: '3D चिड़ियाघर',
-    description: 'Zoo mein ghomo! Sher, Hiran, Haathi se milo aur unke baare mein seekho! 🦁',
-    emoji: '🦁',
-    themeColor: Color(0xFFFF9800),
-    bgGradientStart: Color(0xFF3a2010),
-    bgGradientEnd: Color(0xFF1f1008),
-    estimatedMinutes: 15,
-    difficulty: 'Easy',
-    ageRange: [4, 10],
-  ),
-  _AdventureCard(
-    id: 'science_museum_01',
-    title: 'Science World',
-    titleHindi: 'विज्ञान जगत',
-    description: 'Science lab mein aao! Chemicals mix karo, experiments karo! 🔬✨',
-    emoji: '🔬',
-    themeColor: Color(0xFF00BCD4),
-    bgGradientStart: Color(0xFF0a2a35),
-    bgGradientEnd: Color(0xFF05151a),
-    estimatedMinutes: 15,
-    difficulty: 'Medium',
-    ageRange: [6, 12],
-  ),
-  _AdventureCard(
-    id: 'museum_adventure',
-    title: 'Museum Adventure',
-    titleHindi: 'संग्रहालय यात्रा',
-    description: 'Museum mein dino skeleton aur puratan rahasyon ki khoj karo! 🏛️',
-    emoji: '🏛️',
-    themeColor: Color(0xFF9C27B0),
-    bgGradientStart: Color(0xFF2a0a35),
-    bgGradientEnd: Color(0xFF150518),
-    estimatedMinutes: 15,
-    difficulty: 'Medium',
-    ageRange: [6, 12],
-  ),
-  _AdventureCard(
-    id: 'water_park',
-    title: 'Water Park',
-    titleHindi: 'जल उद्यान',
-    description: 'Paani ke mazedaar park mein aao! Pool rings pakdo, slides karo! 💦',
-    emoji: '💦',
-    themeColor: Color(0xFF03A9F4),
-    bgGradientStart: Color(0xFF0a2035),
-    bgGradientEnd: Color(0xFF05101a),
-    estimatedMinutes: 12,
-    difficulty: 'Easy',
-    ageRange: [4, 10],
-  ),
-  _AdventureCard(
-    id: 'india_adventure',
-    title: 'India Adventure',
-    titleHindi: 'भारत यात्रा',
-    description: 'Bharat ki sundar dharohar dekho — India Gate, Lal Qila, Taj Mahal! 🇮🇳',
-    emoji: '🇮🇳',
-    themeColor: Color(0xFFFF5722),
-    bgGradientStart: Color(0xFF351008),
-    bgGradientEnd: Color(0xFF1a0804),
-    estimatedMinutes: 18,
-    difficulty: 'Easy',
-    ageRange: [5, 12],
-  ),
-  _AdventureCard(
-    id: 'puruva_school',
-    title: 'Puruva School',
-    titleHindi: 'पुरुवा स्कूल',
-    description: 'ABC, Hindi Varnamala, Maths Table, Shapes & Colors seekho 3D classroom mein! 🏫',
-    emoji: '🏫',
-    themeColor: Color(0xFF3B82F6),
-    bgGradientStart: Color(0xFF102040),
-    bgGradientEnd: Color(0xFF081022),
-    estimatedMinutes: 12,
-    difficulty: 'Easy',
-    ageRange: [3, 10],
-  ),
-  _AdventureCard(
-    id: 'park_adventure',
-    title: '3D Park',
-    titleHindi: '3D पार्क',
-    description: 'Duck pond, nature Mystery Box, aur green trees ke saath khelte hue seekho! 🌳',
-    emoji: '🌳',
-    themeColor: Color(0xFF10B981),
-    bgGradientStart: Color(0xFF0b2e22),
-    bgGradientEnd: Color(0xFF061912),
-    estimatedMinutes: 10,
-    difficulty: 'Easy',
-    ageRange: [4, 10],
-  ),
-  _AdventureCard(
-    id: 'city_adventure',
-    title: '3D City',
-    titleHindi: '3D शहर',
-    description: 'Traffic lights, city helpers, Mystery Box & Puzzle Box solve karke level unlock karo! 🚦',
-    emoji: '🏙️',
-    themeColor: Color(0xFF6366F1),
-    bgGradientStart: Color(0xFF1a1a40),
-    bgGradientEnd: Color(0xFF0d0d22),
-    estimatedMinutes: 12,
-    difficulty: 'Easy',
-    ageRange: [5, 12],
-  ),
-  _AdventureCard(
-    id: 'hill_station_adventure',
-    title: '3D Hill Station',
-    titleHindi: 'पहाड़ी सैर',
-    description: 'Toy train, cool mountains, clouds, aur Mystery Box puzzles explore karo! ⛰️',
-    emoji: '⛰️',
-    themeColor: Color(0xFF06B6D4),
-    bgGradientStart: Color(0xFF0a2a38),
-    bgGradientEnd: Color(0xFF05151d),
-    estimatedMinutes: 12,
-    difficulty: 'Easy',
-    ageRange: [5, 12],
-  ),
 ];
 
-/// AdventureMapScreen — All 7 adventures, all playable, zero "Coming Soon",
-/// zero downloads. Tap PLAY to instantly launch the bundled Godot adventure.
+/// AdventureMapScreen — Launches the complete 3D Jungle Mystery adventure.
+/// Works identically on Web and Mobile with LiveKit AI voice buddy reactions.
 class AdventureMapScreen extends StatefulWidget {
   final String? callId;
 
@@ -262,12 +131,14 @@ class _AdventureMapScreenState extends State<AdventureMapScreen>
       if (cachedJson != null && cachedJson.isNotEmpty) {
         final decoded = jsonDecode(cachedJson);
         if (decoded is List && decoded.isNotEmpty && mounted) {
-          setState(() {
-            _items = decoded
-                .whereType<Map<String, dynamic>>()
-                .map(_AdventureCard.fromJson)
-                .toList();
-          });
+          final filtered = decoded
+              .whereType<Map<String, dynamic>>()
+              .map(_AdventureCard.fromJson)
+              .where((a) => a.id == 'jungle_mystery_01')
+              .toList();
+          if (filtered.isNotEmpty) {
+            setState(() => _items = filtered);
+          }
         }
       }
 
@@ -281,11 +152,12 @@ class _AdventureMapScreenState extends State<AdventureMapScreen>
         if (!upToDate && data['adventures'] is List) {
           final list = (data['adventures'] as List)
               .whereType<Map<String, dynamic>>()
+              .where((j) => (j['id'] ?? '').toString() == 'jungle_mystery_01')
               .toList();
           final newVersion = (data['version'] ?? '').toString();
           await prefs.setString(_cacheVersionKey, newVersion);
           await prefs.setString(_cacheJsonKey, jsonEncode(list));
-          if (mounted) {
+          if (mounted && list.isNotEmpty) {
             setState(() {
               _items = list.map(_AdventureCard.fromJson).toList();
             });

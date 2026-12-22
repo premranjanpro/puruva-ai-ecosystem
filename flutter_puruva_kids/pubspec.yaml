@@ -31,6 +31,7 @@ dependencies:
   google_fonts: ^6.2.1         # AdventureMapScreen typography
   flutter_secure_storage: ^11.2.0
   flutter_svg: ^2.6.0
+  webview_flutter: ^4.10.0
 
 dev_dependencies:
   flutter_test:
@@ -48,3 +49,4 @@ flutter:
     - assets/sounds/call_disconnect.mp3
     - assets/sounds/call_reconnect.mp3
     - assets/characters/
+    - assets/jungle_3d/
