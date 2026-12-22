@@ -759,7 +759,7 @@ extension _DashboardPanelsAndControlsExt on _KidsInteractiveDashboardScreenState
                   ListTile(
                     leading: const Text('🌴', style: TextStyle(fontSize: 20)),
                     title: const Text('Puruva Adventure World (3D)', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13.5)),
-                    subtitle: const Text('Jungle, Zoo, Space & More', style: TextStyle(color: Color(0xff86efac), fontSize: 11)),
+                    subtitle: const Text('Jungle Mystery 3D Adventure', style: TextStyle(color: Color(0xff86efac), fontSize: 11)),
                     trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white38),
                     onTap: () {
                       Navigator.pop(context);
@@ -932,7 +932,7 @@ extension _DashboardPanelsAndControlsExt on _KidsInteractiveDashboardScreenState
                       child: _buildHomeHeroCard(
                         emoji: '🌴',
                         title: '3D World',
-                        subtitle: 'Jungle, Zoo & Space',
+                        subtitle: 'Jungle Mystery 3D!',
                         badge: 'ADVENTURE',
                         colors: const [Color(0xff065f46), Color(0xff0f766e)],
                         borderColor: const Color(0xff34d399),
