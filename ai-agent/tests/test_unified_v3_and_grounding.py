@@ -155,3 +155,29 @@ def test_hybrid_reranker_lifts_metadata_and_rag_evaluator_scores_nonzero():
     )
     assert report["hit_at_3"] == 1.0
     assert report["mrr"] == 1.0
+
+
+def test_embedding_prod_guard_and_vector_store_space_isolation(monkeypatch):
+    import pytest
+    from rag.embeddings import EmbeddingUnavailableError, FastSemanticEmbedder
+    from rag.vector_store import VectorStore
+
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    monkeypatch.setenv("USE_DENSE_EMBEDDINGS", "false")
+    with pytest.raises(EmbeddingUnavailableError):
+        FastSemanticEmbedder()
+
+    monkeypatch.setenv("ENVIRONMENT", "development")
+    emb = FastSemanticEmbedder(allow_hash_fallback=True)
+    store = VectorStore(embedder=emb)
+    store.add_document("doc_1", "Lion is the king of the jungle", category="kids")
+    try:
+        store.add_document(
+            "doc_2",
+            "Mismatched vector",
+            category="kids",
+            embedding_space="dense:intfloat/multilingual-e5-base:768",
+        )
+        assert False, "Expected ValueError when mixing embedding spaces"
+    except ValueError:
+        pass

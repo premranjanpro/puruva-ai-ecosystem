@@ -19,28 +19,79 @@ logger = logging.getLogger("rag.embeddings")
 VECTOR_DIM = int(os.getenv("EMBEDDING_DIM", "768"))
 
 
+class EmbeddingUnavailableError(RuntimeError):
+    """Raised in production when the configured semantic embedding model fails to load."""
+
+
+def _is_production_env() -> bool:
+    env = (
+        os.getenv("ENVIRONMENT")
+        or os.getenv("APP_ENV")
+        or os.getenv("ASPNETCORE_ENVIRONMENT")
+        or os.getenv("NODE_ENV")
+        or ""
+    ).strip().lower()
+    return env in ("prod", "production") or os.getenv("REQUIRE_DENSE_EMBEDDINGS", "false").lower() == "true"
+
+
 def _stable_hash(token: str) -> int:
-    """Process-independent deterministic hash using CRC32."""
+    """Process-independent deterministic hash using CRC32 (dev/offline CI only)."""
     return zlib.crc32(token.encode("utf-8"))
 
 
 class FastSemanticEmbedder:
-    """Semantic vectorizer supporting local SentenceTransformer models (e5 / MiniLM) with deterministic hash fallback."""
+    """Semantic vectorizer supporting local SentenceTransformer models (e5 / MiniLM).
 
-    def __init__(self, dim: int = VECTOR_DIM):
+    In production (or when REQUIRE_DENSE_EMBEDDINGS=true), a failure to load the
+    dense model raises EmbeddingUnavailableError and emits a CRITICAL alert instead
+    of silently falling back to non-semantic CRC32 hash vectors.
+    """
+
+    def __init__(self, dim: int = VECTOR_DIM, allow_hash_fallback: Optional[bool] = None):
         self.dim = dim
         self._dense_model: Optional[object] = None
         self._model_name = os.getenv("EMBEDDING_MODEL", "intfloat/multilingual-e5-base")
         self._is_e5 = "e5" in self._model_name.lower()
-        if os.getenv("USE_DENSE_EMBEDDINGS", "false").lower() == "true":
+        self._is_prod = _is_production_env()
+        self._allow_hash = (not self._is_prod) if allow_hash_fallback is None else allow_hash_fallback
+
+        use_dense = os.getenv("USE_DENSE_EMBEDDINGS", "false").lower() == "true"
+        if self._is_prod and not use_dense and not self._allow_hash:
+            msg = (
+                f"🚨 [EMBEDDING ALERT] Production requires dense semantic embeddings "
+                f"(model='{self._model_name}'), but USE_DENSE_EMBEDDINGS is not enabled."
+            )
+            logger.critical(msg)
+            raise EmbeddingUnavailableError(msg)
+
+        if use_dense:
             try:
                 from sentence_transformers import SentenceTransformer  # type: ignore
 
                 self._dense_model = SentenceTransformer(self._model_name)
                 self.dim = self._dense_model.get_sentence_embedding_dimension()
-                logger.info(f"[Embeddings] Loaded dense model '{self._model_name}' (dim={self.dim}, e5_prefix={self._is_e5})")
+                logger.info(
+                    f"[Embeddings] Loaded dense model '{self._model_name}' (dim={self.dim}, e5_prefix={self._is_e5})"
+                )
             except Exception as exc:
-                logger.warning(f"[Embeddings] Dense model unavailable, using deterministic local embedder: {exc}")
+                alert_msg = (
+                    f"🚨 [EMBEDDING ALERT] Failed to load dense model '{self._model_name}': {exc}"
+                )
+                if not self._allow_hash:
+                    logger.critical(alert_msg)
+                    raise EmbeddingUnavailableError(alert_msg) from exc
+                logger.warning(f"{alert_msg} — using deterministic local hash embedder (non-prod only).")
+
+    @property
+    def is_dense(self) -> bool:
+        return self._dense_model is not None
+
+    @property
+    def embedding_space(self) -> str:
+        """Unique model+dimension namespace so incompatible vector spaces are never mixed."""
+        if self._dense_model is not None:
+            return f"dense:{self._model_name}:{self.dim}"
+        return f"hash:crc32:{self.dim}"
 
     def embed_query(self, text: str) -> List[float]:
         """Embeds a search query (automatically applies E5 'query: ' prefix when using E5 models)."""

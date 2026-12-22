@@ -46,10 +46,11 @@ class DocumentChunk:
 
 
 class VectorStore:
-    """In-memory cosine-similarity vector store with category segregation."""
+    """In-memory cosine-similarity vector store with category and embedding-space segregation."""
 
     def __init__(self, embedder: Optional[FastSemanticEmbedder] = None):
         self.embedder = embedder or FastSemanticEmbedder()
+        self.embedding_space: str = self.embedder.embedding_space
         self.documents: List[DocumentChunk] = []
 
     def add_document(
@@ -58,12 +59,20 @@ class VectorStore:
         text: str,
         category: str = "common",
         metadata: Optional[Dict[str, Any]] = None,
-        vector: Optional[List[float]] = None
+        vector: Optional[List[float]] = None,
+        embedding_space: Optional[str] = None,
     ):
-        """Adds a single document chunk into the vector store."""
+        """Adds a single document chunk into the vector store, rejecting mismatched model spaces."""
+        chunk_space = embedding_space or (metadata or {}).get("embedding_space") or self.embedding_space
+        if chunk_space != self.embedding_space:
+            raise ValueError(
+                f"Cannot mix embedding spaces in VectorStore: index='{self.embedding_space}', chunk='{chunk_space}'"
+            )
         if not vector:
             vector = self.embedder.embed_passage(text)
-        chunk = DocumentChunk(doc_id, text, category, metadata or {}, vector)
+        meta = dict(metadata or {})
+        meta["embedding_space"] = self.embedding_space
+        chunk = DocumentChunk(doc_id, text, category, meta, vector)
         self.documents.append(chunk)
 
     def add_documents(self, docs: List[Dict[str, Any]]):
@@ -105,6 +114,9 @@ class VectorStore:
         for doc in self.documents:
             # Filter by category if specified (or 'all')
             if target_cat and target_cat != "all" and doc.category != target_cat:
+                continue
+            doc_space = doc.metadata.get("embedding_space")
+            if doc_space and doc_space != self.embedding_space:
                 continue
 
             score = self.embedder.cosine_similarity(query_vec, doc.vector)
