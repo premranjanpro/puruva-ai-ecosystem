@@ -52,6 +52,7 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
   final ValueNotifier<int?> _fireworkStars = ValueNotifier(null);
   final List<String> _seenItemIds = [];
   int _turnCount = 0;
+  int _completedSinceMystery = 0;
   bool _isSpeaking = false;
   bool _voicePaused = false;
   bool _isThinking = false;
@@ -815,10 +816,16 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
         }
       }
     } catch (_) {}
+  }
 
-    if (_turnCount % 3 == 0) {
+  Future<void> _advanceAfterCompletion() async {
+    _completedSinceMystery++;
+    if (_completedSinceMystery >= 3) {
+      _completedSinceMystery = 0;
       await _loadMysteryBox();
+      return;
     }
+    await _loadNextItem();
   }
 
   Future<void> _loadMysteryBox() async {
@@ -839,6 +846,13 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
             'type': 'mystery_box',
             'box': boxPayload,
           }, persist: false);
+          final boxTitle = (boxPayload['title'] ?? 'Mystery Surprise Box').toString().trim();
+          final voiceLine = _activeLanguage == 'english'
+              ? 'Yay Champ! A shiny Mystery Box ($boxTitle) has arrived for you! Scratch it now to unlock your surprise reward!'
+              : (_activeLanguage == 'hindi'
+                  ? 'वाह चैंप! तुम्हारे लिए एक शानदार मिस्ट्री बॉक्स ($boxTitle) आया है! इसे स्क्रैच करके अपना सरप्राइज़ इनाम देखो!'
+                  : 'Wah Champ! Dekho tumhare liye ek chamakta hua Mystery Box ($boxTitle) aaya hai! Ise scratch karke apna surprise reward dekho!');
+          _speakNeural(voiceLine);
         } else {
           _speakAndAppend(
             '🎁 Wah Champ! Abhi ke saare Mystery Boxes khul chuke hain! Aur seekho toh naye rewards milenge!',
@@ -1119,7 +1133,7 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
       _speakNeural(explainText);
     }
     Future.delayed(const Duration(milliseconds: 1100), () {
-      if (mounted) _loadNextItem();
+      if (mounted) _advanceAfterCompletion();
     });
   }
 
@@ -1388,6 +1402,9 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
             payloadJson: jsonEncode(box),
           );
           _speakAndAppend(revealMsg, persist: false);
+          Future.delayed(const Duration(milliseconds: 2600), () {
+            if (mounted) _advanceAfterCompletion();
+          });
         },
       );
     }
@@ -2468,7 +2485,7 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
                           onPressed: () {
                             _triggerFireworks(rewardStars);
                             _persistMessage('kid', '$icon Learned $label: $title (+$rewardStars ⭐)', starsDelta: rewardStars);
-                            _loadNextItem();
+                            _advanceAfterCompletion();
                           },
                           icon: const Icon(Icons.check_circle_outline, size: 16),
                           label: Text('Got it! (+$rewardStars ⭐)'),
@@ -2517,7 +2534,7 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
                       onPressed: () {
                         _triggerFireworks(rewardStars);
                         _persistMessage('kid', '✅ Completed Card: $title (+$rewardStars ⭐)', starsDelta: rewardStars);
-                        _loadNextItem();
+                        _advanceAfterCompletion();
                       },
                       icon: const Icon(Icons.check_circle_outline, size: 18),
                       label: Text('Got it! (+$rewardStars ⭐)'),
@@ -2715,7 +2732,7 @@ class _KidsChatRoomScreenState extends State<KidsChatRoomScreen> with WidgetsBin
                   msgType: 'story_card',
                   payloadJson: jsonEncode({'title': title, 'moral': moral, 'scenes': scenes, 'completed': true}),
                 );
-                _loadNextItem();
+                _advanceAfterCompletion();
               },
               icon: const Icon(Icons.star_rounded, size: 18),
               label: Text('Next 👉 (+$rewardStars ⭐)'),

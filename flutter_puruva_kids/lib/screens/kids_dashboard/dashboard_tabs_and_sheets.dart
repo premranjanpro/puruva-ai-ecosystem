@@ -31,13 +31,20 @@ extension _DashboardTabsAndSheetsExt on _KidsInteractiveDashboardScreenState {
   }
 
   void _openMysteryBox({Map<String, dynamic>? initialBox}) {
+    // Never interrupt an active unanswered quiz or study sheet mid-question.
+    if (initialBox != null &&
+        (_activeQuizQuestionData != null || _activeInteractiveSheetData != null)) {
+      return;
+    }
     HapticFeedback.mediumImpact();
     _applyState(() => _isMenuOpen = false);
+    _speakText('Wah Champ! Dekho tumhare liye ek Mystery Box aaya hai! Tap karke apna surprise reward kholo!');
     MysteryBoxSheet.show(
       context,
       initialBox: initialBox,
       onRewardEarned: (stars) {
         _celebrationController.triggerReward(starsEarned: stars);
+        _speakText('Yaaay Champ! Mystery Box se tumhe $stars golden stars mile!');
       },
     );
   }

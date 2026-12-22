@@ -582,6 +582,8 @@ class CallLifecycleHandler:
                                     speech = await self.tools_ctx.open_drawing_canvas(topic="random")
                                 elif choice == "mystery" and hasattr(self.tools_ctx, "open_mystery_box"):
                                     speech = await self.tools_ctx.open_mystery_box()
+                                    if not speech:
+                                        speech = "Wah Champ! Dekho tumhare liye ek chamakta hua Mystery Box aaya hai! Tap karke apna surprise reward kholo!"
                                 if speech and self.agent and hasattr(self.agent, "say"):
                                     await self.agent.say(speech, allow_interruptions=True)
                             except Exception as ex:
