@@ -60,10 +60,12 @@ Real-time WebRTC call controls (**Pause**, **Mute**, **Speaker**, **End**) along
 |---|---|
 | ![Active Call Controls](screenshots/app/WhatsApp%20Image%202026-12-16%20at%2022.50.05%20(3).jpeg) | ![AI Speaking & Progress](screenshots/app/WhatsApp%20Image%202026-12-16%20at%2022.50.05.jpeg) |
 
-### 3. 3D Adventure World — Three.js Jungle Mystery (Web & Mobile)
-A complete, interactive 3D adventure where kids explore a vibrant jungle, follow glowing footprints, talk to Coco the Monkey, open the Mystery Chest, and rescue the Baby Elephant while Puruva AI reacts live over voice and DataChannel.
+### 3. 3D Adventure World — Three.js Jungle Mystery & Learning City (Web & Mobile)
+A complete, interactive 3D adventure where kids explore a vibrant jungle (and **Learning City 3D**), solve Study Materials API puzzles, collect stickers & hidden gems, and talk to Puruva AI live over voice and text.
 
-![Adventure World 3D Games](screenshots/app/WhatsApp%20Image%202026-12-16%20at%2022.50.07.jpeg)
+| Jungle Mystery 3D Live Gameplay | Adventure World Map |
+|---|---|
+| ![Jungle Mystery 3D Live](screenshots/app/jungle_mystery_3d_live.png) | ![Adventure World 3D Games](screenshots/app/WhatsApp%20Image%202026-12-16%20at%2022.50.07.jpeg) |
 
 ### 4. Daily Mystery Box & Star Rewards
 Kids tap to open a surprise learning puzzle and earn stars toward their daily goal.
