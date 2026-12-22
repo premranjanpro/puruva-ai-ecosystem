@@ -218,46 +218,41 @@ Child (Flutter App: Voice / Tap)
 
 ---
 
-### How Kids Speak, Chat & Get Replies (Simple Flow Graphs)
+### Deep AI Pipeline — Redis, Cache, 768-d RAG, Reranking, LangGraph, LLM, Anti-Hallucination & Study Tools
 
-![How Puruva Kids Works — Voice, Chat & Study Flow](screenshots/kids_voice_chat_flow.svg)
+![Puruva AI Deep Architecture — Redis, Cache, 768-d RAG, Reranking, LangGraph, LLM, Anti-Hallucination & Study Tools](screenshots/kids_voice_chat_flow.svg)
 
-#### Graph 1: When a Kid Speaks on Voice Call
-```mermaid
-flowchart LR
-    A["🎤 Kid Speaks on Mic"] --> B["📡 puruva_livekit (WebRTC)"]
-    B --> C["🎧 puruva_ai_voice_agent (Deepgram STT)"]
-    C --> D["🧠 LangGraph + RAG / Study Tool"]
-    D --> E["🔊 EdgeTTS Speaks Reply"]
-    D --> F["📱 Shows Quiz / Story Sheet on Screen"]
-```
-
-#### Graph 2: When a Kid Types or Taps in Puruva Chat
-```mermaid
-flowchart LR
-    A["💬 Kid Types or Taps Chip"] --> B["⚙️ puruva_api (.NET 9)"]
-    B --> C["🤖 puruva_ai_brain (LangGraph + LLM)"]
-    C --> D["🔄 Sync Reply Text + Study Card"]
-    D --> E["🔊 EdgeTTS Speaks & Shows Card + Stars"]
-```
-
-#### Graph 3: How Quiz, Story, Phonics & Games Open
 ```mermaid
 flowchart TD
-    A["Kid Chooses Activity"] -->|"Quiz / Story / Puzzle"| B["Loads Study Card Directly in Chat"]
-    A -->|"Phonics / Reading Word"| C["Shows SVG Flashcard + Auto-Mic Listening"]
-    A -->|"Game Khelein / Play 16 Games"| D["Opens Kids Game Arcade (16 Games)"]
-    B --> E["Wrong Answer -> Encouraging Tip / Right Answer -> +Stars ⭐"]
+    IN["1. Kid Input (Voice Mic via LiveKit+Deepgram STT OR Chat Text/Tap via .NET API)"] --> AUTH["2. JWT + Redis Session Check (Instant Logout Revocation & Last-Seen)"]
+    AUTH --> SAFE["3. Safety Guard & Language Lock (Hinglish / Hindi / English)"]
+    SAFE --> CACHE{"4. Redis + Semantic Answer Cache (768-d similarity lookup)"}
+    CACHE -->|"Cache Hit (0 LLM tokens)"| OUT_TTS["10. EdgeTTS Neural Voice + UI Card + Telemetry"]
+    CACHE -->|"Cache Miss"| MEM["5. Memory Loader (Short-Term Redis + Long-Term Vector Memory + Last 6 Turns)"]
+    MEM --> RAG["6. 768-d RAG Vector Search (PostgreSQL pgvector HNSW cosine index)"]
+    RAG --> RERANK["7. Hybrid Reranking (Vector Score + Keyword Overlap + Age/Category Lift)"]
+    RERANK --> ORCH["8. LangGraph Orchestrator (companion_workflow.py + study_graph.py)"]
+    ORCH --> TOOLS{"9. Study Tool Selector (MCP Tools, excluding seen IDs)"}
+    TOOLS -->|"Quiz / Puzzle / Story"| HYD["KidsStudyHydrator + Card-Voice Sync"]
+    TOOLS -->|"Alphabet / Phonics / Math"| HYD
+    TOOLS -->|"Game Khelein"| ARCADE["Kids Game Arcade (16 Games)"]
+    TOOLS -->|"3D World"| GODOT["Godot 3D World Command"]
+    ORCH --> LLM["Multi-LLM Engine (Groq Llama-3.3-70B -> gpt-oss-120b/20b fallback)"]
+    LLM --> GUARD["Anti-Hallucination & Evaluation (grounding_guard.py + evaluator.py)"]
+    GUARD -->|"Strips URLs/code, checks RAG overlap & language consistency"| SYNC["Sync replyText = card.voiceText & Store Semantic Cache"]
+    HYD --> SYNC
+    SYNC --> OUT_TTS
+    OUT_TTS --> DB["Save Chat, Stars ⭐ & Telemetry to PostgreSQL (Viewable in Admin)"]
 ```
 
-#### Graph 4: How Login, Cache, Database & Admin Work Together
-```mermaid
-flowchart LR
-    A["🧑‍💼 puruva_admin (React)"] -->|"Manage Cards & Sessions"| B["⚙️ puruva_api"]
-    C["📱 flutter_puruva_kids"] -->|"JWT + Refresh Token"| B
-    B <-->|"Fast Session & LLM Cache"| D["⚡ puruva_redis"]
-    B <-->|"Cards, Stars, Chat & Vectors"| E["🗄️ puruva_postgres (pgvector)"]
-```
+#### Step-by-Step Pipeline Breakdown
+1. **Input & Auth (`flutter_puruva_kids` -> `puruva_livekit` / `puruva_api`):** Voice speech goes through LiveKit + Deepgram STT; text/taps go to `.NET 9` API (`KidsChatAndMysteryEndpoints.cs`). Every API call checks JWT + `puruva_redis` for active session/logout revocation and updates `last_seen`.
+2. **Safety Guard & Language Lock (`grounding_guard.py`):** Blocks unsafe topics and locks the kid's profile language (`hinglish`, `hindi`, or `english`).
+3. **Redis & Semantic Answer Cache (`puruva_redis`):** Checks if a similar 768-d question was already answered recently. On a cache hit, returns immediately with **0 LLM tokens**.
+4. **Memory + 768-d RAG + Hybrid Reranking:** On cache miss, loads short-term Redis state + long-term vector memory, runs `pgvector` HNSW cosine search on `kids_knowledge_vectors`, and applies **Hybrid Reranking** (lifting results that match the kid's age, category, and keywords).
+5. **LangGraph Orchestrator & Study Tool Selector:** `companion_workflow.py` and `study_graph.py` decide the mode (`teacher`, `game`, `story`, `explorer`, `mystery`, `drawing`) and call the right MCP tool (`get_kids_quiz`, `get_kids_puzzle`, `get_kids_story`, `get_kids_learning_card`, `open_game`, `open_mystery_box`), automatically skipping already-seen card IDs.
+6. **Multi-LLM + Anti-Hallucination + Evaluation:** Groq `llama-3.3-70b-versatile` (with `openai/gpt-oss-120b` / `20b` fallback) generates a kid-friendly answer grounded in RAG + tool JSON (and still answers general questions cleanly if RAG has no hit). Then `grounding_guard.py` strips any URLs/code/raw JSON, scores RAG overlap, and enforces target-language consistency (`enforce_language_reply`), while `evaluator.py` scores kid answer accuracy.
+7. **Card-Voice Sync & Final Output:** `KidsChatAndMysteryEndpoints.cs` hydrates the exact database card (SVG flashcard / Quiz / Story) and locks `replyText` to `card.voiceText` so voice and screen never disagree. `EdgeTTS` speaks the reply, stars `⭐` update in PostgreSQL, and full telemetry is logged for `puruva_admin`.
 
 ### 1. Start Backend Stack
 ```powershell

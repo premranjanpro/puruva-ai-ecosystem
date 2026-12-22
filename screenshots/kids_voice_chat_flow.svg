@@ -1,155 +1,161 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 780" width="1200" height="780" font-family="Segoe UI, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 940" width="1400" height="940" font-family="Segoe UI, Arial, sans-serif">
   <defs>
-    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#0f172a"/>
-      <stop offset="100%" stop-color="#1e1b4b"/>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1120"/>
+      <stop offset="100%" stop-color="#17153b"/>
     </linearGradient>
-    <marker id="arrowBlue" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+    <marker id="arrCyan" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
       <path d="M0,0 L0,6 L9,3 z" fill="#38bdf8"/>
     </marker>
-    <marker id="arrowPurple" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+    <marker id="arrAmber" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L9,3 z" fill="#fbbf24"/>
+    </marker>
+    <marker id="arrPurple" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
       <path d="M0,0 L0,6 L9,3 z" fill="#c084fc"/>
     </marker>
-    <marker id="arrowGreen" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+    <marker id="arrGreen" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
       <path d="M0,0 L0,6 L9,3 z" fill="#34d399"/>
+    </marker>
+    <marker id="arrPink" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L9,3 z" fill="#f472b6"/>
     </marker>
   </defs>
 
-  <rect width="1200" height="780" fill="url(#bgGrad)" rx="20"/>
+  <rect width="1400" height="940" fill="url(#bg)" rx="20"/>
 
-  <!-- Title -->
-  <text x="600" y="48" text-anchor="middle" fill="#ffffff" font-size="26" font-weight="bold">How Puruva Kids Works — Voice, Chat &amp; Study Flow</text>
-  <text x="600" y="76" text-anchor="middle" fill="#94a3b8" font-size="15">Simple step-by-step view of how a kid speaks or taps and gets a reply + study card</text>
+  <!-- Header -->
+  <text x="700" y="44" text-anchor="middle" fill="#ffffff" font-size="26" font-weight="bold">Puruva AI Deep Architecture — Redis, Cache, 768-d RAG, Reranking, LangGraph, LLM, Anti-Hallucination &amp; Study Tools</text>
+  <text x="700" y="72" text-anchor="middle" fill="#94a3b8" font-size="14">End-to-end execution path from Kid Voice/Chat input to Grounded Reply, Study Card Selection &amp; Telemetry</text>
 
-  <!-- FLOW 1: VOICE CALL -->
-  <rect x="30" y="102" width="1140" height="200" rx="16" fill="#0f2942" stroke="#38bdf8" stroke-width="1.5"/>
-  <text x="55" y="132" fill="#38bdf8" font-size="17" font-weight="bold">1. Voice Call Flow (When Kid Speaks on Mic)</text>
+  <!-- ROW 1: INPUT, SAFETY & REDIS / SEMANTIC CACHE -->
+  <rect x="28" y="94" width="1344" height="175" rx="14" fill="#0f2537" stroke="#38bdf8" stroke-width="1.5"/>
+  <text x="48" y="122" fill="#38bdf8" font-size="16" font-weight="bold">STAGE 1 &amp; 2 — Kid Input, Auth/Session Check, Safety Guard &amp; Redis Semantic Cache</text>
 
-  <!-- Box 1.1 -->
-  <rect x="55" y="152" width="175" height="122" rx="12" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
-  <text x="142" y="185" text-anchor="middle" fill="#ffffff" font-size="24">🎤</text>
-  <text x="142" y="212" text-anchor="middle" fill="#f8fafc" font-size="15" font-weight="bold">Kid Speaks</text>
-  <text x="142" y="234" text-anchor="middle" fill="#cbd5e1" font-size="12">"Kahani sunao"</text>
-  <text x="142" y="252" text-anchor="middle" fill="#94a3b8" font-size="11">Flutter App Mic</text>
+  <rect x="48" y="140" width="230" height="110" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
+  <text x="163" y="168" text-anchor="middle" fill="#ffffff" font-size="15" font-weight="bold">🎤 / 💬 Kid Input</text>
+  <text x="163" y="190" text-anchor="middle" fill="#cbd5e1" font-size="12">Voice: LiveKit -&gt; Deepgram STT</text>
+  <text x="163" y="208" text-anchor="middle" fill="#cbd5e1" font-size="12">Chat: Flutter -&gt; .NET 9 API</text>
+  <text x="163" y="228" text-anchor="middle" fill="#94a3b8" font-size="11">JWT + Refresh Token Verified</text>
 
-  <line x1="230" y1="213" x2="270" y2="213" stroke="#38bdf8" stroke-width="2.5" marker-end="url(#arrowBlue)"/>
+  <line x1="278" y1="195" x2="318" y2="195" stroke="#38bdf8" stroke-width="2.5" marker-end="url(#arrCyan)"/>
 
-  <!-- Box 1.2 -->
-  <rect x="275" y="152" width="180" height="122" rx="12" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
-  <text x="365" y="185" text-anchor="middle" fill="#ffffff" font-size="24">📡</text>
-  <text x="365" y="212" text-anchor="middle" fill="#f8fafc" font-size="15" font-weight="bold">LiveKit Server</text>
-  <text x="365" y="234" text-anchor="middle" fill="#cbd5e1" font-size="12">puruva_livekit</text>
-  <text x="365" y="252" text-anchor="middle" fill="#94a3b8" font-size="11">Real-time WebRTC</text>
+  <rect x="323" y="140" width="240" height="110" rx="10" fill="#1e293b" stroke="#f472b6" stroke-width="1.5"/>
+  <text x="443" y="168" text-anchor="middle" fill="#ffffff" font-size="15" font-weight="bold">🛡️ Safety Guard &amp; Lang</text>
+  <text x="443" y="190" text-anchor="middle" fill="#cbd5e1" font-size="12">Blocks unsafe / adult topics</text>
+  <text x="443" y="208" text-anchor="middle" fill="#cbd5e1" font-size="12">Locks profile language:</text>
+  <text x="443" y="228" text-anchor="middle" fill="#f472b6" font-size="11">Hinglish / Hindi / English</text>
 
-  <line x1="455" y1="213" x2="495" y2="213" stroke="#38bdf8" stroke-width="2.5" marker-end="url(#arrowBlue)"/>
+  <line x1="563" y1="195" x2="603" y2="195" stroke="#fbbf24" stroke-width="2.5" marker-end="url(#arrAmber)"/>
 
-  <!-- Box 1.3 -->
-  <rect x="500" y="152" width="210" height="122" rx="12" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
-  <text x="605" y="185" text-anchor="middle" fill="#ffffff" font-size="24">🎧</text>
-  <text x="605" y="212" text-anchor="middle" fill="#f8fafc" font-size="15" font-weight="bold">AI Voice Agent</text>
-  <text x="605" y="234" text-anchor="middle" fill="#cbd5e1" font-size="12">Deepgram STT -&gt; Intent</text>
-  <text x="605" y="252" text-anchor="middle" fill="#94a3b8" font-size="11">puruva_ai_voice_agent</text>
+  <rect x="608" y="140" width="335" height="110" rx="10" fill="#1e293b" stroke="#fbbf24" stroke-width="1.5"/>
+  <text x="775" y="168" text-anchor="middle" fill="#ffffff" font-size="15" font-weight="bold">⚡ Redis + Semantic Answer Cache</text>
+  <text x="775" y="190" text-anchor="middle" fill="#cbd5e1" font-size="12">puruva_redis: Active session, last-seen &amp; revocation</text>
+  <text x="775" y="208" text-anchor="middle" fill="#cbd5e1" font-size="12">768-d query vector similarity cache lookup</text>
+  <text x="775" y="228" text-anchor="middle" fill="#fbbf24" font-size="11">CACHE HIT -&gt; Instant reply (0 LLM tokens!)</text>
 
-  <line x1="710" y1="213" x2="750" y2="213" stroke="#38bdf8" stroke-width="2.5" marker-end="url(#arrowBlue)"/>
+  <line x1="943" y1="195" x2="990" y2="195" stroke="#fbbf24" stroke-width="2.5" marker-end="url(#arrAmber)"/>
 
-  <!-- Box 1.4 -->
-  <rect x="755" y="152" width="185" height="122" rx="12" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
-  <text x="847" y="185" text-anchor="middle" fill="#ffffff" font-size="24">🧠</text>
-  <text x="847" y="212" text-anchor="middle" fill="#f8fafc" font-size="15" font-weight="bold">AI + Study Tool</text>
-  <text x="847" y="234" text-anchor="middle" fill="#cbd5e1" font-size="12">LangGraph + EdgeTTS</text>
-  <text x="847" y="252" text-anchor="middle" fill="#94a3b8" font-size="11">Picks Story / Quiz</text>
+  <rect x="995" y="140" width="355" height="110" rx="10" fill="#1e293b" stroke="#94a3b8" stroke-width="1.5"/>
+  <text x="1172" y="168" text-anchor="middle" fill="#ffffff" font-size="15" font-weight="bold">📝 Memory &amp; Context Loader</text>
+  <text x="1172" y="190" text-anchor="middle" fill="#cbd5e1" font-size="12">Short-Term Redis memory (last topic, world)</text>
+  <text x="1172" y="208" text-anchor="middle" fill="#cbd5e1" font-size="12">Long-Term Vector memory + last 6 turns</text>
+  <text x="1172" y="228" text-anchor="middle" fill="#94a3b8" font-size="11">CACHE MISS -&gt; Enters RAG + LangGraph</text>
 
-  <line x1="940" y1="213" x2="980" y2="213" stroke="#38bdf8" stroke-width="2.5" marker-end="url(#arrowBlue)"/>
+  <!-- Arrow down from Stage 2 to Stage 3 -->
+  <line x1="1172" y1="250" x2="1172" y2="288" stroke="#c084fc" stroke-width="2.5" marker-end="url(#arrPurple)"/>
 
-  <!-- Box 1.5 -->
-  <rect x="985" y="152" width="165" height="122" rx="12" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
-  <text x="1067" y="185" text-anchor="middle" fill="#ffffff" font-size="24">🔊</text>
-  <text x="1067" y="212" text-anchor="middle" fill="#f8fafc" font-size="15" font-weight="bold">Kid Hears &amp; Sees</text>
-  <text x="1067" y="234" text-anchor="middle" fill="#cbd5e1" font-size="12">Voice + Bottom Sheet</text>
-  <text x="1067" y="252" text-anchor="middle" fill="#94a3b8" font-size="11">Lip-sync + Stars</text>
+  <!-- ROW 2: RAG, RERANKING, ORCHESTRATOR & STUDY TOOL SELECTION -->
+  <rect x="28" y="294" width="1344" height="210" rx="14" fill="#21173b" stroke="#c084fc" stroke-width="1.5"/>
+  <text x="48" y="322" fill="#c084fc" font-size="16" font-weight="bold">STAGE 3 &amp; 4 — 768-d RAG Retrieval, Hybrid Reranking, LangGraph Orchestrator &amp; Study Tool Selection</text>
 
-  <!-- FLOW 2: CHAT & STUDY CARD -->
-  <rect x="30" y="324" width="1140" height="200" rx="16" fill="#231942" stroke="#c084fc" stroke-width="1.5"/>
-  <text x="55" y="354" fill="#c084fc" font-size="17" font-weight="bold">2. Text Chat &amp; Tap Flow (When Kid Types or Taps Quiz / Story / Game)</text>
+  <rect x="48" y="342" width="295" height="142" rx="10" fill="#1e293b" stroke="#c084fc" stroke-width="1.5"/>
+  <text x="195" y="370" text-anchor="middle" fill="#ffffff" font-size="15" font-weight="bold">🔎 768-d RAG Vector Search</text>
+  <text x="195" y="392" text-anchor="middle" fill="#cbd5e1" font-size="12">pgvector HNSW cosine index</text>
+  <text x="195" y="410" text-anchor="middle" fill="#cbd5e1" font-size="12">Embeds query (768-d vector)</text>
+  <text x="195" y="428" text-anchor="middle" fill="#cbd5e1" font-size="12">Fetches top matching study facts,</text>
+  <text x="195" y="446" text-anchor="middle" fill="#cbd5e1" font-size="12">stories, habits &amp; science Q&amp;A</text>
+  <text x="195" y="468" text-anchor="middle" fill="#c084fc" font-size="11">PostgreSQL: kids_knowledge_vectors</text>
 
-  <!-- Box 2.1 -->
-  <rect x="55" y="374" width="175" height="122" rx="12" fill="#1e293b" stroke="#c084fc" stroke-width="1.5"/>
-  <text x="142" y="407" text-anchor="middle" fill="#ffffff" font-size="24">💬</text>
-  <text x="142" y="434" text-anchor="middle" fill="#f8fafc" font-size="15" font-weight="bold">Kid Types / Taps</text>
-  <text x="142" y="456" text-anchor="middle" fill="#cbd5e1" font-size="12">"abcd sikhao" or Quiz</text>
-  <text x="142" y="474" text-anchor="middle" fill="#94a3b8" font-size="11">Puruva Chat Screen</text>
+  <line x1="343" y1="413" x2="383" y2="413" stroke="#c084fc" stroke-width="2.5" marker-end="url(#arrPurple)"/>
 
-  <line x1="230" y1="435" x2="270" y2="435" stroke="#c084fc" stroke-width="2.5" marker-end="url(#arrowPurple)"/>
+  <rect x="388" y="342" width="295" height="142" rx="10" fill="#1e293b" stroke="#c084fc" stroke-width="1.5"/>
+  <text x="535" y="370" text-anchor="middle" fill="#ffffff" font-size="15" font-weight="bold">📊 Hybrid Reranking</text>
+  <text x="535" y="392" text-anchor="middle" fill="#cbd5e1" font-size="12">Combines vector similarity +</text>
+  <text x="535" y="410" text-anchor="middle" fill="#cbd5e1" font-size="12">keyword overlap + metadata lift</text>
+  <text x="535" y="428" text-anchor="middle" fill="#cbd5e1" font-size="12">(age group, category, language)</text>
+  <text x="535" y="446" text-anchor="middle" fill="#cbd5e1" font-size="12">Drops low-relevance noise</text>
+  <text x="535" y="468" text-anchor="middle" fill="#c084fc" font-size="11">RAG Context Block Assembled</text>
 
-  <!-- Box 2.2 -->
-  <rect x="275" y="374" width="180" height="122" rx="12" fill="#1e293b" stroke="#c084fc" stroke-width="1.5"/>
-  <text x="365" y="407" text-anchor="middle" fill="#ffffff" font-size="24">⚙️</text>
-  <text x="365" y="434" text-anchor="middle" fill="#f8fafc" font-size="15" font-weight="bold">.NET Backend API</text>
-  <text x="365" y="456" text-anchor="middle" fill="#cbd5e1" font-size="12">puruva_api (5063)</text>
-  <text x="365" y="474" text-anchor="middle" fill="#94a3b8" font-size="11">Auth + History + Hydrator</text>
+  <line x1="683" y1="413" x2="723" y2="413" stroke="#c084fc" stroke-width="2.5" marker-end="url(#arrPurple)"/>
 
-  <line x1="455" y1="435" x2="495" y2="435" stroke="#c084fc" stroke-width="2.5" marker-end="url(#arrowPurple)"/>
+  <rect x="728" y="342" width="305" height="142" rx="10" fill="#1e293b" stroke="#c084fc" stroke-width="1.5"/>
+  <text x="880" y="370" text-anchor="middle" fill="#ffffff" font-size="15" font-weight="bold">🧭 LangGraph Orchestrator</text>
+  <text x="880" y="392" text-anchor="middle" fill="#cbd5e1" font-size="12">Routes mode: talk | teacher | game |</text>
+  <text x="880" y="410" text-anchor="middle" fill="#cbd5e1" font-size="12">story | explorer | mystery | drawing</text>
+  <text x="880" y="428" text-anchor="middle" fill="#cbd5e1" font-size="12">StudyGraph tracks topic progress,</text>
+  <text x="880" y="446" text-anchor="middle" fill="#cbd5e1" font-size="12">group size &amp; retry count</text>
+  <text x="880" y="468" text-anchor="middle" fill="#c084fc" font-size="11">companion_workflow.py + study_graph.py</text>
 
-  <!-- Box 2.3 -->
-  <rect x="500" y="374" width="210" height="122" rx="12" fill="#1e293b" stroke="#c084fc" stroke-width="1.5"/>
-  <text x="605" y="407" text-anchor="middle" fill="#ffffff" font-size="24">🤖</text>
-  <text x="605" y="434" text-anchor="middle" fill="#f8fafc" font-size="15" font-weight="bold">Python AI Brain</text>
-  <text x="605" y="456" text-anchor="middle" fill="#cbd5e1" font-size="12">puruva_ai_brain (8090)</text>
-  <text x="605" y="474" text-anchor="middle" fill="#94a3b8" font-size="11">LangGraph + RAG + LLM</text>
+  <line x1="1033" y1="413" x2="1073" y2="413" stroke="#c084fc" stroke-width="2.5" marker-end="url(#arrPurple)"/>
 
-  <line x1="710" y1="435" x2="750" y2="435" stroke="#c084fc" stroke-width="2.5" marker-end="url(#arrowPurple)"/>
+  <rect x="1078" y="342" width="272" height="142" rx="10" fill="#1e293b" stroke="#fbbf24" stroke-width="1.5"/>
+  <text x="1214" y="370" text-anchor="middle" fill="#ffffff" font-size="15" font-weight="bold">🧰 Study Tool Selector</text>
+  <text x="1214" y="392" text-anchor="middle" fill="#cbd5e1" font-size="12">MCP Tool called by intent:</text>
+  <text x="1214" y="410" text-anchor="middle" fill="#fde68a" font-size="11.5">• get_kids_quiz / puzzle / story</text>
+  <text x="1214" y="428" text-anchor="middle" fill="#fde68a" font-size="11.5">• get_kids_learning_card (ABC/Math)</text>
+  <text x="1214" y="446" text-anchor="middle" fill="#fde68a" font-size="11.5">• open_game / mystery_box / draw</text>
+  <text x="1214" y="468" text-anchor="middle" fill="#fbbf24" font-size="11">Excludes already-seen item IDs!</text>
 
-  <!-- Box 2.4 -->
-  <rect x="755" y="374" width="185" height="122" rx="12" fill="#1e293b" stroke="#c084fc" stroke-width="1.5"/>
-  <text x="847" y="407" text-anchor="middle" fill="#ffffff" font-size="24">🔄</text>
-  <text x="847" y="434" text-anchor="middle" fill="#f8fafc" font-size="15" font-weight="bold">Reply + Card Sync</text>
-  <text x="847" y="456" text-anchor="middle" fill="#cbd5e1" font-size="12">Matches Voice &amp; Card</text>
-  <text x="847" y="474" text-anchor="middle" fill="#94a3b8" font-size="11">EdgeTTS Audio + SVG</text>
+  <!-- Arrow down from Stage 4 to Stage 5 -->
+  <line x1="1214" y1="484" x2="1214" y2="524" stroke="#34d399" stroke-width="2.5" marker-end="url(#arrGreen)"/>
 
-  <line x1="940" y1="435" x2="980" y2="435" stroke="#c084fc" stroke-width="2.5" marker-end="url(#arrowPurple)"/>
+  <!-- ROW 3: MULTI-LLM, ANTI-HALLUCINATION, EVALUATION & OUTPUT -->
+  <rect x="28" y="530" width="1344" height="210" rx="14" fill="#0d2b24" stroke="#34d399" stroke-width="1.5"/>
+  <text x="48" y="558" fill="#34d399" font-size="16" font-weight="bold">STAGE 5, 6 &amp; 7 — Multi-LLM Generation, Anti-Hallucination Guard, Evaluation, Sync &amp; Final Output</text>
 
-  <!-- Box 2.5 -->
-  <rect x="985" y="374" width="165" height="122" rx="12" fill="#1e293b" stroke="#c084fc" stroke-width="1.5"/>
-  <text x="1067" y="407" text-anchor="middle" fill="#ffffff" font-size="24">⭐</text>
-  <text x="1067" y="434" text-anchor="middle" fill="#f8fafc" font-size="15" font-weight="bold">UI Shows &amp; Speaks</text>
-  <text x="1067" y="456" text-anchor="middle" fill="#cbd5e1" font-size="12">Card + Auto-Mic + Stars</text>
-  <text x="1067" y="474" text-anchor="middle" fill="#94a3b8" font-size="11">Or 16-Game Arcade</text>
+  <rect x="48" y="578" width="290" height="142" rx="10" fill="#1e293b" stroke="#34d399" stroke-width="1.5"/>
+  <text x="193" y="606" text-anchor="middle" fill="#ffffff" font-size="15" font-weight="bold">🤖 Multi-LLM Engine</text>
+  <text x="193" y="628" text-anchor="middle" fill="#cbd5e1" font-size="12">Primary: Groq Llama-3.3-70B</text>
+  <text x="193" y="646" text-anchor="middle" fill="#cbd5e1" font-size="12">Fallbacks: gpt-oss-120b / 20b</text>
+  <text x="193" y="664" text-anchor="middle" fill="#cbd5e1" font-size="12">Receives: Persona + Memory +</text>
+  <text x="193" y="682" text-anchor="middle" fill="#cbd5e1" font-size="12">RAG Context + Tool JSON</text>
+  <text x="193" y="704" text-anchor="middle" fill="#34d399" font-size="11">If RAG misses, LLM still answers safely</text>
 
-  <!-- FLOW 3: DATA, CACHE & ADMIN -->
-  <rect x="30" y="546" width="1140" height="200" rx="16" fill="#0d2e26" stroke="#34d399" stroke-width="1.5"/>
-  <text x="55" y="576" fill="#34d399" font-size="17" font-weight="bold">3. Storage, Speed Cache &amp; Admin Control Flow</text>
+  <line x1="338" y1="649" x2="378" y2="649" stroke="#f472b6" stroke-width="2.5" marker-end="url(#arrPink)"/>
 
-  <!-- Box 3.1 -->
-  <rect x="55" y="596" width="245" height="122" rx="12" fill="#1e293b" stroke="#34d399" stroke-width="1.5"/>
-  <text x="177" y="629" text-anchor="middle" fill="#ffffff" font-size="24">🧑‍💼</text>
-  <text x="177" y="656" text-anchor="middle" fill="#f8fafc" font-size="15" font-weight="bold">React Admin Panel</text>
-  <text x="177" y="678" text-anchor="middle" fill="#cbd5e1" font-size="12">puruva_admin (3000)</text>
-  <text x="177" y="696" text-anchor="middle" fill="#94a3b8" font-size="11">Add Cards, Preview, Logs</text>
+  <rect x="383" y="578" width="320" height="142" rx="10" fill="#1e293b" stroke="#f472b6" stroke-width="1.5"/>
+  <text x="543" y="606" text-anchor="middle" fill="#ffffff" font-size="15" font-weight="bold">🔍 Anti-Hallucination &amp; Eval</text>
+  <text x="543" y="628" text-anchor="middle" fill="#cbd5e1" font-size="12">grounding_guard.py:</text>
+  <text x="543" y="646" text-anchor="middle" fill="#cbd5e1" font-size="12">1. Strips URLs, code blocks &amp; raw JSON</text>
+  <text x="543" y="664" text-anchor="middle" fill="#cbd5e1" font-size="12">2. Scores RAG grounding overlap</text>
+  <text x="543" y="682" text-anchor="middle" fill="#cbd5e1" font-size="12">3. Enforces Hinglish/Hindi/English</text>
+  <text x="543" y="704" text-anchor="middle" fill="#f472b6" font-size="11">evaluator.py scores answer accuracy</text>
 
-  <line x1="300" y1="657" x2="355" y2="657" stroke="#34d399" stroke-width="2.5" marker-end="url(#arrowGreen)"/>
+  <line x1="703" y1="649" x2="743" y2="649" stroke="#34d399" stroke-width="2.5" marker-end="url(#arrGreen)"/>
 
-  <!-- Box 3.2 -->
-  <rect x="360" y="596" width="245" height="122" rx="12" fill="#1e293b" stroke="#34d399" stroke-width="1.5"/>
-  <text x="482" y="629" text-anchor="middle" fill="#ffffff" font-size="24">🛡️</text>
-  <text x="482" y="656" text-anchor="middle" fill="#f8fafc" font-size="15" font-weight="bold">.NET API Gateway</text>
-  <text x="482" y="678" text-anchor="middle" fill="#cbd5e1" font-size="12">puruva_api (5063)</text>
-  <text x="482" y="696" text-anchor="middle" fill="#94a3b8" font-size="11">JWT + Refresh Token + SignalR</text>
+  <rect x="748" y="578" width="300" height="142" rx="10" fill="#1e293b" stroke="#34d399" stroke-width="1.5"/>
+  <text x="898" y="606" text-anchor="middle" fill="#ffffff" font-size="15" font-weight="bold">🔄 Card &amp; Voice Sync</text>
+  <text x="898" y="628" text-anchor="middle" fill="#cbd5e1" font-size="12">KidsStudyHydrator + Endpoints.cs:</text>
+  <text x="898" y="646" text-anchor="middle" fill="#cbd5e1" font-size="12">• Hydrates exact DB card (SVG/Quiz)</text>
+  <text x="898" y="664" text-anchor="middle" fill="#cbd5e1" font-size="12">• Syncs replyText = card.voiceText</text>
+  <text x="898" y="682" text-anchor="middle" fill="#cbd5e1" font-size="12">  (never says Apple for Fish image!)</text>
+  <text x="898" y="704" text-anchor="middle" fill="#34d399" font-size="11">Saves stars, cache &amp; telemetry</text>
 
-  <line x1="605" y1="657" x2="660" y2="657" stroke="#34d399" stroke-width="2.5" marker-end="url(#arrowGreen)"/>
+  <line x1="1048" y1="649" x2="1088" y2="649" stroke="#38bdf8" stroke-width="2.5" marker-end="url(#arrCyan)"/>
 
-  <!-- Box 3.3 -->
-  <rect x="665" y="596" width="235" height="122" rx="12" fill="#1e293b" stroke="#34d399" stroke-width="1.5"/>
-  <text x="782" y="629" text-anchor="middle" fill="#ffffff" font-size="24">⚡</text>
-  <text x="782" y="656" text-anchor="middle" fill="#f8fafc" font-size="15" font-weight="bold">Redis Cache</text>
-  <text x="782" y="678" text-anchor="middle" fill="#cbd5e1" font-size="12">puruva_redis (6379)</text>
-  <text x="782" y="696" text-anchor="middle" fill="#94a3b8" font-size="11">Sessions, Logout, Fast Cache</text>
+  <rect x="1093" y="578" width="257" height="142" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
+  <text x="1221" y="606" text-anchor="middle" fill="#ffffff" font-size="15" font-weight="bold">🎯 Final Kid Output</text>
+  <text x="1221" y="628" text-anchor="middle" fill="#cbd5e1" font-size="12">• EdgeTTS speaks warm reply</text>
+  <text x="1221" y="646" text-anchor="middle" fill="#cbd5e1" font-size="12">• Shows Quiz / Story / SVG Card</text>
+  <text x="1221" y="664" text-anchor="middle" fill="#cbd5e1" font-size="12">• Auto-Mic listens for Phonics</text>
+  <text x="1221" y="682" text-anchor="middle" fill="#cbd5e1" font-size="12">• Awards Stars ⭐ + Updates DB</text>
+  <text x="1221" y="704" text-anchor="middle" fill="#38bdf8" font-size="11">Logged in Admin Telemetry UI</text>
 
-  <line x1="900" y1="657" x2="945" y2="657" stroke="#34d399" stroke-width="2.5" marker-end="url(#arrowGreen)"/>
-
-  <!-- Box 3.4 -->
-  <rect x="950" y="596" width="200" height="122" rx="12" fill="#1e293b" stroke="#34d399" stroke-width="1.5"/>
-  <text x="1050" y="629" text-anchor="middle" fill="#ffffff" font-size="24">🗄️</text>
-  <text x="1050" y="656" text-anchor="middle" fill="#f8fafc" font-size="15" font-weight="bold">PostgreSQL + pgvector</text>
-  <text x="1050" y="678" text-anchor="middle" fill="#cbd5e1" font-size="12">puruva_postgres (5432)</text>
-  <text x="1050" y="696" text-anchor="middle" fill="#94a3b8" font-size="11">Users, Cards, Stars, RAG</text>
+  <!-- FOOTER BAR -->
+  <rect x="28" y="762" width="1344" height="148" rx="14" fill="#111827" stroke="#475569" stroke-width="1.2"/>
+  <text x="50" y="792" fill="#f8fafc" font-size="15" font-weight="bold">What Each Component Guarantees in Production:</text>
+  <text x="50" y="818" fill="#cbd5e1" font-size="13">1. Redis + Semantic Cache: Instant 0-token replies for repeated questions + instant admin logout revocation across load-balanced APIs.</text>
+  <text x="50" y="842" fill="#cbd5e1" font-size="13">2. 768-d RAG + Hybrid Reranking: Finds exact curriculum facts from PostgreSQL pgvector and lifts age/category matches to the top.</text>
+  <text x="50" y="866" fill="#cbd5e1" font-size="13">3. LangGraph + Study Tool Selector: Picks the right MCP tool (Quiz, Story, Alphabet, Phonics, Game Arcade, Mystery Box) without repeating seen cards.</text>
+  <text x="50" y="890" fill="#cbd5e1" font-size="13">4. Anti-Hallucination + Evaluation + Sync: Strips unsafe links/code, checks RAG grounding &amp; language consistency, and locks spoken voice to the on-screen card.</text>
 </svg>
