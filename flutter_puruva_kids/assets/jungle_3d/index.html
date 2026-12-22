@@ -321,6 +321,57 @@
     ground.receiveShadow = true;
     scene.add(ground);
 
+    // Phase 3: Scenic Mountain Backdrop
+    [
+      [-28, -38, 12, 16, 0x475569], [-12, -42, 15, 22, 0x334155], [6, -44, 14, 20, 0x475569],
+      [24, -40, 13, 18, 0x334155], [-36, -22, 10, 14, 0x475569], [36, -24, 11, 15, 0x334155],
+    ].forEach(([mx, mz, r, h, col]) => {
+      const mtn = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), new THREE.MeshLambertMaterial({ color: col }));
+      mtn.position.set(mx, h / 2 - 0.5, mz);
+      scene.add(mtn);
+    });
+
+    // Phase 3: Animated Jungle Waterfall & Foam
+    const cliff = new THREE.Mesh(new THREE.BoxGeometry(7, 9, 5), new THREE.MeshLambertMaterial({ color: 0x64748b }));
+    cliff.position.set(-24, 4.5, -18);
+    scene.add(cliff);
+    const waterfallSheet = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.2, 8.6),
+      new THREE.MeshPhongMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.35, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+    );
+    waterfallSheet.position.set(-20.4, 4.3, -18);
+    waterfallSheet.rotation.y = Math.PI / 2;
+    scene.add(waterfallSheet);
+    const waterfallDrops = [];
+    for (let i = 0; i < 16; i++) {
+      const dr = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 6), new THREE.MeshBasicMaterial({ color: 0xe0f2fe }));
+      dr.position.set(-20.2, 0.5 + (i * 0.52), -19.2 + (i % 4) * 0.8);
+      dr.userData = { speed: 4.5 + (i % 3) * 1.2 };
+      scene.add(dr);
+      waterfallDrops.push(dr);
+    }
+
+    // Phase 3: Flying Jungle Birds
+    const birds = [];
+    for (let i = 0; i < 5; i++) {
+      const bg = new THREE.Group();
+      const bBody = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.5, 6), new THREE.MeshLambertMaterial({ color: [0xfef08a, 0x38bdf8, 0xf472b6, 0xfb923c, 0xa855f7][i] }));
+      bBody.rotation.x = Math.PI / 2;
+      bg.add(bBody);
+      bg.position.set(Math.cos(i) * 12, 9 + (i % 3) * 1.5, -12 - i * 3);
+      bg.userData = { radius: 10 + i * 2.5, angle: i * 1.3, height: 9 + (i % 3) * 1.5 };
+      scene.add(bg);
+      birds.push(bg);
+    }
+
+    // Phase 3: Golden Wayfinding Compass Arrow (points toward active quest!)
+    const wayfinderArrow = new THREE.Mesh(
+      new THREE.ConeGeometry(0.24, 0.55, 8),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+    );
+    wayfinderArrow.rotation.x = Math.PI / 2;
+    scene.add(wayfinderArrow);
+
     const pathMat = new THREE.MeshLambertMaterial({ color: 0xd97706 });
     [
       [0, -2, 4, 10],
@@ -1190,6 +1241,27 @@
 
       scene.background.lerp(targetSkyColor, 0.02);
       scene.fog.color.lerp(targetSkyColor, 0.02);
+
+      // Phase 3: Animate Waterfall Droplets, Flying Birds & Wayfinder Arrow
+      waterfallDrops.forEach((dr) => {
+        dr.position.y -= dr.userData.speed * dt;
+        if (dr.position.y < 0.15) dr.position.y = 8.4;
+      });
+      birds.forEach((b) => {
+        b.userData.angle += dt * 0.45;
+        b.position.x = Math.cos(b.userData.angle) * b.userData.radius;
+        b.position.z = -14 + Math.sin(b.userData.angle) * b.userData.radius;
+        b.position.y = b.userData.height + Math.sin(now * 0.004 + b.userData.angle) * 0.45;
+        b.rotation.y = -b.userData.angle;
+      });
+      if (glowRing.visible) {
+        wayfinderArrow.visible = true;
+        wayfinderArrow.position.set(player.position.x, player.position.y + 2.35 + Math.sin(now * 0.006) * 0.08, player.position.z);
+        wayfinderArrow.lookAt(glowRing.position.x, wayfinderArrow.position.y, glowRing.position.z);
+        wayfinderArrow.rotateX(Math.PI / 2);
+      } else {
+        wayfinderArrow.visible = false;
+      }
 
       let mx = joyX, mz = joyY;
       if (keys['w'] || keys['arrowup']) mz -= 1;
