@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -93,7 +93,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
   final StarCelebrationController _celebrationController = StarCelebrationController();
 
   // Speech, Captions & Karaoke State
-  String _liveSubtitle = 'Namaste! Main hoon aapki Puruva AI 🌸';
+  String _liveSubtitle = 'Namaste! Main hoon aapki Puruva AI ðŸŒ¸';
   String _lastKidTranscription = '';
   String _activeSpeakerRole = 'assistant'; // 'assistant' | 'user' | 'idle'
   List<String> _karaokeWords = [];
@@ -118,45 +118,9 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
   String _selectedCategory = 'AI Mode';
   String _currentActivityId = 'ai_mode';
 
-  // Dynamic Random Voice Prompt Starters (Refreshes dynamically with rich kids curiosities)
-  List<Map<String, dynamic>> _randomPromptStarters = [];
-
   void _onKidsContentSynced() {
     if (!mounted) return;
-    _refreshRandomPromptStarters();
-  }
-
-  void _refreshRandomPromptStarters() {
-    final sync = KidsContentSyncService.instance;
-    final List<Map<String, dynamic>> syncedList = [];
-    for (final item in [...sync.questions, ...sync.puzzles, ...sync.quests, ...sync.stories]) {
-      final type = (item['resource_type'] ?? 'question').toString();
-      final cat = (item['category'] ?? 'GK').toString();
-      final cls = (item['class_level'] ?? 'Class 1').toString();
-      final ageMin = item['age_min'] ?? 4;
-      final ageMax = item['age_max'] ?? 10;
-      syncedList.add({
-        'id': item['id'],
-        'emoji': item['emoji'] ?? '🌟',
-        'title': '${item['title']} ($cat • $cls)',
-        'topicKey': type == 'story' ? 'api_story' : 'api_quiz',
-        'gradient': type == 'story'
-            ? [const Color(0xff10b981), const Color(0xff06b6d4)]
-            : (type == 'puzzle' || type == 'quest'
-                ? [const Color(0xff8b5cf6), const Color(0xffec4899)]
-                : [const Color(0xfff59e0b), const Color(0xffef4444)]),
-        'api_resource': item,
-        'meta_label': '$cat • $cls • Age $ageMin-$ageMax',
-      });
-    }
-
-    final list = syncedList.isNotEmpty
-        ? syncedList
-        : List<Map<String, dynamic>>.from(_masterPromptStarters);
-    list.shuffle();
-    setState(() {
-      _randomPromptStarters = list.take(5).toList();
-    });
+    setState(() {});
   }
 
   // Animation Controllers
@@ -178,7 +142,6 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
       duration: const Duration(milliseconds: 1800),
     )..repeat();
 
-    _refreshRandomPromptStarters();
     KidsContentSyncService.instance.addListener(_onKidsContentSynced);
     _initProfileAndAgeSync();
     KidsAppControlService.instance.fetchAndApply();
@@ -217,7 +180,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
           behavior: SnackBarBehavior.floating,
           duration: const Duration(seconds: 3),
           backgroundColor: const Color(0xFF4F46E5),
-          content: Text('👨‍🏫 Puruva: $txt', maxLines: 2, overflow: TextOverflow.ellipsis),
+          content: Text('ðŸ‘¨â€ðŸ« Puruva: $txt', maxLines: 2, overflow: TextOverflow.ellipsis),
           action: SnackBarAction(
             label: 'Open Chat',
             textColor: const Color(0xFFFDE047),
@@ -234,7 +197,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
         context: context,
         barrierDismissible: false,
         builder: (ctx) => AlertDialog(
-          title: Text('📞 Incoming Call from $caller'),
+          title: Text('ðŸ“ž Incoming Call from $caller'),
           content: const Text('Admin is calling you. Accept to connect right here on your dashboard!'),
           actions: [
             TextButton(
@@ -605,7 +568,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
                   _isAiSpeaking = false;
                   _currentAudioLevel = 0.0;
                   _karaokeTimer?.cancel();
-                  _liveSubtitle = "Paused — Say 'Hey Puruva' or 'Continue'";
+                  _liveSubtitle = "Paused â€” Say 'Hey Puruva' or 'Continue'";
                 } else {
                   _liveSubtitle = 'Haan, main sun rahi hoon! Bolo kya karein?';
                 }
@@ -858,7 +821,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
                 ),
                 const SizedBox(height: 14),
                 const Text(
-                  '👨‍👩‍👧 Parental Verification',
+                  'ðŸ‘¨â€ðŸ‘©â€ðŸ‘§ Parental Verification',
                   style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 6),
@@ -912,7 +875,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
                             Navigator.pop(dialogCtx);
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(
-                                content: Text('❌ Incorrect answer! Parental access locked.'),
+                                content: Text('âŒ Incorrect answer! Parental access locked.'),
                                 backgroundColor: Color(0xffef4444),
                                 duration: Duration(seconds: 2),
                               ),
@@ -988,7 +951,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
           context,
           callId: callId,
           title: 'Puruva AI',
-          subtitle: 'Kids Learning Buddy 🌸',
+          subtitle: 'Kids Learning Buddy ðŸŒ¸',
           durationSeconds: duration,
           isAiCall: true,
         );
@@ -1119,7 +1082,7 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
         _isAiSpeaking = false;
         _currentAudioLevel = 0.0;
         _karaokeTimer?.cancel();
-        _liveSubtitle = "Paused — Double-tap or say 'Hey Puruva'";
+        _liveSubtitle = "Paused â€” Double-tap or say 'Hey Puruva'";
       } else {
         _liveSubtitle = 'Haan, main sun rahi hoon! Bolo kya karein?';
       }
@@ -1131,67 +1094,6 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
       final pkt = jsonEncode({'type': 'ai_pause_control', 'paused': nextPaused});
       _room?.localParticipant?.publishData(utf8.encode(pkt), reliable: true);
     } catch (_) {}
-  }
-
-  Widget _buildSingleLineKaraokeBar() {
-    if (_liveSubtitle.isEmpty && _karaokeWords.isEmpty) {
-      return const SizedBox.shrink();
-    }
-    return RepaintBoundary(
-      child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 220),
-        child: Container(
-          key: ValueKey<String>(_isAiSpeaking ? 'ai_$_liveSubtitle' : 'user_$_liveSubtitle'),
-          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          decoration: BoxDecoration(
-            color: const Color(0xff141129).withOpacity(0.88),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: (_isAiSpeaking ? const Color(0xffa78bfa) : Colors.cyanAccent).withOpacity(0.35),
-            ),
-          ),
-          child: _isAiSpeaking && _karaokeWords.isNotEmpty
-              ? ValueListenableBuilder<int>(
-                  valueListenable: _highlightedWordNotifier,
-                  builder: (context, activeIndex, _) {
-                    final start = (activeIndex - 3).clamp(0, _karaokeWords.length);
-                    final end = (start + 8).clamp(0, _karaokeWords.length);
-                    final visibleWords = _karaokeWords.sublist(start, end);
-                    return Text.rich(
-                      TextSpan(
-                        children: [
-                          for (int i = 0; i < visibleWords.length; i++)
-                            TextSpan(
-                              text: '${visibleWords[i]}${i < visibleWords.length - 1 ? ' ' : ''}',
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: (start + i) == activeIndex ? FontWeight.w700 : FontWeight.w500,
-                                color: (start + i) == activeIndex ? const Color(0xfffde047) : Colors.white70,
-                              ),
-                            ),
-                        ],
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                    );
-                  },
-                )
-              : Text(
-                  _liveSubtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    color: Colors.cyanAccent,
-                  ),
-                ),
-        ),
-      ),
-    );
   }
 
   @override
@@ -1273,217 +1175,6 @@ class _KidsInteractiveDashboardScreenState extends State<KidsInteractiveDashboar
     );
   }
 
-
-  static final List<Map<String, dynamic>> _masterPromptStarters = [
-    {
-      'id': 'sky_blue',
-      'emoji': '🌌',
-      'title': 'Aasman neela kyun hota hai?',
-      'topicKey': 'topic_curiosity',
-      'short_answer': 'Sooraj ki dhoop me 7 rang hote hain!',
-      'explanation': 'Aasman isliye neela hai kyunki sooraj ki dhoop me 7 rang hote hain, aur neela rang hawa me sabse tez bikhar jata hai jaise neela paint! Shaam ko dhalte waqt laal rang dikhta hai.',
-      'fun_fact': '💡 Fun Fact: Indradhanush (Rainbow) ke 7 rango me se neela rang hawa me sabse zyada failta hai!',
-      'point1': '🌈 Dhoop me 7 rang chhupe hote hain',
-      'point2': '🌬️ Hawa ke kan neele rang ko bikhra dete hain',
-      'image_url': 'https://images.unsplash.com/photo-1534088568595-a066f410bcda?w=600',
-      'gradient': [const Color(0xff06b6d4), const Color(0xff3b82f6)],
-    },
-    {
-      'id': 'sun_night',
-      'emoji': '☀️',
-      'title': 'Raat ko sooraj kahan chala jata hai?',
-      'topicKey': 'topic_curiosity',
-      'short_answer': 'Hamari Dharti lattu ki tarah gol ghoomti hai!',
-      'explanation': 'Sooraj chacha kahin nahi jaate! Hamari pyari Dharti gol-gol lattu jaise ghoomti hai. Jab hamara hissa peechhe mudta hai, toh raat ho jati hai aur Chandamama duty par aa jaate hain!',
-      'fun_fact': '💡 Fun Fact: Jab yahan raat hoti hai, tab America me bache school ja rahe hote hain!',
-      'point1': '🌍 Dharti 24 ghante me ek round ghoomti hai',
-      'point2': '🌙 Sooraj hamesha chamakta rehta hai',
-      'image_url': 'https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f6/Full_cycle_of_a_Sunset_on_the_high_plains_of_the_Mojave_Desert.jpg/960px-Full_cycle_of_a_Sunset_on_the_high_plains_of_the_Mojave_Desert.jpg',
-      'gradient': [const Color(0xfff59e0b), const Color(0xfff97316)],
-    },
-    {
-      'id': 'fish_water',
-      'emoji': '🐟',
-      'title': 'Machhli paani ke bahar kyun nahi jee sakti?',
-      'topicKey': 'topic_curiosity',
-      'short_answer': 'Machhli ke paas Gills (jadoo ki chhalni) hoti hai!',
-      'explanation': 'Machhli ke paas hamari tarah naak nahi hoti! Unke paas Gills hote hain jo sirf paani me ghuli oxygen chhaan sakte hain. Jaise hum paani ke andar saans nahi le sakte, waise machhli bahar nahi jee sakti!',
-      'fun_fact': '💡 Fun Fact: Dolphin machhli nahi hai, wo saans lene ke liye paani se upar chhalang lagati hai!',
-      'point1': '🌊 Machhli gills se paani me saans leti hai',
-      'point2': '👑 Isliye kehte hain: Machhli jal ki rani hai!',
-      'image_url': 'https://images.unsplash.com/photo-1524704654690-b56c05c78a00?w=600',
-      'gradient': [const Color(0xff0ea5e9), const Color(0xff2563eb)],
-    },
-    {
-      'id': 'stars_twinkle',
-      'emoji': '⭐',
-      'title': 'Taare raat ko timtimate kyun hain?',
-      'topicKey': 'topic_curiosity',
-      'short_answer': 'Taaron ki roshni hawa ki lehron se aati hai!',
-      'explanation': 'Taare aapse bohot bohot door hain! Unki roshni hawa ki alag-alag thandi aur garam lehron se guzar kar aati hai, isliye lagta hai jaise wo aapse aankh-micholi khel rahe hon!',
-      'fun_fact': '💡 Fun Fact: Hamara Sooraj bhi ek taara hai, par wo paas hai isliye sabse bada dikhta hai!',
-      'point1': '✨ Taare aslee me hamesha chamak rahe hote hain',
-      'point2': '🌌 Hawa ki leharein roshni ko jhilmil karti hain',
-      'image_url': 'https://images.unsplash.com/photo-1506703719100-a0f3a48c0f86?w=600',
-      'gradient': [const Color(0xff8b5cf6), const Color(0xffc084fc)],
-    },
-    {
-      'id': 'rainbow_colors',
-      'emoji': '🌈',
-      'title': 'Indradhanush (Rainbow) kaise banta hai?',
-      'topicKey': 'topic_curiosity',
-      'short_answer': 'Baarish ki boondein dhoop ko 7 rangon me baant deti hain!',
-      'explanation': 'Jab baarish ke baad dhoop nikalti hai, toh hawa me tairti nanhi boondein chhotu prism ban jati hain! Wo sooraj ki chamak ko 7 sundar rango me faila deti hain: VIBGYOR!',
-      'fun_fact': '💡 Fun Fact: Rainbow gol hota hai, par zameen se humein aadha arc dikhta hai!',
-      'point1': '🎨 7 rang: Violet, Indigo, Blue, Green, Yellow, Orange, Red',
-      'point2': '🌦️ Hamesha sooraj ki ulti disha me banta hai',
-      'image_url': 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5c/Double-alaskan-rainbow.jpg/960px-Double-alaskan-rainbow.jpg',
-      'gradient': [const Color(0xffec4899), const Color(0xfff43f5e)],
-    },
-    {
-      'id': 'leaves_green',
-      'emoji': '🍃',
-      'title': 'Ped ke patte hare kyun hote hain?',
-      'topicKey': 'topic_curiosity',
-      'short_answer': 'Patto me Chlorophyll naam ka green magic chef hota hai!',
-      'explanation': 'Patto ke andar Chlorophyll hota hai jo dhoop, paani aur hawa milakar paudhe ke liye tasty chocolate-shake jaisa khana banata hai! Isi se patte hamesha hare dikhte hain.',
-      'fun_fact': '💡 Fun Fact: Patjhad (Autumn) me jab dhoop kam hoti hai, patte peele aur laal ho jate hain!',
-      'point1': '🌱 Ped paudhe humein taaza oxygen dete hain',
-      'point2': '☀️ Photosynthesis se apna khana khud banate hain',
-      'image_url': 'https://images.unsplash.com/photo-1518531933037-91b2f5f229cc?w=600',
-      'gradient': [const Color(0xff10b981), const Color(0xff14b8a6)],
-    },
-    {
-      'id': 'sleep_dreams',
-      'emoji': '😴',
-      'title': 'Hume neend aur sapne kyun aate hain?',
-      'topicKey': 'topic_curiosity',
-      'short_answer': 'Shareer aur dimaag ki battery recharge karne ke liye!',
-      'explanation': 'Din bhar daudne aur khelne ke baad shareer ki battery down ho jati hai! Neend me dimaag recharge hota hai aur hamare liye mast cartoon sapne chalata hai!',
-      'fun_fact': '💡 Fun Fact: Sone se bachon ki height badhti hai kyunki neend me Growth Hormone bante hain!',
-      'point1': '🔋 8-10 ghante ki neend zaroori hai',
-      'point2': '🧠 Sapne dimaag ka private cartoon show hain',
-      'image_url': 'https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e1/FullMoon2010.jpg/960px-FullMoon2010.jpg',
-      'gradient': [const Color(0xff6366f1), const Color(0xff4f46e5)],
-    },
-    {
-      'id': 'ants_line',
-      'emoji': '🐜',
-      'title': 'Cheentiyan hamesha ek line me kyun chalti hain?',
-      'topicKey': 'topic_curiosity',
-      'short_answer': 'Ek doosre ke liye meethi khushbu chhodti hain!',
-      'explanation': 'Cheentiyan aage chalte huye raste par Pheromones naam ki special khushbu chhodti hain! Peechhe wali cheenti use soonghkar line banakar follow karti hai taaki koi rasta na bhatke!',
-      'fun_fact': '💡 Fun Fact: Cheentiyan apne wazan se 50 guna zyada bhaar utha sakti hain!',
-      'point1': '👃 Cheentiyan apne antenna se soonghti hain',
-      'point2': '🤝 Ek doosre ki madad karke team me kaam karti hain',
-      'image_url': 'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/db/Red_Ant_-_March_2025.jpg/960px-Red_Ant_-_March_2025.jpg',
-      'gradient': [const Color(0xfff97316), const Color(0xffea580c)],
-    },
-    {
-      'id': 'airplane_fly',
-      'emoji': '✈️',
-      'title': 'Hawai jahaj itna bhaari hokar bhi kaise udta hai?',
-      'topicKey': 'topic_curiosity',
-      'short_answer': 'Jahaj ke special wings hawa me lift banate hain!',
-      'explanation': 'Hawai jahaj ke pankh chidiya ke pankho ki tarah curved hote hain! Jab engines jahaj ko aage daudate hain, toh pankh hawa ko neeche dabate hain aur jahaj aasmaan me ud jata hai!',
-      'fun_fact': '💡 Fun Fact: Hawai jahaj aasmaan me 35,000 feet ki unchai par udte hain!',
-      'point1': '🛫 Speed aur hawa milkar lift banate hain',
-      'point2': '🦅 Chidiya ki tarah stream-lined body hoti hai',
-      'image_url': 'https://images.unsplash.com/photo-1436491865332-7a61a109cc05?w=600',
-      'gradient': [const Color(0xff0284c7), const Color(0xff0369a1)],
-    },
-    {
-      'id': 'elephant_ears',
-      'emoji': '🐘',
-      'title': 'Haathi apne bade-bade kaan kyun hilata hai?',
-      'topicKey': 'topic_curiosity',
-      'short_answer': 'Kaan hila kar shareer ko AC ki tarah thanda rakhta hai!',
-      'explanation': 'Haathi ke kaanon me bohot saari khoon ki baareek nasein hoti hain. Jab haathi kaan hilata hai, toh hawa lagne se khoon thanda ho jata hai aur poori body cool rehti hai!',
-      'fun_fact': '💡 Fun Fact: Haathi ke kaan ka size lagbhag 2 meter lamba ho sakta hai!',
-      'point1': '🌬️ Kaan haathi ke private pankhe (fan) hote hain',
-      'point2': '🐘 Jungle ki garmi se bachne ka natural tarika',
-      'image_url': 'https://images.unsplash.com/photo-1557050543-4d5f4e07ef46?w=600',
-      'gradient': [const Color(0xff64748b), const Color(0xff475569)],
-    },
-    {
-      'id': 'dinosaurs_extinct',
-      'emoji': '🦕',
-      'title': 'Dinosaur kahan chale gaye?',
-      'topicKey': 'topic_curiosity',
-      'short_answer': 'Karodon saal pehle ek bada sa meteorite Dharti se takraya tha!',
-      'explanation': 'Lagbhag 6.5 crore saal pehle space se ek vishal ulkapind (meteorite) Dharti par gira. Har taraf dhool cha gayi, dhoop band ho gayi aur dinosaurs dheere-dheere khatam ho gaye.',
-      'fun_fact': '💡 Fun Fact: Aaj ki chidiya dinosaurs ke hi vanhaj (relatives) maani jaati hain!',
-      'point1': '☄️ Ulkapind takrane se jungle aur mausam badla',
-      'point2': '🦴 Unke kankal (fossils) aaj bhi zameen se milte hain',
-      'image_url': 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/94/Tyrannosaurus_Rex_Holotype.jpg/960px-Tyrannosaurus_Rex_Holotype.jpg',
-      'gradient': [const Color(0xff059669), const Color(0xff047857)],
-    },
-    {
-      'id': 'teeth_brush',
-      'emoji': '🪥',
-      'title': 'Daant subah-shaam saaf karna kyun zaroori hai?',
-      'topicKey': 'topic_curiosity',
-      'short_answer': 'Khane ke germs aur cavity ke keedon ko bhagane ke liye!',
-      'explanation': 'Jab hum khana khate hain toh meetha aur khana daanton par chipak jata hai. Keede (bacteria) acid banakar daant kharab karte hain. Brush karne se daant moti jaise chamakte hain!',
-      'fun_fact': '💡 Fun Fact: Din me do baar 2 minute tak brush karna chahiye!',
-      'point1': '🦷 Daant mazboot aur chamkile bante hain',
-      'point2': '🦠 Cavity ke keede dushmani chhod kar bhaag jate hain',
-      'image_url': 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c3/Toothbrush_20050716_004.jpg/960px-Toothbrush_20050716_004.jpg',
-      'gradient': [const Color(0xff14b8a6), const Color(0xff0d9488)],
-    },
-    {
-      'id': 'play_ttt_prompt',
-      'emoji': '🎮',
-      'title': 'Chalo Zero-Kaata (Tic-Tac-Toe) khelte hain!',
-      'topicKey': 'tic_tac_toe',
-      'short_answer': 'Mera move O aur aapka move X!',
-      'explanation': 'Chalo Zero-Kaata khelte hain! Aap ho X aur main hoon O. Dekhein kaun 3 marks seedhi line me lagata hai!',
-      'fun_fact': '💡 Fun Fact: Zero-Kaata dimaag ko tez aur focused banata hai!',
-      'point1': '❌ Aap X se chaal chaloge',
-      'point2': '⭕ Puruva O se chaal chalegi',
-      'image_url': 'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/32/Tic_tac_toe.svg/960px-Tic_tac_toe.svg.png',
-      'gradient': [const Color(0xffec4899), const Color(0xffdb2777)],
-    },
-    {
-      'id': 'sher_chuha_story',
-      'emoji': '🦁',
-      'title': 'Sher aur Chuhe ki pyari kahani sunao!',
-      'topicKey': 'topic_story',
-      'short_answer': 'Daya kabhi vyarth nahi jaati!',
-      'explanation': 'Ek jungle me shaktishali sher aur chhota chuha the! Jab shikari ne sher ko jaal me phansaya, toh chuhe ne apne daanton se jaal kaat kar sher ki jaan bachayi!',
-      'fun_fact': '💡 Moral: Koi bhi chhota ya bada nahi hota, sabki madad karni chahiye!',
-      'point1': '🐭 Chhote dost bhi badi madad kar sakte hain',
-      'point2': '👑 Sher aur chuhe ki dosti amar ho gayi',
-      'image_url': 'https://images.unsplash.com/photo-1546182990-dffeafbe841d?w=600',
-      'gradient': [const Color(0xff8b5cf6), const Color(0xff7c3aed)],
-    },
-    {
-      'id': 'animal_memory_game',
-      'emoji': '🃏',
-      'title': 'Animal memory cards game khelte hain!',
-      'topicKey': 'memory_match',
-      'short_answer': 'Animal pairs dhoondho aur stars jeeto!',
-      'explanation': 'Chalo memory match game khelte hain! Screen par animal cards hain, do ek jaise animals milao aur 10 stars jeeto!',
-      'fun_fact': '💡 Fun Fact: Memory game khelne se yaaddasht 2x tez hoti hai!',
-      'point1': '🃏 Cards ko yaad rakhna hai',
-      'point2': '⭐ Har match par 10 stars milte hain',
-      'image_url': 'https://images.unsplash.com/photo-1561731216-c3a4d99437d5?w=600',
-      'gradient': [const Color(0xfff59e0b), const Color(0xffd97706)],
-    },
-    {
-      'id': 'riddle_fun',
-      'emoji': '🧩',
-      'title': 'Ek mast paheli poochiye!',
-      'topicKey': 'topic_curiosity',
-      'short_answer': 'Dimaag ki ghanti bajao!',
-      'explanation': 'Ek pyari paheli: Katori pe katora, beta baap se bhi gora! Batao kya? Nariyal (Coconut)! Aur ek aur: Laal gajar khane wala, lambe kaan wala kaun? Khargosh (Rabbit)!',
-      'fun_fact': '💡 Fun Fact: Paheliyan bujhne se problem-solving power badhti hai!',
-      'point1': '🧠 Sochne par majboor karne wali paheliyan',
-      'point2': '🥥 Sahi jawab: Nariyal',
-      'image_url': 'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/32/Cocos_nucifera_-_K%C3%B6hler%E2%80%93s_Medizinal-Pflanzen-187.jpg/960px-Cocos_nucifera_-_K%C3%B6hler%E2%80%93s_Medizinal-Pflanzen-187.jpg',
-      'gradient': [const Color(0xff10b981), const Color(0xff059669)],
-    },
-  ];
 
 
   // Tracking last chosen index per category to avoid repetition
