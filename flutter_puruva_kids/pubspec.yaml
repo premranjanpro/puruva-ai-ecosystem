@@ -50,3 +50,5 @@ flutter:
     - assets/sounds/call_reconnect.mp3
     - assets/characters/
     - assets/jungle_3d/
+    - assets/jungle_3d/css/
+    - assets/jungle_3d/js/
