@@ -247,8 +247,9 @@
   <script src="https://unpkg.com/three@0.128.0/build/three.min.js"></script>
   <script>
     // ── Bridge to Flutter ────────────────────────────────────────────────────
+    let currentWorldId = new URLSearchParams(window.location.search).get('world') || 'jungle_mystery_01';
     function emitToFlutter(payload) {
-      const msg = Object.assign({ ts: Date.now(), adventure_id: 'jungle_mystery_01' }, payload);
+      const msg = Object.assign({ ts: Date.now(), adventure_id: currentWorldId }, payload);
       try {
         if (window.Puruva3DBridge && typeof window.Puruva3DBridge.postMessage === 'function') {
           window.Puruva3DBridge.postMessage(JSON.stringify(msg));
@@ -706,6 +707,72 @@
       }
     }
 
+    // ── Phase 4: Reusable Learning City 3D Buildings & Roads ─────────────────
+    const cityGroup = new THREE.Group();
+    const roadMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+    const mainRoad = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.09, 34), roadMat);
+    mainRoad.position.set(0, 0.04, -13); cityGroup.add(mainRoad);
+    const crossRoad1 = new THREE.Mesh(new THREE.BoxGeometry(26, 0.09, 3.8), roadMat);
+    crossRoad1.position.set(0, 0.04, -5); cityGroup.add(crossRoad1);
+    const crossRoad2 = new THREE.Mesh(new THREE.BoxGeometry(26, 0.09, 3.8), roadMat);
+    crossRoad2.position.set(0, 0.04, -14); cityGroup.add(crossRoad2);
+    const crossRoad3 = new THREE.Mesh(new THREE.BoxGeometry(26, 0.09, 3.8), roadMat);
+    crossRoad3.position.set(0, 0.04, -23); cityGroup.add(crossRoad3);
+
+    // Traffic Signal
+    const tPole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 2.4, 8), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
+    tPole.position.set(2.8, 1.2, -3); cityGroup.add(tPole);
+    [0xef4444, 0xfacc15, 0x22c55e].forEach((c, idx) => {
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), new THREE.MeshBasicMaterial({ color: c }));
+      bulb.position.set(2.8, 2.3 - idx * 0.35, -2.85); cityGroup.add(bulb);
+    });
+
+    function buildCityStation(x, z, wallCol, roofCol) {
+      const b = new THREE.Group();
+      const base = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.6, 3.0), new THREE.MeshLambertMaterial({ color: wallCol }));
+      base.position.y = 1.3; base.castShadow = true; b.add(base);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(2.6, 1.4, 4), new THREE.MeshLambertMaterial({ color: roofCol }));
+      roof.position.y = 3.3; roof.rotation.y = Math.PI / 4; b.add(roof);
+      const door = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.4, 0.12), new THREE.MeshLambertMaterial({ color: 0xfef08a }));
+      door.position.set(0, 0.7, 1.52); b.add(door);
+      b.position.set(x, 0, z);
+      cityGroup.add(b);
+      return b;
+    }
+    const cityStations = {
+      1: buildCityStation(-8, -5, 0x3b82f6, 0x1d4ed8),   // ABC Learning Park
+      2: buildCityStation(8, -5, 0x22c55e, 0x15803d),    // Fruit & Veggie Garden
+      3: buildCityStation(-10, -14, 0xf59e0b, 0xb45309), // Maths World Tower
+      4: buildCityStation(10, -14, 0xec4899, 0xbe185d),  // Hindi Varnamala Bhavan
+      5: buildCityStation(-8, -23, 0x8b5cf6, 0x6d28d9),  // Science Lab Dome
+      6: buildCityStation(8, -23, 0xef4444, 0xb91c1c),   // City Helpers & Hospital
+    };
+    cityGroup.visible = false;
+    scene.add(cityGroup);
+
+    function applyWorldVisibility() {
+      const isCity = currentWorldId === 'learning_city_01';
+      cityGroup.visible = isCity;
+      river.visible = !isCity;
+      lotusGroup.visible = !isCity;
+      bridgeGroup.visible = !isCity;
+      footprints.visible = !isCity;
+      mangoTree.visible = !isCity;
+      deer.visible = !isCity;
+      monkey.visible = !isCity;
+      riverSign.visible = !isCity;
+      bridgeSign.visible = !isCity;
+      drumsCircle.visible = !isCity;
+      campfire.visible = !isCity;
+      cave.visible = !isCity;
+      chest.visible = !isCity;
+      cliff.visible = !isCity;
+      waterfallSheet.visible = !isCity;
+      waterfallDrops.forEach((d) => { d.visible = !isCity; });
+      if (isCity) babyElephant.visible = false;
+    }
+    applyWorldVisibility();
+
     // ── State & 12-Sticker Catalog ───────────────────────────────────────────
     const STICKER_CATALOG = [
       { id: 'tracker', emoji: '🐾', name: 'Footprint Tracker' },
@@ -803,6 +870,27 @@
       gemCountEl.textContent = String(collectedGems.size);
       updateAtmosphere();
       btnCare.style.display = questStage >= 11 ? 'inline-block' : 'none';
+
+      if (currentWorldId === 'learning_city_01') {
+        const cityMeta = {
+          1: ['🏫 Quest 1/6: ABC Learning Park', 'Walk to the Blue ABC Park on the left!', cityStations[1].position.x, cityStations[1].position.z + 2.4],
+          2: ['🍎 Quest 2/6: Fruit & Veggie Garden', 'Visit the Green Fruit Garden on the right!', cityStations[2].position.x, cityStations[2].position.z + 2.4],
+          3: ['🔢 Quest 3/6: Maths World Tower', 'Walk to the Orange Maths Tower!', cityStations[3].position.x, cityStations[3].position.z + 2.4],
+          4: ['🪔 Quest 4/6: Hindi Varnamala Bhavan', 'Visit the Pink Hindi Bhavan!', cityStations[4].position.x, cityStations[4].position.z + 2.4],
+          5: ['🔬 Quest 5/6: Science Lab Dome', 'Explore the Purple Science Lab!', cityStations[5].position.x, cityStations[5].position.z + 2.4],
+          6: ['🏥 Quest 6/6: City Helpers & Hospital', 'Visit the Red City Hospital!', cityStations[6].position.x, cityStations[6].position.z + 2.4],
+        };
+        if (cityMeta[questStage]) {
+          const [t, s, gx, gz] = cityMeta[questStage];
+          questTitle.textContent = t; questSub.textContent = s;
+          glowRing.position.set(gx, 0.08, gz); glowRing.visible = true;
+        } else {
+          questTitle.textContent = '🏆 Learning City Champion!';
+          questSub.textContent = 'All 6 City Stations completed! Hunt Gems or Restart!';
+          glowRing.visible = false;
+        }
+        return;
+      }
 
       const meta = {
         1: ['🌳 Quest 1/10: Glowing Footprints', 'Walk to the glowing footprints ahead!', footprints.position.x, footprints.position.z - 1],
@@ -1062,6 +1150,13 @@
 
     function triggerCurrentQuestInteraction() {
       if (modalOpen) return;
+      if (currentWorldId === 'learning_city_01') {
+        if (questStage <= 6) {
+          showBubble('Puruva Study Material se Learning City challenge laa rahi hai...', 2500);
+          emitToFlutter({ event: 'quest_puzzle_requested', quest_stage: questStage });
+        }
+        return;
+      }
       if ([1, 2, 3, 4, 5, 6, 9].includes(questStage)) {
         showBubble('Puruva Study Material se naya challenge laa rahi hai...', 2500);
         emitToFlutter({ event: 'quest_puzzle_requested', quest_stage: questStage });
@@ -1147,6 +1242,12 @@
     window.handleFlutterAction = function (action) {
       if (!action || typeof action !== 'object') return;
       const t = action.type || action.action || '';
+      if (t === 'set_world' && typeof action.adventure_id === 'string') {
+        currentWorldId = action.adventure_id;
+        applyWorldVisibility();
+        updateQuestUI();
+        return;
+      }
       if (t === 'restore_progress') {
         const s = Number(action.quest_stage || 1);
         if (s >= 1 && s <= 11) questStage = s;
@@ -1186,7 +1287,11 @@
         const stickerId = STAGE_STICKER[questStage];
         if (stickerId) unlockSticker(stickerId);
         questStage += 1;
-        if (questStage >= 10) babyElephant.visible = true;
+        if (currentWorldId === 'jungle_mystery_01' && questStage >= 10) babyElephant.visible = true;
+        if (currentWorldId === 'learning_city_01' && questStage > 6) {
+          unlockSticker('hero');
+          emitToFlutter({ event: 'adventure_completed', badge: 'City Champion', reward_stars: 10 });
+        }
         spawnConfetti(player.position);
         showBubble(action.speech || 'Shabash! Agla mission unlock ho gaya!', 4800);
         updateQuestUI();
@@ -1275,8 +1380,8 @@
         mx /= Math.max(len, 1); mz /= Math.max(len, 1);
         const nextX = Math.max(-28, Math.min(28, player.position.x + mx * 6.5 * dt));
         const nextZ = Math.max(-34, Math.min(18, player.position.z + mz * 6.5 * dt));
-        const tryingRiver = nextZ < -15.8 && nextZ > -20.2 && (nextX < 5.6 || nextX > 10.4);
-        const bridgeLocked = questStage < 7 && nextZ < -16.2;
+        const tryingRiver = currentWorldId === 'jungle_mystery_01' && nextZ < -15.8 && nextZ > -20.2 && (nextX < 5.6 || nextX > 10.4);
+        const bridgeLocked = currentWorldId === 'jungle_mystery_01' && questStage < 7 && nextZ < -16.2;
         if (!tryingRiver && !bridgeLocked) {
           player.position.x = nextX; player.position.z = nextZ;
         }
@@ -1369,20 +1474,29 @@
       btnButterfly.style.display = nearestButterfly ? 'inline-block' : 'none';
 
       // Quest Proximity
-      const targets = {
-        1: [footprints.position, '🔍 Inspect Footprints'],
-        2: [mangoTree.position, '🥭 Count Mangoes!'],
-        3: [deer.position, '🦌 Talk to Deer'],
-        4: [monkey.position, '🐒 Talk to Coco'],
-        5: [riverSign.position, '🪷 Count Lotuses!'],
-        6: [bridgeSign.position, '🌈 Fix Bridge!'],
-        7: [drumsCircle.position, '🥁 Play 3D Drums!'],
-        8: [campfire.position, '🔥 Campfire Story!'],
-        9: [chest.position, '🔐 Unlock Chest!'],
-        10: [babyElephant.position, '🐘 Rescue Baby Elephant!'],
-      };
+      const targets = currentWorldId === 'learning_city_01'
+        ? {
+            1: [cityStations[1].position, '🏫 Enter ABC Park!'],
+            2: [cityStations[2].position, '🍎 Enter Fruit Garden!'],
+            3: [cityStations[3].position, '🔢 Enter Maths Tower!'],
+            4: [cityStations[4].position, '🪔 Enter Hindi Bhavan!'],
+            5: [cityStations[5].position, '🔬 Enter Science Lab!'],
+            6: [cityStations[6].position, '🏥 Enter City Hospital!'],
+          }
+        : {
+            1: [footprints.position, '🔍 Inspect Footprints'],
+            2: [mangoTree.position, '🥭 Count Mangoes!'],
+            3: [deer.position, '🦌 Talk to Deer'],
+            4: [monkey.position, '🐒 Talk to Coco'],
+            5: [riverSign.position, '🪷 Count Lotuses!'],
+            6: [bridgeSign.position, '🌈 Fix Bridge!'],
+            7: [drumsCircle.position, '🥁 Play 3D Drums!'],
+            8: [campfire.position, '🔥 Campfire Story!'],
+            9: [chest.position, '🔐 Unlock Chest!'],
+            10: [babyElephant.position, '🐘 Rescue Baby Elephant!'],
+          };
       const cur = targets[questStage];
-      if (cur && Math.hypot(player.position.x - cur[0].x, player.position.z - cur[0].z) < 3.4) {
+      if (cur && Math.hypot(player.position.x - cur[0].x, player.position.z - cur[0].z) < 4.2) {
         btnInteract.textContent = cur[1];
         btnInteract.style.display = 'inline-block';
       } else {

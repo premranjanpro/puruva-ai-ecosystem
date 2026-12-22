@@ -6,9 +6,14 @@ import 'package:flutter/material.dart';
 import '../../services/godot_bridge_service.dart';
 
 class Jungle3dView extends StatefulWidget {
+  final String adventureId;
   final void Function(Map<String, dynamic> event) onEvent;
 
-  const Jungle3dView({super.key, required this.onEvent});
+  const Jungle3dView({
+    super.key,
+    this.adventureId = 'jungle_mystery_01',
+    required this.onEvent,
+  });
 
   @override
   State<Jungle3dView> createState() => _Jungle3dViewState();
@@ -29,7 +34,7 @@ class _Jungle3dViewState extends State<Jungle3dView> {
 
     ui_web.platformViewRegistry.registerViewFactory(_viewType, (int viewId) {
       final iframe = html.IFrameElement()
-        ..src = 'jungle_3d/index.html'
+        ..src = 'jungle_3d/index.html?world=${Uri.encodeComponent(widget.adventureId)}'
         ..style.border = 'none'
         ..style.width = '100%'
         ..style.height = '100%'

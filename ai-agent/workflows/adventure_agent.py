@@ -27,6 +27,15 @@ _STAGE_TOPIC_MAP: Dict[int, Dict[str, str]] = {
     10: {"topic": "gk", "difficulty": "Medium", "zone": "Baby Elephant Sanctuary"},
 }
 
+_LEARNING_CITY_STAGE_MAP: Dict[int, Dict[str, str]] = {
+    1: {"topic": "alphabet", "difficulty": "Easy", "zone": "ABC Learning Park"},
+    2: {"topic": "fruit", "difficulty": "Easy", "zone": "Fruit & Veggie Garden"},
+    3: {"topic": "math", "difficulty": "Easy", "zone": "Maths World Tower"},
+    4: {"topic": "hindi", "difficulty": "Easy", "zone": "Hindi Varnamala Bhavan"},
+    5: {"topic": "science", "difficulty": "Medium", "zone": "Science Lab Dome"},
+    6: {"topic": "gk", "difficulty": "Medium", "zone": "City Helpers & Hospital"},
+}
+
 _INTRO_TEMPLATES = [
     "Dekho {name}! {zone} par ek naya challenge mila hai — chalo milkar solve karein!",
     "Wah {name}, hum {zone} pahunch gaye! Ye sawaal solve karte hi aage ka rasta khulega!",
@@ -59,7 +68,13 @@ class AdventureAgent:
         except (TypeError, ValueError):
             age_int = None
         quest_stage = int(payload.get("quest_stage") or 1)
-        stage_cfg = _STAGE_TOPIC_MAP.get(quest_stage, _STAGE_TOPIC_MAP[1])
+        adventure_id = str(payload.get("adventure_id") or "jungle_mystery_01").strip()
+        stage_map = (
+            _LEARNING_CITY_STAGE_MAP
+            if adventure_id == "learning_city_01"
+            else _STAGE_TOPIC_MAP
+        )
+        stage_cfg = stage_map.get(quest_stage, stage_map[1])
 
         client = KidsContentClient.get_instance()
         await client.ensure_synced()

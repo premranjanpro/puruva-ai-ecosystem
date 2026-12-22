@@ -435,8 +435,8 @@ class _GodotAdventureScreenState extends State<GodotAdventureScreen> {
                         ),
                         Text(
                           _sceneReady
-                              ? 'Quest ${_questStage > 10 ? 10 : _questStage}/10 • AI Buddy Active'
-                              : 'Loading 3D Jungle...',
+                              ? 'Quest ${_questStage > (widget.adventureId == 'learning_city_01' ? 6 : 10) ? (widget.adventureId == 'learning_city_01' ? 6 : 10) : _questStage}/${widget.adventureId == 'learning_city_01' ? 6 : 10} • AI Buddy Active'
+                              : 'Loading 3D World...',
                           style: TextStyle(
                             color: _sceneReady
                                 ? const Color(0xFF4ADE80)
@@ -490,7 +490,10 @@ class _GodotAdventureScreenState extends State<GodotAdventureScreen> {
 
             // Full-screen Unified 3D World
             Expanded(
-              child: Jungle3dView(onEvent: _on3DEvent),
+              child: Jungle3dView(
+                adventureId: widget.adventureId,
+                onEvent: _on3DEvent,
+              ),
             ),
 
             // Ask Puruva AI Companion Bar

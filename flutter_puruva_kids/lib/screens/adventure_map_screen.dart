@@ -76,14 +76,27 @@ const _adventures = [
     title: 'Jungle Mystery',
     titleHindi: 'जंगल रहस्य',
     description: 'Jungle mein khoye haathi ke bachche ko dhundho! '
-        'Footprint clues, mystery chest, hidden cave — can you solve it?',
+        'Footprints, Mango Math, Jungle Drums, Campfire Story & Baby Elephant Rescue!',
     emoji: '🌳',
     themeColor: Color(0xFF4CAF50),
     bgGradientStart: Color(0xFF1a3a1a),
     bgGradientEnd: Color(0xFF0d1f0d),
-    estimatedMinutes: 15,
+    estimatedMinutes: 45,
     difficulty: 'Easy',
-    ageRange: [5, 10],
+    ageRange: [4, 12],
+  ),
+  _AdventureCard(
+    id: 'learning_city_01',
+    title: 'Learning City 3D',
+    titleHindi: 'लर्निंग सिटी 3D',
+    description: 'ABC Park, Fruit Garden, Maths Tower, Hindi Bhavan, Science Lab & City Hospital explore karo!',
+    emoji: '🏙️',
+    themeColor: Color(0xFF38BDF8),
+    bgGradientStart: Color(0xFF0c2d48),
+    bgGradientEnd: Color(0xFF061626),
+    estimatedMinutes: 35,
+    difficulty: 'Easy',
+    ageRange: [3, 12],
   ),
 ];
 
@@ -134,7 +147,7 @@ class _AdventureMapScreenState extends State<AdventureMapScreen>
           final filtered = decoded
               .whereType<Map<String, dynamic>>()
               .map(_AdventureCard.fromJson)
-              .where((a) => a.id == 'jungle_mystery_01')
+              .where((a) => a.id == 'jungle_mystery_01' || a.id == 'learning_city_01')
               .toList();
           if (filtered.isNotEmpty) {
             setState(() => _items = filtered);
@@ -152,7 +165,7 @@ class _AdventureMapScreenState extends State<AdventureMapScreen>
         if (!upToDate && data['adventures'] is List) {
           final list = (data['adventures'] as List)
               .whereType<Map<String, dynamic>>()
-              .where((j) => (j['id'] ?? '').toString() == 'jungle_mystery_01')
+              .where((j) => (j['id'] ?? '').toString() == 'jungle_mystery_01' || (j['id'] ?? '').toString() == 'learning_city_01')
               .toList();
           final newVersion = (data['version'] ?? '').toString();
           await prefs.setString(_cacheVersionKey, newVersion);

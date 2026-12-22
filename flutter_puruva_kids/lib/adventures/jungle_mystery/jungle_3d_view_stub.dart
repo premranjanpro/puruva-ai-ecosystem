@@ -5,9 +5,14 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../../services/godot_bridge_service.dart';
 
 class Jungle3dView extends StatefulWidget {
+  final String adventureId;
   final void Function(Map<String, dynamic> event) onEvent;
 
-  const Jungle3dView({super.key, required this.onEvent});
+  const Jungle3dView({
+    super.key,
+    this.adventureId = 'jungle_mystery_01',
+    required this.onEvent,
+  });
 
   @override
   State<Jungle3dView> createState() => _Jungle3dViewState();
@@ -43,6 +48,9 @@ class _Jungle3dViewState extends State<Jungle3dView> {
         NavigationDelegate(
           onPageFinished: (_) {
             if (mounted) setState(() => _loaded = true);
+            _controller.runJavaScript(
+              'window.handleFlutterAction && window.handleFlutterAction(${jsonEncode({'type': 'set_world', 'adventure_id': widget.adventureId})});',
+            );
           },
         ),
       )
