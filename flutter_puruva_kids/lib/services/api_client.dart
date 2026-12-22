@@ -4,9 +4,11 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'fcm_service.dart';
+import 'http_client_factory.dart';
 
 class ApiClient {
   static const _secureStorage = FlutterSecureStorage();
+  static final http.Client _client = createCredentialsHttpClient();
   static final String _defaultBaseUrl = const String.fromEnvironment(
     'API_BASE_URL',
     defaultValue: '',
@@ -52,7 +54,9 @@ class ApiClient {
         await _secureStorage.write(key: 'device_id', value: _deviceId!);
         await prefs.setString('device_id', _deviceId!);
       }
-      _refreshCookie = await _secureStorage.read(key: 'puruva_refresh_cookie');
+      if (!kIsWeb) {
+        _refreshCookie = await _secureStorage.read(key: 'puruva_refresh_cookie');
+      }
     } catch (e) {
       if (kDebugMode) debugPrint('Error initializing ApiClient cache: $e');
     }
@@ -71,9 +75,14 @@ class ApiClient {
       final headers = <String, String>{
         'Content-Type': 'application/json',
         ...deviceHeaders,
-        if (_refreshCookie != null && _refreshCookie!.isNotEmpty) 'Cookie': 'puruva_refresh=$_refreshCookie',
+        // Browser manages HttpOnly cookies automatically via withCredentials=true;
+        // only non-web (Mobile) clients attach the Cookie header manually.
+        if (!kIsWeb && _refreshCookie != null && _refreshCookie!.isNotEmpty)
+          'Cookie': 'puruva_refresh=$_refreshCookie',
       };
-      final res = await http.post(Uri.parse('$baseUrl/api/auth/refresh-token'), headers: headers).timeout(_timeout);
+      final res = await _client
+          .post(Uri.parse('$baseUrl/api/auth/refresh-token'), headers: headers)
+          .timeout(_timeout);
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body) as Map<String, dynamic>;
         final newTok = data['token']?.toString();
@@ -81,18 +90,22 @@ class ApiClient {
           token = newTok;
           await _secureStorage.write(key: 'auth_token', value: newTok);
         }
-        final setCookie = res.headers['set-cookie'];
-        if (setCookie != null) {
-          final match = RegExp(r'puruva_refresh=([^;]+)').firstMatch(setCookie);
-          if (match != null) {
-            _refreshCookie = match.group(1);
-            await _secureStorage.write(key: 'puruva_refresh_cookie', value: _refreshCookie!);
-          }
+        if (!kIsWeb) {
+          await _captureMobileRefreshCookie(res.headers['set-cookie']);
         }
         return true;
       }
     } catch (_) {}
     return false;
+  }
+
+  static Future<void> _captureMobileRefreshCookie(String? setCookie) async {
+    if (kIsWeb || setCookie == null) return;
+    final match = RegExp(r'puruva_refresh=([^;]+)').firstMatch(setCookie);
+    if (match != null) {
+      _refreshCookie = match.group(1);
+      await _secureStorage.write(key: 'puruva_refresh_cookie', value: _refreshCookie!);
+    }
   }
 
   static Future<void> setBaseUrl(String newUrl) async {
@@ -134,10 +147,23 @@ class ApiClient {
   }
 
   static Future<void> clearSession() async {
+    try {
+      final logoutHeaders = <String, String>{
+        'Content-Type': 'application/json',
+        ...deviceHeaders,
+        if (!kIsWeb && _refreshCookie != null && _refreshCookie!.isNotEmpty)
+          'Cookie': 'puruva_refresh=$_refreshCookie',
+      };
+      await _client
+          .post(Uri.parse('$baseUrl/api/auth/logout'), headers: logoutHeaders)
+          .timeout(const Duration(seconds: 4));
+    } catch (_) {}
     token = null;
     user = null;
+    _refreshCookie = null;
     try {
       await _secureStorage.delete(key: 'auth_token');
+      await _secureStorage.delete(key: 'puruva_refresh_cookie');
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove('auth_token');
       await prefs.remove('auth_user');
@@ -149,13 +175,16 @@ class ApiClient {
 
   static Future<Map<String, dynamic>> post(String path, Map<String, dynamic> body) async {
     try {
-      final res = await http
+      final res = await _client
           .post(
             Uri.parse('$baseUrl$path'),
-            headers: headers,
+            headers: {...headers, ...deviceHeaders},
             body: jsonEncode(body),
           )
           .timeout(_timeout);
+      if (!kIsWeb) {
+        await _captureMobileRefreshCookie(res.headers['set-cookie']);
+      }
       
       Map<String, dynamic> decoded = {};
       try {
@@ -181,8 +210,8 @@ class ApiClient {
 
   static Future<dynamic> get(String path) async {
     try {
-      final res = await http
-          .get(Uri.parse('$baseUrl$path'), headers: headers)
+      final res = await _client
+          .get(Uri.parse('$baseUrl$path'), headers: {...headers, ...deviceHeaders})
           .timeout(_timeout);
       if (res.statusCode >= 400) {
         throw Exception('API Error: ${res.statusCode}');

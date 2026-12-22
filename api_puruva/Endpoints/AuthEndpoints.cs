@@ -216,7 +216,7 @@ public static class AuthEndpoints
             if (!string.Equals(row.device_id, deviceId, StringComparison.Ordinal))
             {
                 await db.ExecuteAsync("UPDATE public.user_refresh_tokens SET revoked_at = NOW(), last_seen_at = NOW() WHERE id = @Id", new { row.id });
-                http.Response.Cookies.Delete("puruva_refresh", new CookieOptions { Path = "/api/auth" });
+                http.Response.Cookies.Delete("puruva_refresh", BuildRefreshCookieOptions(http));
                 return Results.Unauthorized();
             }
 
@@ -244,7 +244,7 @@ public static class AuthEndpoints
                         await mux.GetDatabase().KeyDeleteAsync($"puruva:sid:{revokedId.Value}");
                 }
             }
-            http.Response.Cookies.Delete("puruva_refresh", new CookieOptions { Path = "/api/auth" });
+            http.Response.Cookies.Delete("puruva_refresh", BuildRefreshCookieOptions(http));
             return Results.Ok(new { success = true });
         });
 
@@ -327,6 +327,20 @@ public static class AuthEndpoints
         }).RequireAuthorization("AdminOnly");
     }
 
+    private static CookieOptions BuildRefreshCookieOptions(HttpContext http, DateTimeOffset? expires = null)
+    {
+        var isHttps = http.Request.IsHttps ||
+            string.Equals(http.Request.Headers["X-Forwarded-Proto"].FirstOrDefault(), "https", StringComparison.OrdinalIgnoreCase);
+        return new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = isHttps,
+            SameSite = isHttps ? SameSiteMode.None : SameSiteMode.Lax,
+            Path = "/api/auth",
+            Expires = expires,
+        };
+    }
+
     private static string HashToken(string raw)
     {
         var bytes = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(raw));
@@ -378,14 +392,7 @@ public static class AuthEndpoints
                 Ttl = accessTtlMinutes,
             });
 
-        http.Response.Cookies.Append("puruva_refresh", raw, new CookieOptions
-        {
-            HttpOnly = true,
-            Secure = !http.Request.Host.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase),
-            SameSite = SameSiteMode.Strict,
-            Path = "/api/auth",
-            Expires = DateTimeOffset.UtcNow.AddDays(30),
-        });
+        http.Response.Cookies.Append("puruva_refresh", raw, BuildRefreshCookieOptions(http, DateTimeOffset.UtcNow.AddDays(30)));
 
         var mux = http.RequestServices.GetService<StackExchange.Redis.IConnectionMultiplexer>();
         if (mux is not null && mux.IsConnected)
