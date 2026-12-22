@@ -201,7 +201,20 @@ Child (Flutter App: Voice / Tap)
 
 ## Quick Start (Docker + Flutter)
 
-![Docker Containers Running](screenshots/docker_containers.jpg)
+![Docker Services Running](screenshots/docker_services.png)
+
+### What Each Service / Project Does
+
+| Container / Folder | Port | What it does in simple words |
+|---|---|---|
+| **`puruva_api`** (`api_puruva/`) | `5063:8080` | Main .NET 9 backend API. Handles login, refresh tokens, kids study cards, quizzes, stories, stars/rewards, SignalR real-time chat, and TTS audio proxy. |
+| **`puruva_admin`** (`admin_puruva/`) | `3000:80` | React Admin Panel (`http://localhost:3000/#/puruva_kids`). Used to manage study materials, preview mobile cards, check AI call telemetry logs, and view login/session reports. |
+| **`puruva_livekit`** (`livekit-server/`) | `7880` | LiveKit WebRTC server for real-time audio/video calls between the kid app and AI voice agent (and friend-to-friend calls). |
+| **`puruva_postgres`** (`pgvector/pg16`) | `5432:5432` | Main PostgreSQL database (`pruva_voice`) with `pgvector`. Stores users, study items, chat history, star rewards, and 768-d RAG embeddings. |
+| **`puruva_redis`** (`redis:7-alpine`) | `6379:6379` | Fast in-memory cache for active auth sessions, refresh-token revocation, last-seen status, and semantic LLM response caching. |
+| **`puruva_ai_brain`** (`ai-agent/` HTTP server) | `8090:8090` | Python AI Brain (`text_chat_server.py`). Runs LangGraph + RAG + MCP tools + Groq/Gemini LLM to generate Hinglish/Hindi/English chat replies. |
+| **`puruva_ai_voice_agent`** (`ai-agent/` worker) | LiveKit worker | Python real-time voice agent (`agent.py`). Joins LiveKit calls, listens via Deepgram STT, runs tools/study cards, and speaks back with EdgeTTS. |
+| **`flutter_puruva_kids/`** | Web (`8085`) / APK | Main Kids App (Flutter). Has the Voice Dashboard, Puruva AI Chat, 16-Game Arcade, Mystery Box, Phonics Auto-Mic, and 3D Worlds. |
 
 ### 1. Start Backend Stack
 ```powershell
