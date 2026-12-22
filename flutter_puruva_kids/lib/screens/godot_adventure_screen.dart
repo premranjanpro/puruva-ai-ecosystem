@@ -1,15 +1,20 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_tts/flutter_tts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import '../adventures/jungle_mystery/jungle_3d_view.dart';
 import '../services/agent_skill_bridge.dart';
 import '../services/api_client.dart';
 import '../services/godot_bridge_service.dart';
-import '../adventures/jungle_mystery/jungle_3d_view.dart';
 
 /// Unified 3D Adventure Screen hosting the interactive Three.js Jungle Mystery
-/// world on both Web (HtmlElementView) and Mobile (WebViewWidget), wired to
-/// LiveKit AI voice & DataChannel via [GodotBridgeService].
+/// world on both Web (HtmlElementView) and Mobile (WebViewWidget), wired to:
+///   - Per-kid Save & Resume (SharedPreferences + backend star persistence)
+///   - LiveKit DataChannel / AgentSkillBridge (when in a live voice call)
+///   - Direct Puruva AI Brain (/api/ai/text-chat) + FlutterTts voice companion
 class GodotAdventureScreen extends StatefulWidget {
   final String adventureId;
   final String adventureTitle;
@@ -31,26 +36,119 @@ class GodotAdventureScreen extends StatefulWidget {
 class _GodotAdventureScreenState extends State<GodotAdventureScreen> {
   final _bridge = GodotBridgeService.instance;
   final _agentBridge = AgentSkillBridge.instance;
+  final FlutterTts _tts = FlutterTts();
+  final TextEditingController _askController = TextEditingController();
 
   int _starsEarned = 0;
+  int _questStage = 1;
   bool _sceneReady = false;
+  bool _voiceEnabled = true;
+  bool _askingAi = false;
+
+  String get _userId => ApiClient.user?['id']?.toString() ?? 'guest';
+  String get _childName => ApiClient.user?['name']?.toString() ?? 'Champ';
+  String get _progressKey =>
+      'adventure_progress_${widget.adventureId}_${_userId}_v1';
 
   @override
   void initState() {
     super.initState();
     _bridge.setExternal3DActive(true);
+    _initTts();
+  }
+
+  Future<void> _initTts() async {
+    try {
+      await _tts.setLanguage('hi-IN');
+      await _tts.setSpeechRate(0.42);
+      await _tts.setPitch(1.12);
+    } catch (e) {
+      debugPrint('[AdventureScreen] TTS init skipped: $e');
+    }
+  }
+
+  Future<void> _speakLocal(String text) async {
+    // Avoid double voice if a LiveKit voice call agent is already active.
+    if (!_voiceEnabled || _agentBridge.isReady || text.trim().isEmpty) return;
+    try {
+      await _tts.stop();
+      await _tts.speak(text);
+    } catch (e) {
+      debugPrint('[AdventureScreen] TTS speak error: $e');
+    }
   }
 
   @override
   void dispose() {
     _bridge.setExternal3DActive(false);
+    _tts.stop();
+    _askController.dispose();
     super.dispose();
+  }
+
+  Future<void> _restoreSavedProgress() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_progressKey);
+      if (raw == null || raw.isEmpty) {
+        _speakLocal('Namaste $_childName! Chalo Jungle Mystery mein Baby Elephant dhundhein!');
+        return;
+      }
+      final saved = jsonDecode(raw);
+      if (saved is Map<String, dynamic>) {
+        final stage = (saved['quest_stage'] as num?)?.toInt() ?? 1;
+        final stars = (saved['stars_earned'] as num?)?.toInt() ?? 0;
+        if (mounted) {
+          setState(() {
+            _questStage = stage;
+            _starsEarned = stars;
+          });
+        }
+        await _bridge.sendAction({
+          'type': 'restore_progress',
+          ...saved,
+        });
+        if (stage > 1 && stage <= 6) {
+          _speakLocal('Welcome back $_childName! Quest $stage se continue karte hain!');
+        }
+      }
+    } catch (e) {
+      debugPrint('[AdventureScreen] Restore progress error: $e');
+    }
+  }
+
+  Future<void> _saveProgressLocally(Map<String, dynamic> event) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final payload = <String, dynamic>{
+        'quest_stage': (event['quest_stage'] as num?)?.toInt() ?? _questStage,
+        'stars_earned': (event['stars_earned'] as num?)?.toInt() ?? _starsEarned,
+        'butterflies_caught': (event['butterflies_caught'] as num?)?.toInt() ?? 0,
+        if (event['player_x'] != null) 'player_x': event['player_x'],
+        if (event['player_z'] != null) 'player_z': event['player_z'],
+      };
+      await prefs.setString(_progressKey, jsonEncode(payload));
+    } catch (e) {
+      debugPrint('[AdventureScreen] Save progress error: $e');
+    }
   }
 
   void _on3DEvent(Map<String, dynamic> event) {
     final evt = (event['event'] ?? event['type'] ?? '').toString();
-    if (evt == 'adventure_ready' && mounted) {
-      setState(() => _sceneReady = true);
+
+    if (evt == 'adventure_ready') {
+      if (mounted) setState(() => _sceneReady = true);
+      _restoreSavedProgress();
+    } else if (evt == 'progress_saved') {
+      final stage = (event['quest_stage'] as num?)?.toInt();
+      final totalStars = (event['stars_earned'] as num?)?.toInt();
+      if (mounted) {
+        setState(() {
+          if (stage != null) _questStage = stage;
+          if (totalStars != null) _starsEarned = totalStars;
+        });
+      }
+      _saveProgressLocally(event);
     }
 
     // Forward to LiveKit room DataChannel + optional parent callback + AgentSkillBridge
@@ -58,21 +156,22 @@ class _GodotAdventureScreenState extends State<GodotAdventureScreen> {
     widget.onGodotEvent?.call(event);
     if (_agentBridge.isReady) {
       _forwardEventToAgent(event);
+    } else {
+      _handleLocalVoiceReaction(evt, event);
     }
 
-    if (evt == 'puzzle_completed') {
-      final stars = (event['reward_stars'] as num?)?.toInt() ?? 10;
-      if (mounted) setState(() => _starsEarned += stars);
-      _persistAdventureStars(stars, event['quest_id']?.toString() ?? 'quest');
+    if (evt == 'object_interacted' || evt == 'npc_approached' || evt == 'puzzle_completed') {
+      final stars = (event['reward_stars'] as num?)?.toInt() ?? 3;
+      final id = (event['puzzle_id'] ?? event['object_id'] ?? event['npc_id'] ?? 'quest').toString();
+      _persistAdventureStars(stars, id);
     } else if (evt == 'adventure_completed') {
       final bonus = (event['reward_stars'] as num?)?.toInt() ?? 10;
-      if (mounted) setState(() => _starsEarned += bonus);
       _persistAdventureStars(bonus, 'jungle_mystery_complete');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: const Color(0xFF16A34A),
-            content: Text('🎉 Jungle Mystery Complete! +$_starsEarned ⭐'),
+            content: Text('🎉 Jungle Mystery Complete! $_starsEarned ⭐ Earned!'),
           ),
         );
       }
@@ -84,6 +183,64 @@ class _GodotAdventureScreenState extends State<GodotAdventureScreen> {
           'stars': _starsEarned,
         });
       }
+    }
+  }
+
+  void _handleLocalVoiceReaction(String evt, Map<String, dynamic> event) {
+    if (evt == 'object_interacted') {
+      final obj = (event['object_id'] ?? '').toString();
+      if (obj == 'footprints') {
+        _speakLocal('Shabash $_childName! Ye Baby Elephant ke footprints hain! Ab left mein Magic Mango Tree par chalo!');
+      } else if (obj == 'butterfly') {
+        _speakLocal('Wah! Glowing butterfly pakad li! Ek bonus star mila!');
+      }
+    } else if (evt == 'npc_approached') {
+      _speakLocal('Coco Monkey khush ho gaya! Ab Rainbow Bridge fix karne chalo!');
+    } else if (evt == 'puzzle_completed') {
+      final pid = (event['puzzle_id'] ?? '').toString();
+      if (pid == 'mango_math') {
+        _speakLocal('Bilkul sahi! Paanch aam! Ab right mein Coco Monkey se clue lo!');
+      } else if (pid == 'rainbow_bridge') {
+        _speakLocal('Awesome! Rainbow Bridge ban gaya! Ab Golden Chest kholo!');
+      } else if (pid == 'cave_chest') {
+        _speakLocal('Golden Chest khul gayi! Cave ke paas Baby Elephant ko rescue karo!');
+      }
+    } else if (evt == 'adventure_completed') {
+      _speakLocal('Hooray $_childName! Tumne Baby Elephant ko bacha liya! Tum Jungle Hero ho!');
+    }
+  }
+
+  Future<void> _askPuruvaAI(String userPrompt) async {
+    final clean = userPrompt.trim();
+    if (clean.isEmpty || _askingAi) return;
+    _askController.clear();
+    setState(() => _askingAi = true);
+
+    try {
+      final contextPrompt =
+          '[3D Adventure: Jungle Mystery | Quest $_questStage/6 | Child: $_childName] '
+          'Keep reply super short (1-2 fun Hinglish sentences for a kid). Child asks: $clean';
+
+      final res = await ApiClient.post('/api/ai/text-chat', {
+        'personaId': 'puruva_adventure',
+        'message': contextPrompt,
+        'userId': ApiClient.user?['id'],
+      });
+
+      final reply = (res['reply'] ?? '').toString().trim();
+      final finalReply = reply.isNotEmpty
+          ? reply
+          : 'Chalo $_childName, yellow glowing ring ki taraf chalo — wahan clue hai!';
+
+      await _bridge.sendAction({'type': 'puruva_speak', 'text': finalReply});
+      await _speakLocal(finalReply);
+    } catch (e) {
+      debugPrint('[AdventureScreen] AI ask error: $e');
+      const fallback = 'Yellow glowing circle ke paas jao, wahan naya clue milega!';
+      await _bridge.sendAction({'type': 'puruva_speak', 'text': fallback});
+      await _speakLocal(fallback);
+    } finally {
+      if (mounted) setState(() => _askingAi = false);
     }
   }
 
@@ -136,6 +293,7 @@ class _GodotAdventureScreenState extends State<GodotAdventureScreen> {
                     onPressed: () => Navigator.of(context).pop({
                       'adventure_id': widget.adventureId,
                       'stars': _starsEarned,
+                      'quest_stage': _questStage,
                     }),
                     icon: const Icon(Icons.arrow_back_ios_new,
                         color: Colors.white, size: 20),
@@ -159,7 +317,7 @@ class _GodotAdventureScreenState extends State<GodotAdventureScreen> {
                         ),
                         Text(
                           _sceneReady
-                              ? '3D World Ready • AI Buddy Connected'
+                              ? 'Quest ${_questStage > 6 ? 6 : _questStage}/6 • AI Buddy Active'
                               : 'Loading 3D Jungle...',
                           style: TextStyle(
                             color: _sceneReady
@@ -171,6 +329,18 @@ class _GodotAdventureScreenState extends State<GodotAdventureScreen> {
                         ),
                       ],
                     ),
+                  ),
+                  IconButton(
+                    onPressed: () {
+                      setState(() => _voiceEnabled = !_voiceEnabled);
+                      if (!_voiceEnabled) _tts.stop();
+                    },
+                    icon: Icon(
+                      _voiceEnabled ? Icons.volume_up : Icons.volume_off,
+                      color: _voiceEnabled ? const Color(0xFF4ADE80) : Colors.white54,
+                      size: 21,
+                    ),
+                    tooltip: _voiceEnabled ? 'Mute Voice' : 'Enable Voice',
                   ),
                   Container(
                     padding:
@@ -199,13 +369,104 @@ class _GodotAdventureScreenState extends State<GodotAdventureScreen> {
                 ],
               ),
             ),
+
             // Full-screen Unified 3D World
             Expanded(
               child: Jungle3dView(onEvent: _on3DEvent),
             ),
+
+            // Ask Puruva AI Companion Bar
+            Container(
+              padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+              decoration: const BoxDecoration(
+                color: Color(0xFF0F2D1D),
+                border: Border(
+                  top: BorderSide(color: Color(0xFF1E4D33), width: 1),
+                ),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        _quickChip('💡 Hint do', 'Mujhe abhi kya karna chahiye? Short hint do.'),
+                        const SizedBox(width: 6),
+                        _quickChip('🐘 Elephant Fact', 'Baby Elephant ke baare mein ek mazedaar fact batao!'),
+                        const SizedBox(width: 6),
+                        _quickChip('🐒 Coco Clue', 'Coco Monkey kya madad karega?'),
+                        const SizedBox(width: 6),
+                        _quickChip('🎉 Celebrate', 'Hum bahut accha khel rahe hain, cheer karo!'),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _askController,
+                          style: const TextStyle(color: Colors.white, fontSize: 13),
+                          textInputAction: TextInputAction.send,
+                          onSubmitted: _askPuruvaAI,
+                          decoration: InputDecoration(
+                            hintText: 'Ask Puruva AI anything in Jungle...',
+                            hintStyle: const TextStyle(color: Colors.white54, fontSize: 12),
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 10),
+                            filled: true,
+                            fillColor: const Color(0xFF163D28),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(20),
+                              borderSide: BorderSide.none,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ElevatedButton(
+                        onPressed: _askingAi
+                            ? null
+                            : () => _askPuruvaAI(_askController.text),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF22C55E),
+                          foregroundColor: Colors.black,
+                          shape: const CircleBorder(),
+                          padding: const EdgeInsets.all(10),
+                        ),
+                        child: _askingAi
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                    strokeWidth: 2, color: Colors.black),
+                              )
+                            : const Icon(Icons.send_rounded, size: 18),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _quickChip(String label, String prompt) {
+    return ActionChip(
+      label: Text(
+        label,
+        style: const TextStyle(
+            color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
+      ),
+      backgroundColor: const Color(0xFF1E4D33),
+      side: const BorderSide(color: Color(0xFF34D399), width: 0.8),
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      onPressed: _askingAi ? null : () => _askPuruvaAI(prompt),
     );
   }
 }

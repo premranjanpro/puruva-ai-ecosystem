@@ -5,580 +5,854 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Puruva 3D — Jungle Mystery</title>
   <style>
-    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
-    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0b192c; font-family: 'Segoe UI', system-ui, sans-serif; }
-    #canvas-wrap { position: fixed; inset: 0; }
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #0f291e; font-family: system-ui, -apple-system, sans-serif; }
+    #canvas-container { width: 100%; height: 100%; position: relative; }
+
+    /* Top HUD */
     #hud-top {
-      position: fixed; top: 12px; left: 12px; right: 12px; z-index: 20;
-      display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; gap: 10px;
+      position: absolute; top: 12px; left: 12px; right: 12px;
+      display: flex; justify-content: space-between; align-items: flex-start;
+      pointer-events: none; z-index: 10; gap: 8px;
     }
-    .hud-pill {
-      pointer-events: auto; background: rgba(15, 23, 42, 0.82); backdrop-filter: blur(8px);
-      border: 1.5px solid rgba(255,255,255,0.18); border-radius: 16px; padding: 8px 14px; color: #fff;
-      box-shadow: 0 6px 20px rgba(0,0,0,0.35);
+    .hud-card {
+      background: rgba(10, 25, 18, 0.80);
+      backdrop-filter: blur(8px);
+      border: 1.5px solid rgba(74, 222, 128, 0.45);
+      border-radius: 16px;
+      padding: 10px 14px;
+      color: #fff;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+      pointer-events: auto;
     }
     #quest-title { font-size: 13px; font-weight: 800; color: #34d399; }
-    #quest-sub { font-size: 12px; color: #e2e8f0; margin-top: 2px; max-width: 260px; }
-    #stars-pill { font-size: 15px; font-weight: 900; color: #fde047; display: flex; align-items: center; gap: 6px; }
-    #puruva-bubble {
-      position: fixed; top: 76px; left: 50%; transform: translateX(-50%); z-index: 22;
-      max-width: min(90vw, 420px); background: rgba(79, 70, 229, 0.92); color: #fff;
-      border: 2px solid #a5b4fc; border-radius: 18px; padding: 10px 16px; font-size: 13px; font-weight: 700;
-      text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,0.4); display: none;
+    #quest-sub { font-size: 12px; color: #e2e8f0; margin-top: 2px; max-width: 260px; line-height: 1.35; }
+    #stars-pill {
+      display: flex; align-items: center; gap: 6px;
+      font-size: 15px; font-weight: 800; color: #fde047;
+      border-color: rgba(250, 204, 21, 0.6);
+      white-space: nowrap;
     }
-    #joystick-zone {
-      position: fixed; bottom: 24px; left: 24px; width: 124px; height: 124px; z-index: 25;
-      border-radius: 50%; background: rgba(255,255,255,0.12); border: 2px solid rgba(255,255,255,0.32);
-      touch-action: none; display: flex; align-items: center; justify-content: center;
+
+    /* Puruva Speech Bubble */
+    #puruva-bubble {
+      position: absolute; top: 82px; left: 50%; transform: translateX(-50%);
+      background: rgba(255, 255, 255, 0.96);
+      color: #0f172a;
+      padding: 10px 16px;
+      border-radius: 18px;
+      font-size: 13px; font-weight: 700;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.3);
+      border: 2px solid #38bdf8;
+      max-width: 88%;
+      text-align: center;
+      z-index: 12;
+      display: none;
+      animation: popIn 0.22s ease-out;
+    }
+    @keyframes popIn {
+      from { opacity: 0; transform: translateX(-50%) scale(0.9); }
+      to { opacity: 1; transform: translateX(-50%) scale(1); }
+    }
+
+    /* Interactive Mini-Puzzle Modal */
+    #puzzle-modal {
+      position: absolute; inset: 0;
+      background: rgba(6, 18, 12, 0.72);
+      backdrop-filter: blur(5px);
+      display: none; align-items: center; justify-content: center;
+      z-index: 25; padding: 16px;
+    }
+    #puzzle-box {
+      background: linear-gradient(160deg, #132a1e, #0c1d14);
+      border: 2px solid #4ade80;
+      border-radius: 22px;
+      padding: 18px 20px;
+      max-width: 360px; width: 100%;
+      color: #fff; text-align: center;
+      box-shadow: 0 18px 40px rgba(0,0,0,0.55);
+    }
+    #puzzle-title { font-size: 17px; font-weight: 800; color: #fde047; margin-bottom: 6px; }
+    #puzzle-q { font-size: 14px; color: #e2e8f0; margin-bottom: 14px; line-height: 1.4; }
+    #puzzle-options { display: grid; grid-template-columns: 1fr; gap: 9px; }
+    .puz-btn {
+      border: none; border-radius: 14px; padding: 12px 14px;
+      font-size: 14px; font-weight: 800; color: #fff; cursor: pointer;
+      background: linear-gradient(135deg, #2563eb, #1d4ed8);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+      transition: transform 0.1s;
+    }
+    .puz-btn:active { transform: scale(0.96); }
+    .puz-btn.green { background: linear-gradient(135deg, #16a34a, #15803d); }
+    .puz-btn.orange { background: linear-gradient(135deg, #ea580c, #c2410c); }
+    .puz-btn.purple { background: linear-gradient(135deg, #7c3aed, #6d28d9); }
+    #puzzle-feedback { margin-top: 10px; font-size: 13px; font-weight: 700; min-height: 18px; color: #fde047; }
+
+    /* Bottom Controls */
+    #controls-wrap {
+      position: absolute; bottom: 16px; left: 16px; right: 16px;
+      display: flex; justify-content: space-between; align-items: flex-end;
+      pointer-events: none; z-index: 10;
+    }
+    #joystick-base {
+      width: 112px; height: 112px; border-radius: 50%;
+      background: rgba(255,255,255,0.14);
+      border: 2px solid rgba(255,255,255,0.35);
+      position: relative; pointer-events: auto; touch-action: none;
     }
     #joystick-knob {
-      width: 52px; height: 52px; border-radius: 50%;
-      background: linear-gradient(135deg, #38bdf8, #6366f1); border: 2px solid #fff;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.4); transform: translate(0px, 0px);
+      width: 46px; height: 46px; border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #6ee7b7, #10b981);
+      border: 2px solid #fff;
+      position: absolute; left: 31px; top: 31px;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.4);
     }
-    #actions-right {
-      position: fixed; bottom: 28px; right: 24px; z-index: 25; display: flex; flex-direction: column; gap: 10px; align-items: flex-end;
+    #action-buttons {
+      display: flex; flex-direction: column; gap: 8px; align-items: flex-end;
+      pointer-events: auto;
     }
-    .act-btn {
-      border: none; border-radius: 22px; padding: 12px 18px; font-size: 14px; font-weight: 800; color: #fff;
-      cursor: pointer; box-shadow: 0 6px 18px rgba(0,0,0,0.35); transition: transform 0.12s ease;
+    .game-btn {
+      border: none; border-radius: 999px;
+      padding: 11px 18px; font-size: 13px; font-weight: 800;
+      color: #fff; cursor: pointer;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.35);
+      transition: transform 0.12s ease;
     }
-    .act-btn:active { transform: scale(0.95); }
-    #btn-interact { background: linear-gradient(135deg, #f59e0b, #ef4444); display: none; }
-    #btn-hint { background: linear-gradient(135deg, #10b981, #059669); font-size: 12.5px; padding: 9px 14px; }
-    #complete-banner {
-      position: fixed; inset: 0; z-index: 40; background: rgba(10, 15, 28, 0.78); backdrop-filter: blur(6px);
-      display: none; align-items: center; justify-content: center; padding: 20px;
-    }
-    .complete-card {
-      background: linear-gradient(160deg, #1e1b4b, #0f172a); border: 2px solid #fbbf24; border-radius: 24px;
-      padding: 26px; max-width: 360px; text-align: center; color: #fff; box-shadow: 0 18px 40px rgba(0,0,0,0.55);
-    }
-    .complete-card h2 { margin: 8px 0; color: #fde047; font-size: 22px; }
-    .complete-card p { color: #cbd5e1; font-size: 14px; line-height: 1.45; }
-    .replay-btn {
-      margin-top: 14px; background: linear-gradient(135deg, #10b981, #06b6d4); border: none;
-      border-radius: 16px; padding: 12px 22px; color: #fff; font-weight: 800; font-size: 14px; cursor: pointer;
-    }
+    .game-btn:active { transform: scale(0.95); }
+    #btn-interact { background: linear-gradient(135deg, #f59e0b, #ea580c); display: none; }
+    #btn-butterfly { background: linear-gradient(135deg, #ec4899, #db2777); display: none; }
+    #btn-hint { background: linear-gradient(135deg, #3b82f6, #2563eb); }
+    #btn-reset { background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(255,255,255,0.28); font-size: 12px; padding: 7px 13px; }
   </style>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 </head>
 <body>
-  <div id="canvas-wrap"></div>
-
-  <div id="hud-top">
-    <div class="hud-pill">
-      <div id="quest-title">🌳 Quest 1/3: Glowing Footprints</div>
-      <div id="quest-sub">Walk to the glowing footprints to find Baby Elephant!</div>
+  <div id="canvas-container">
+    <div id="hud-top">
+      <div class="hud-card">
+        <div id="quest-title">🌳 Quest 1/6: Glowing Footprints</div>
+        <div id="quest-sub">Walk to the glowing footprints to start the rescue!</div>
+      </div>
+      <div class="hud-card" id="stars-pill">⭐ <span id="stars-count">0</span></div>
     </div>
-    <div class="hud-pill" id="stars-pill">⭐ <span id="star-count">0</span></div>
-  </div>
 
-  <div id="puruva-bubble">🤖 Puruva: Chalo champ! Haathi ke pairon ke nishaan dhundhein!</div>
+    <div id="puruva-bubble"></div>
 
-  <div id="joystick-zone"><div id="joystick-knob"></div></div>
+    <div id="puzzle-modal">
+      <div id="puzzle-box">
+        <div id="puzzle-title">Mini Puzzle!</div>
+        <div id="puzzle-q">Question goes here</div>
+        <div id="puzzle-options"></div>
+        <div id="puzzle-feedback"></div>
+      </div>
+    </div>
 
-  <div id="actions-right">
-    <button class="act-btn" id="btn-interact">🔍 Inspect!</button>
-    <button class="act-btn" id="btn-hint">💡 Ask Puruva</button>
-  </div>
-
-  <div id="complete-banner">
-    <div class="complete-card">
-      <div style="font-size:48px;">🐘🎉⭐</div>
-      <h2>Jungle Mystery Solved!</h2>
-      <p>Waah Champ! Tumne Baby Elephant ko dhoondh liya aur <b>+10 Stars</b> jeete!</p>
-      <button class="replay-btn" id="btn-replay">Play Again 🔄</button>
+    <div id="controls-wrap">
+      <div id="joystick-base"><div id="joystick-knob"></div></div>
+      <div id="action-buttons">
+        <button class="game-btn" id="btn-butterfly">🦋 Catch Butterfly (+1 ⭐)</button>
+        <button class="game-btn" id="btn-interact">🔍 Inspect Clue</button>
+        <button class="game-btn" id="btn-hint">💡 Puruva Hint</button>
+        <button class="game-btn" id="btn-reset">↻ Restart</button>
+      </div>
     </div>
   </div>
 
+  <script src="https://unpkg.com/three@0.128.0/build/three.min.js"></script>
   <script>
-    // ── Bridge (Web postMessage + Mobile WebView JavaScriptChannel) ─────────
-    let seqCounter = 0;
-    function emitToFlutter(eventObj) {
-      seqCounter++;
-      const payload = Object.assign({
-        event_id: 'j3d_' + Date.now() + '_' + seqCounter,
-        seq: seqCounter,
-        world: 'jungle_mystery'
-      }, eventObj);
-      const raw = JSON.stringify(payload);
+    // ── Bridge to Flutter (Mobile WebView + Web iframe) ──────────────────────
+    function emitToFlutter(payload) {
+      const msg = Object.assign({ ts: Date.now(), adventure_id: 'jungle_mystery_01' }, payload);
       try {
         if (window.Puruva3DBridge && typeof window.Puruva3DBridge.postMessage === 'function') {
-          window.Puruva3DBridge.postMessage(raw);
+          window.Puruva3DBridge.postMessage(JSON.stringify(msg));
         }
       } catch (_) {}
       try {
         if (window.parent && window.parent !== window) {
-          window.parent.postMessage({ source: 'puruva_3d', payload }, '*');
+          window.parent.postMessage({ source: 'puruva_3d', payload: msg }, '*');
         }
       } catch (_) {}
     }
 
-    // ── Simple Cheerful WebAudio SFX ─────────────────────────────────────────
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    let actx = null;
-    function playTone(freq, dur = 0.16, type = 'sine', vol = 0.12) {
-      try {
-        if (!actx) actx = new AudioCtx();
-        if (actx.state === 'suspended') actx.resume();
-        const o = actx.createOscillator();
-        const g = actx.createGain();
-        o.type = type; o.frequency.value = freq;
-        g.gain.setValueAtTime(vol, actx.currentTime);
-        g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + dur);
-        o.connect(g); g.connect(actx.destination);
-        o.start(); o.stop(actx.currentTime + dur);
-      } catch (_) {}
+    // ── WebAudio Kids SFX ────────────────────────────────────────────────────
+    const audioCtx = typeof AudioContext !== 'undefined' ? new AudioContext() : null;
+    function playTone(freq, dur = 0.16, type = 'sine') {
+      if (!audioCtx) return;
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      gain.gain.setValueAtTime(0.14, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(); osc.stop(audioCtx.currentTime + dur);
     }
-    function playFanfare() {
-      [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => playTone(f, 0.24, 'triangle', 0.15), i * 110));
+    function playSuccessChime() {
+      playTone(523.25, 0.12, 'triangle');
+      setTimeout(() => playTone(659.25, 0.12, 'triangle'), 100);
+      setTimeout(() => playTone(783.99, 0.22, 'triangle'), 200);
     }
 
-    // ── Three.js Scene Setup ─────────────────────────────────────────────────
-    const wrap = document.getElementById('canvas-wrap');
+    // ── Three.js Scene ───────────────────────────────────────────────────────
+    const container = document.getElementById('canvas-container');
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x87ceeb);
-    scene.fog = new THREE.FogExp2(0x9be7ff, 0.012);
+    scene.background = new THREE.Color(0x67d4ff);
+    scene.fog = new THREE.Fog(0x87e0ff, 26, 72);
 
-    const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 200);
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 140);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    wrap.appendChild(renderer.domElement);
+    container.insertBefore(renderer.domElement, container.firstChild);
 
-    // Lighting
-    const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x166534, 0.85);
-    scene.add(hemi);
+    scene.add(new THREE.HemisphereLight(0xfffbeb, 0x166534, 0.95));
     const sun = new THREE.DirectionalLight(0xfff7ed, 1.15);
-    sun.position.set(18, 28, 16);
+    sun.position.set(16, 26, 14);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(1024, 1024);
-    sun.shadow.camera.near = 2; sun.shadow.camera.far = 90;
-    const d = 32;
-    sun.shadow.camera.left = -d; sun.shadow.camera.right = d;
-    sun.shadow.camera.top = d; sun.shadow.camera.bottom = -d;
+    sun.shadow.mapSize.width = 1024;
+    sun.shadow.mapSize.height = 1024;
     scene.add(sun);
 
-    // Ground & Jungle Path
     const ground = new THREE.Mesh(
-      new THREE.CircleGeometry(52, 48),
-      new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.9 })
+      new THREE.CircleGeometry(48, 48),
+      new THREE.MeshLambertMaterial({ color: 0x22c55e })
     );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     scene.add(ground);
 
-    const pathMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.95 });
-    const pathSeg1 = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.04, 16), pathMat);
-    pathSeg1.position.set(0, 0.02, -4); pathSeg1.receiveShadow = true; scene.add(pathSeg1);
-    const pathSeg2 = new THREE.Mesh(new THREE.BoxGeometry(16, 0.04, 3.2), pathMat);
-    pathSeg2.position.set(6, 0.02, -12); pathSeg2.receiveShadow = true; scene.add(pathSeg2);
+    const pathMat = new THREE.MeshLambertMaterial({ color: 0xd97706 });
+    [
+      [0, -2, 4, 10],
+      [4, -8, 12, 3.6],
+      [8, -17, 4, 15],
+      [-6, -9, 10, 3.4],
+    ].forEach(([x, z, w, d]) => {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(w, 0.08, d), pathMat);
+      p.position.set(x, 0.03, z);
+      p.receiveShadow = true;
+      scene.add(p);
+    });
 
-    // River & Wooden Bridge
+    // River & Rainbow Wooden Bridge
     const river = new THREE.Mesh(
-      new THREE.PlaneGeometry(80, 5.2),
-      new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.25, metalness: 0.15 })
+      new THREE.BoxGeometry(64, 0.12, 4.2),
+      new THREE.MeshPhongMaterial({ color: 0x0ea5e9, shininess: 90 })
     );
-    river.rotation.x = -Math.PI / 2;
-    river.position.set(0, 0.05, -18);
+    river.position.set(0, 0.04, -18);
     scene.add(river);
 
-    const bridge = new THREE.Group();
-    for (let i = -3; i <= 3; i++) {
+    const bridgeGroup = new THREE.Group();
+    const bridgeBase = new THREE.Mesh(
+      new THREE.BoxGeometry(4.6, 0.35, 5.4),
+      new THREE.MeshLambertMaterial({ color: 0x92400e })
+    );
+    bridgeBase.position.set(8, 0.25, -18);
+    bridgeBase.castShadow = true;
+    bridgeGroup.add(bridgeBase);
+
+    // 3 colored planks on the bridge (dimmed until Quest 4 repairs them!)
+    const plankColors = [0xef4444, 0xfacc15, 0x22c55e];
+    const bridgePlanks = plankColors.map((col, idx) => {
       const plank = new THREE.Mesh(
-        new THREE.BoxGeometry(3.4, 0.18, 0.72),
-        new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.85 })
+        new THREE.BoxGeometry(4.2, 0.14, 1.1),
+        new THREE.MeshLambertMaterial({ color: col, transparent: true, opacity: 0.25 })
       );
-      plank.position.set(8, 0.24, -18 + i * 0.82);
-      plank.castShadow = true; plank.receiveShadow = true;
-      bridge.add(plank);
-    }
-    scene.add(bridge);
+      plank.position.set(8, 0.45, -16.4 - idx * 1.6);
+      bridgeGroup.add(plank);
+      return plank;
+    });
+    scene.add(bridgeGroup);
 
-    // Decorative Clouds
-    const clouds = [];
-    const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
-    for (let i = 0; i < 8; i++) {
-      const cg = new THREE.Group();
-      for (let j = 0; j < 3; j++) {
-        const puff = new THREE.Mesh(new THREE.SphereGeometry(1.4 + j * 0.2, 10, 10), cloudMat);
-        puff.position.x = (j - 1) * 1.4;
-        cg.add(puff);
-      }
-      cg.position.set(-30 + i * 9, 18 + (i % 3) * 2, -25 + (i % 2) * 14);
-      scene.add(cg);
-      clouds.push(cg);
-    }
-
-    // Trees, Flowers & Fireflies
-    const trees = [];
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f });
-    const leafColors = [0x15803d, 0x16a34a, 0x4ade80];
+    // Trees & Flowers
+    const swayTrees = [];
     function addTree(x, z, s = 1) {
       const g = new THREE.Group();
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3 * s, 0.45 * s, 2.8 * s, 8), trunkMat);
-      trunk.position.y = 1.4 * s; trunk.castShadow = true; g.add(trunk);
-      const crown = new THREE.Mesh(
-        new THREE.ConeGeometry(1.8 * s, 3.2 * s, 8),
-        new THREE.MeshStandardMaterial({ color: leafColors[Math.floor(Math.random() * leafColors.length)], roughness: 0.8 })
-      );
-      crown.position.y = 3.6 * s; crown.castShadow = true; g.add(crown);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28 * s, 0.42 * s, 2.4 * s, 8), new THREE.MeshLambertMaterial({ color: 0x78350f }));
+      trunk.position.y = 1.2 * s; trunk.castShadow = true; g.add(trunk);
+      const leaf1 = new THREE.Mesh(new THREE.ConeGeometry(1.6 * s, 2.4 * s, 8), new THREE.MeshLambertMaterial({ color: 0x16a34a }));
+      leaf1.position.y = 2.8 * s; leaf1.castShadow = true; g.add(leaf1);
+      const leaf2 = new THREE.Mesh(new THREE.ConeGeometry(1.2 * s, 2.0 * s, 8), new THREE.MeshLambertMaterial({ color: 0x4ade80 }));
+      leaf2.position.y = 3.9 * s; g.add(leaf2);
       g.position.set(x, 0, z);
       scene.add(g);
-      trees.push(g);
+      swayTrees.push(g);
     }
-    [[-8,2],[-10,-6],[-6,-12],[10,-4],[14,-10],[-14,-24],[16,-24],[-4,-28],[18,-30],[4,-34],[-12,-14]].forEach(([x,z], i) => addTree(x, z, 0.9 + (i % 3) * 0.25));
+    [
+      [-7, -3, 1.1], [7, -4, 1.0], [-11, -13, 1.25], [14, -10, 1.2],
+      [-5, -24, 1.3], [15, -24, 1.15], [3, -29, 1.4], [-14, -22, 1.0],
+      [13, 3, 1.1], [-12, 4, 1.05],
+    ].forEach(([x, z, s]) => addTree(x, z, s));
 
-    const flowerColors = [0xf43f5e, 0xfbbf24, 0xc084fc, 0x38bdf8];
-    for (let i = 0; i < 28; i++) {
+    const flowerCols = [0xf43f5e, 0xfacc15, 0xa855f7, 0xfb923c];
+    for (let i = 0; i < 24; i++) {
       const fl = new THREE.Mesh(
-        new THREE.SphereGeometry(0.22, 8, 8),
-        new THREE.MeshStandardMaterial({ color: flowerColors[i % flowerColors.length], emissive: 0x111111 })
+        new THREE.DodecahedronGeometry(0.22),
+        new THREE.MeshLambertMaterial({ color: flowerCols[i % flowerCols.length] })
       );
-      fl.position.set((Math.sin(i * 7.3) * 20), 0.2, (Math.cos(i * 5.1) * 22) - 8);
+      fl.position.set((Math.sin(i * 7.3) * 18), 0.22, (Math.cos(i * 5.1) * 16) - 10);
       scene.add(fl);
     }
 
-    // ── Player (Kid Explorer) & Puruva 3D Buddy ─────────────────────────────
-    function buildCharacter(bodyColor, headColor, hatColor) {
-      const root = new THREE.Group();
-      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.9, 0.45), new THREE.MeshStandardMaterial({ color: bodyColor }));
-      torso.position.y = 1.05; torso.castShadow = true; root.add(torso);
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.38, 14, 14), new THREE.MeshStandardMaterial({ color: headColor }));
-      head.position.y = 1.82; head.castShadow = true; root.add(head);
-      const hat = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.38, 12), new THREE.MeshStandardMaterial({ color: hatColor }));
-      hat.position.y = 2.22; root.add(hat);
-      const legL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.55, 0.24), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
-      legL.position.set(-0.2, 0.3, 0); root.add(legL);
-      const legR = legL.clone(); legR.position.x = 0.2; root.add(legR);
-      const armL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.65, 0.2), new THREE.MeshStandardMaterial({ color: bodyColor }));
-      armL.position.set(-0.52, 1.08, 0); root.add(armL);
-      const armR = armL.clone(); armR.position.x = 0.52; root.add(armR);
-      root.userData = { legL, legR, armL, armR };
-      return root;
+    // Clouds
+    const clouds = [];
+    for (let i = 0; i < 5; i++) {
+      const cg = new THREE.Group();
+      const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+      [0, 1.2, -1.1].forEach((ox, idx) => {
+        const b = new THREE.Mesh(new THREE.SphereGeometry(idx === 0 ? 1.5 : 1.1, 10, 10), mat);
+        b.position.x = ox; cg.add(b);
+      });
+      cg.position.set(-18 + i * 9, 14 + (i % 2) * 2, -26 - (i % 3) * 4);
+      scene.add(cg); clouds.push(cg);
     }
 
-    const player = buildCharacter(0x2563eb, 0xfdba74, 0xf59e0b);
-    player.position.set(0, 0, 4);
+    // Characters
+    function buildCharacter(bodyCol, headCol, hatCol) {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.45, 1.0, 12), new THREE.MeshLambertMaterial({ color: bodyCol }));
+      body.position.y = 0.65; body.castShadow = true; g.add(body);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.38, 16, 16), new THREE.MeshLambertMaterial({ color: headCol }));
+      head.position.y = 1.45; head.castShadow = true; g.add(head);
+      const hat = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.4, 12), new THREE.MeshLambertMaterial({ color: hatCol }));
+      hat.position.y = 1.85; g.add(hat);
+      return g;
+    }
+
+    const player = buildCharacter(0x2563eb, 0xfde68a, 0xef4444);
+    player.position.set(0, 0, 2);
     scene.add(player);
 
-    const puruva = buildCharacter(0xec4899, 0xfde68a, 0x8b5cf6);
-    puruva.scale.set(0.85, 0.85, 0.85);
-    puruva.position.set(-1.6, 0, 4.5);
-    scene.add(puruva);
+    const puruvaBuddy = new THREE.Group();
+    const pBody = new THREE.Mesh(new THREE.SphereGeometry(0.35, 16, 16), new THREE.MeshPhongMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.4 }));
+    puruvaBuddy.add(pBody);
+    const pHalo = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.05, 8, 24), new THREE.MeshBasicMaterial({ color: 0xfde047 }));
+    pHalo.rotation.x = Math.PI / 2;
+    puruvaBuddy.add(pHalo);
+    puruvaBuddy.position.set(1.2, 1.7, 2);
+    scene.add(puruvaBuddy);
 
-    // ── Interactive Quest Targets ────────────────────────────────────────────
-    const glowRing = new THREE.Mesh(
-      new THREE.RingGeometry(1.1, 1.45, 24),
-      new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide })
-    );
-    glowRing.rotation.x = -Math.PI / 2;
-    glowRing.position.y = 0.08;
-    scene.add(glowRing);
-
+    // ── Quest Targets (6-Stage Adventure!) ───────────────────────────────────
     // 1. Footprints
     const footprints = new THREE.Group();
     for (let i = 0; i < 4; i++) {
-      const fp = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.32, 0.32, 0.06, 12),
-        new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xd97706, emissiveIntensity: 0.7 })
-      );
-      fp.position.set((i % 2 === 0 ? -0.35 : 0.35), 0.05, -i * 1.1);
+      const fp = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.05, 12), new THREE.MeshBasicMaterial({ color: 0xfde047 }));
+      fp.position.set((i % 2 === 0 ? -0.32 : 0.32), 0.09, -i * 1.1);
       footprints.add(fp);
     }
     footprints.position.set(0, 0, -4);
     scene.add(footprints);
 
-    // 2. Monkey NPC
+    // 2. Magic Mango Tree (Left Path)
+    const mangoTree = new THREE.Group();
+    const mTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.6, 2.8, 10), new THREE.MeshLambertMaterial({ color: 0x78350f }));
+    mTrunk.position.y = 1.4; mTrunk.castShadow = true; mangoTree.add(mTrunk);
+    const mCrown = new THREE.Mesh(new THREE.SphereGeometry(2.1, 14, 14), new THREE.MeshLambertMaterial({ color: 0x16a34a }));
+    mCrown.position.y = 3.5; mCrown.castShadow = true; mangoTree.add(mCrown);
+    for (let i = 0; i < 5; i++) {
+      const mg = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), new THREE.MeshPhongMaterial({ color: 0xfacc15, emissive: 0xeab308, emissiveIntensity: 0.3 }));
+      const ang = (i / 5) * Math.PI * 2;
+      mg.position.set(Math.cos(ang) * 1.4, 2.6 + (i % 2) * 0.5, Math.sin(ang) * 1.4);
+      mangoTree.add(mg);
+    }
+    mangoTree.position.set(-10, 0, -9);
+    scene.add(mangoTree);
+
+    // 3. Coco Monkey NPC
     const monkey = buildCharacter(0x92400e, 0xd97706, 0x10b981);
     monkey.scale.set(0.85, 0.85, 0.85);
-    monkey.position.set(8, 0, -12);
+    monkey.position.set(8, 0, -10);
     scene.add(monkey);
 
-    // 3. Cave + Baby Elephant + Mystery Chest
+    // 4. Bridge Repair Signpost (just before river)
+    const bridgeSign = new THREE.Group();
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 1.5, 8), new THREE.MeshLambertMaterial({ color: 0x78350f }));
+    post.position.y = 0.75; bridgeSign.add(post);
+    const board = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.8, 0.15), new THREE.MeshLambertMaterial({ color: 0xf59e0b }));
+    board.position.y = 1.45; bridgeSign.add(board);
+    bridgeSign.position.set(6.2, 0, -14.8);
+    scene.add(bridgeSign);
+
+    // 5. Cave + Golden Chest
     const cave = new THREE.Mesh(
-      new THREE.DodecahedronGeometry(3.2, 0),
-      new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.95 })
+      new THREE.SphereGeometry(3.2, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.MeshLambertMaterial({ color: 0x475569 })
     );
-    cave.position.set(8, 1.8, -28);
-    cave.castShadow = true;
+    cave.position.set(8, 0, -27);
     scene.add(cave);
 
     const chest = new THREE.Mesh(
-      new THREE.BoxGeometry(1.4, 1.0, 1.0),
-      new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xb45309, emissiveIntensity: 0.45, metalness: 0.4 })
+      new THREE.BoxGeometry(1.4, 0.9, 1.0),
+      new THREE.MeshPhongMaterial({ color: 0xfacc15, emissive: 0xb45309, emissiveIntensity: 0.35 })
     );
     chest.position.set(8, 0.55, -24.5);
     chest.castShadow = true;
     scene.add(chest);
 
-    const elephant = new THREE.Group();
-    const eBody = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.1, 1.8), new THREE.MeshStandardMaterial({ color: 0x94a3b8 }));
-    eBody.position.y = 0.8; elephant.add(eBody);
-    const eHead = new THREE.Mesh(new THREE.SphereGeometry(0.6, 12, 12), new THREE.MeshStandardMaterial({ color: 0x94a3b8 }));
-    eHead.position.set(0, 1.2, 1.0); elephant.add(eHead);
-    const eTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.9, 8), new THREE.MeshStandardMaterial({ color: 0x64748b }));
-    eTrunk.position.set(0, 0.85, 1.55); eTrunk.rotation.x = 0.5; elephant.add(eTrunk);
-    elephant.position.set(5.5, 0, -25.5);
-    scene.add(elephant);
+    // 6. Baby Elephant
+    const babyElephant = new THREE.Group();
+    const eBody = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.95, 1.5), new THREE.MeshLambertMaterial({ color: 0x94a3b8 }));
+    eBody.position.y = 0.65; babyElephant.add(eBody);
+    const eHead = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 12), new THREE.MeshLambertMaterial({ color: 0xcbd5e1 }));
+    eHead.position.set(0, 1.0, 0.85); babyElephant.add(eHead);
+    const eTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.7, 8), new THREE.MeshLambertMaterial({ color: 0x94a3b8 }));
+    eTrunk.position.set(0, 0.75, 1.35); eTrunk.rotation.x = Math.PI / 3; babyElephant.add(eTrunk);
+    babyElephant.position.set(11.2, 0, -25.2);
+    babyElephant.visible = false;
+    scene.add(babyElephant);
 
-    // Cute Deer near flowers
-    const deer = buildCharacter(0xb45309, 0xd97706, 0xfef08a);
-    deer.scale.set(0.7, 0.7, 0.7);
-    deer.position.set(-7, 0, -8);
-    scene.add(deer);
+    // Floating Glowing Butterflies (Bonus Catcher!)
+    const butterflies = [];
+    const bfColors = [0xf472b6, 0x38bdf8, 0xfde047, 0xc084fc];
+    for (let i = 0; i < 6; i++) {
+      const bf = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.28),
+        new THREE.MeshPhongMaterial({ color: bfColors[i % bfColors.length], emissive: bfColors[i % bfColors.length], emissiveIntensity: 0.6 })
+      );
+      bf.position.set(-6 + i * 3.5, 1.35, -3 - (i % 3) * 6);
+      bf.userData = { basePos: bf.position.clone(), caught: false, phase: i * 1.4 };
+      scene.add(bf);
+      butterflies.push(bf);
+    }
+
+    // Active Quest Beacon Ring
+    const glowRing = new THREE.Mesh(
+      new THREE.RingGeometry(1.1, 1.4, 24),
+      new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide })
+    );
+    glowRing.rotation.x = -Math.PI / 2;
+    glowRing.position.set(0, 0.08, -5);
+    scene.add(glowRing);
+
+    // Confetti
+    const confettiParticles = [];
+    function spawnConfetti(origin) {
+      const cols = [0xf43f5e, 0xfacc15, 0x4ade80, 0x38bdf8, 0xa855f7];
+      for (let i = 0; i < 40; i++) {
+        const p = new THREE.Mesh(
+          new THREE.BoxGeometry(0.16, 0.16, 0.16),
+          new THREE.MeshBasicMaterial({ color: cols[i % cols.length] })
+        );
+        p.position.copy(origin);
+        p.position.y += 1.2;
+        p.userData = { vx: (Math.random() - 0.5) * 0.2, vy: 0.14 + Math.random() * 0.18, vz: (Math.random() - 0.5) * 0.2 };
+        scene.add(p);
+        confettiParticles.push(p);
+      }
+    }
 
     // ── Quest State & HUD ────────────────────────────────────────────────────
-    let questStage = 1; // 1=footprints, 2=monkey, 3=chest, 4=done
+    let questStage = 1; // 1=footprints, 2=mango, 3=monkey, 4=bridge, 5=chest, 6=elephant, 7=done
     let stars = 0;
-    let puruvaCelebrateUntil = 0;
-    const confetti = [];
+    let butterfliesCaught = 0;
+    let modalOpen = false;
+    const starsEl = document.getElementById('stars-count');
     const questTitle = document.getElementById('quest-title');
     const questSub = document.getElementById('quest-sub');
-    const starEl = document.getElementById('star-count');
-    const bubbleEl = document.getElementById('puruva-bubble');
+    const bubble = document.getElementById('puruva-bubble');
     const btnInteract = document.getElementById('btn-interact');
+    const btnButterfly = document.getElementById('btn-butterfly');
 
-    function showBubble(msg, ms = 4200) {
-      bubbleEl.textContent = '🤖 Puruva: ' + msg;
-      bubbleEl.style.display = 'block';
-      clearTimeout(bubbleEl._t);
-      bubbleEl._t = setTimeout(() => { bubbleEl.style.display = 'none'; }, ms);
+    let bubbleTimer = null;
+    function showBubble(text, ms = 4200) {
+      bubble.textContent = '🤖 Puruva: ' + text;
+      bubble.style.display = 'block';
+      clearTimeout(bubbleTimer);
+      bubbleTimer = setTimeout(() => { bubble.style.display = 'none'; }, ms);
+    }
+
+    function saveProgressToFlutter() {
+      emitToFlutter({
+        event: 'progress_saved',
+        quest_stage: questStage,
+        stars_earned: stars,
+        butterflies_caught: butterfliesCaught,
+        player_x: Number(player.position.x.toFixed(2)),
+        player_z: Number(player.position.z.toFixed(2)),
+      });
     }
 
     function updateQuestUI() {
+      starsEl.textContent = String(stars);
       if (questStage === 1) {
-        questTitle.textContent = '🌳 Quest 1/3: Glowing Footprints';
+        questTitle.textContent = '🌳 Quest 1/6: Glowing Footprints';
         questSub.textContent = 'Walk to the glowing footprints ahead!';
         glowRing.position.set(footprints.position.x, 0.08, footprints.position.z - 1);
+        glowRing.visible = true;
       } else if (questStage === 2) {
-        questTitle.textContent = '🐒 Quest 2/3: Ask Monkey Friend';
-        questSub.textContent = 'Turn right and talk to Monkey NPC!';
-        glowRing.position.set(monkey.position.x, 0.08, monkey.position.z);
+        questTitle.textContent = '🥭 Quest 2/6: Magic Mango Tree';
+        questSub.textContent = 'Go LEFT to the Magic Mango Tree for a math puzzle!';
+        glowRing.position.set(mangoTree.position.x, 0.08, mangoTree.position.z + 1.8);
+        glowRing.visible = true;
       } else if (questStage === 3) {
-        questTitle.textContent = '🎁 Quest 3/3: Cave Mystery Chest';
-        questSub.textContent = 'Cross the wooden bridge to open the Mystery Chest!';
+        questTitle.textContent = '🐒 Quest 3/6: Coco Monkey Riddle';
+        questSub.textContent = 'Walk RIGHT and talk to Coco Monkey!';
+        glowRing.position.set(monkey.position.x, 0.08, monkey.position.z);
+        glowRing.visible = true;
+      } else if (questStage === 4) {
+        questTitle.textContent = '🌈 Quest 4/6: Repair Rainbow Bridge';
+        questSub.textContent = 'Walk to the bridge sign to fix the missing planks!';
+        glowRing.position.set(bridgeSign.position.x, 0.08, bridgeSign.position.z);
+        glowRing.visible = true;
+      } else if (questStage === 5) {
+        bridgePlanks.forEach((p) => { p.material.opacity = 1.0; });
+        questTitle.textContent = '🎁 Quest 5/6: Cave Mystery Chest';
+        questSub.textContent = 'Cross the rainbow bridge to unlock the Golden Chest!';
         glowRing.position.set(chest.position.x, 0.08, chest.position.z);
+        glowRing.visible = true;
+      } else if (questStage === 6) {
+        bridgePlanks.forEach((p) => { p.material.opacity = 1.0; });
+        babyElephant.visible = true;
+        questTitle.textContent = '🐘 Quest 6/6: Rescue Baby Elephant!';
+        questSub.textContent = 'Walk to Baby Elephant next to the cave!';
+        glowRing.position.set(babyElephant.position.x, 0.08, babyElephant.position.z);
+        glowRing.visible = true;
       } else {
-        questTitle.textContent = '🏆 Adventure Complete!';
-        questSub.textContent = 'Baby Elephant rescued! +10 Stars earned!';
+        bridgePlanks.forEach((p) => { p.material.opacity = 1.0; });
+        babyElephant.visible = true;
+        questTitle.textContent = '🏆 Jungle Mystery Complete!';
+        questSub.textContent = 'Baby Elephant rescued! Catch butterflies or tap Restart!';
         glowRing.visible = false;
       }
     }
-    updateQuestUI();
 
-    function spawnConfetti(pos) {
-      const cols = [0xfde047, 0xf43f5e, 0x38bdf8, 0x34d399, 0xc084fc];
-      for (let i = 0; i < 45; i++) {
-        const m = new THREE.Mesh(
-          new THREE.BoxGeometry(0.18, 0.18, 0.04),
-          new THREE.MeshBasicMaterial({ color: cols[i % cols.length] })
-        );
-        m.position.set(pos.x, pos.y + 1.5, pos.z);
-        m.userData = {
-          vx: (Math.random() - 0.5) * 0.22,
-          vy: 0.14 + Math.random() * 0.18,
-          vz: (Math.random() - 0.5) * 0.22,
+    // ── Interactive Mini-Puzzle Modal ────────────────────────────────────────
+    const puzzleModal = document.getElementById('puzzle-modal');
+    const puzzleTitle = document.getElementById('puzzle-title');
+    const puzzleQ = document.getElementById('puzzle-q');
+    const puzzleOpts = document.getElementById('puzzle-options');
+    const puzzleFb = document.getElementById('puzzle-feedback');
+
+    function openMiniPuzzle({ title, question, options, onCorrect }) {
+      modalOpen = true;
+      puzzleTitle.textContent = title;
+      puzzleQ.textContent = question;
+      puzzleFb.textContent = '';
+      puzzleOpts.innerHTML = '';
+      const cls = ['green', 'orange', 'purple'];
+      options.forEach((opt, i) => {
+        const b = document.createElement('button');
+        b.className = 'puz-btn ' + cls[i % cls.length];
+        b.textContent = opt.label;
+        b.onclick = () => {
+          if (opt.correct) {
+            playSuccessChime();
+            puzzleFb.textContent = '🎉 Shabash Champ! Bilkul Sahi!';
+            setTimeout(() => {
+              puzzleModal.style.display = 'none';
+              modalOpen = false;
+              onCorrect();
+            }, 650);
+          } else {
+            playTone(220, 0.18, 'sawtooth');
+            puzzleFb.textContent = opt.hint || 'Arre, ek baar aur try karo Champ! 💪';
+          }
         };
-        scene.add(m);
-        confetti.push(m);
-      }
+        puzzleOpts.appendChild(b);
+      });
+      puzzleModal.style.display = 'flex';
     }
 
     function triggerCurrentQuestInteraction() {
+      if (modalOpen) return;
       if (questStage === 1) {
-        playTone(660, 0.18);
-        questStage = 2;
-        stars += 2; starEl.textContent = stars;
-        puruvaCelebrateUntil = performance.now() + 1800;
-        showBubble('Shabash! Ye Baby Elephant ke footprints hain! Ab right mein Monkey se poochho!');
-        emitToFlutter({ event: 'object_interacted', object_id: 'footprints', stars_earned: 2 });
-        updateQuestUI();
+        openMiniPuzzle({
+          title: '🐾 Footprint Clue!',
+          question: 'Ye bade-bade gol footprints kiske ho sakte hain?',
+          options: [
+            { label: '🐘 Baby Elephant (Haathi)', correct: true },
+            { label: '🐒 Small Monkey (Bandar)', correct: false, hint: 'Monkey ke feet toh chhote hote hain!' },
+            { label: '🐦 Little Bird (Chidiya)', correct: false, hint: 'Bird ke feet toh bahut chhote hote hain!' },
+          ],
+          onCorrect: () => {
+            stars += 3;
+            questStage = 2;
+            showBubble('Shabash! Ye Baby Elephant ke footprints hain! Ab LEFT mein Magic Mango Tree par chalo!');
+            emitToFlutter({ event: 'object_interacted', object_id: 'footprints', reward_stars: 3 });
+            updateQuestUI();
+            saveProgressToFlutter();
+          },
+        });
       } else if (questStage === 2) {
-        playTone(784, 0.2);
-        questStage = 3;
-        stars += 3; starEl.textContent = stars;
-        puruvaCelebrateUntil = performance.now() + 1800;
-        showBubble('Monkey ne bataya: Wooden bridge paar karke Cave Mystery Chest kholo!');
-        emitToFlutter({ event: 'npc_approached', npc_id: 'monkey_npc', stars_earned: 3 });
-        updateQuestUI();
+        openMiniPuzzle({
+          title: '🥭 Magic Mango Counting!',
+          question: 'Ped par 3 peele aam hain aur 2 aur aa gaye! Total kitne aam hue?',
+          options: [
+            { label: '4 Mangoes', correct: false, hint: '3 + 2 thoda aur gino!' },
+            { label: '5 Mangoes', correct: true },
+            { label: '7 Mangoes', correct: false, hint: 'Ungliyon par gino: 3 aur 2!' },
+          ],
+          onCorrect: () => {
+            stars += 4;
+            questStage = 3;
+            spawnConfetti(mangoTree.position);
+            showBubble('Wah! 5 Mangoes! Ab RIGHT mein Coco Monkey ko ye mangoes dekar clue poochho!');
+            emitToFlutter({ event: 'puzzle_completed', puzzle_id: 'mango_math', reward_stars: 4 });
+            updateQuestUI();
+            saveProgressToFlutter();
+          },
+        });
       } else if (questStage === 3) {
-        playFanfare();
-        questStage = 4;
-        stars += 10; starEl.textContent = stars;
-        puruvaCelebrateUntil = performance.now() + 3500;
-        spawnConfetti(chest.position);
-        showBubble('Yaaay! Baby Elephant mil gaya! +10 Golden Stars!');
-        emitToFlutter({ event: 'puzzle_completed', puzzle_id: 'cave_chest', stars_earned: 10 });
-        emitToFlutter({ event: 'adventure_completed', total_stars: stars });
+        openMiniPuzzle({
+          title: '🐒 Coco Monkey Riddle!',
+          question: 'Coco poochhta hai: Jungle mein sabse lambi gardan (neck) kis animal ki hoti hai?',
+          options: [
+            { label: '🦒 Giraffe', correct: true },
+            { label: '🐸 Frog', correct: false, hint: 'Frog toh chhota sa hota hai!' },
+            { label: '🐢 Turtle', correct: false, hint: 'Socho — jo ped ke patte upar se khata hai!' },
+          ],
+          onCorrect: () => {
+            stars += 4;
+            questStage = 4;
+            showBubble('Coco khush hua! Usne bataya: Aage Rainbow Bridge toota hai, chalo fix karein!');
+            emitToFlutter({ event: 'npc_approached', npc_id: 'monkey_npc', reward_stars: 4 });
+            updateQuestUI();
+            saveProgressToFlutter();
+          },
+        });
+      } else if (questStage === 4) {
+        openMiniPuzzle({
+          title: '🌈 Repair the Rainbow Bridge!',
+          question: 'Bridge complete karne ke liye sahi Rainbow sequence chuno:',
+          options: [
+            { label: '🔴 Red → 🟡 Yellow → 🟢 Green', correct: true },
+            { label: '⚫ Black → ⚪ White → ⚫ Black', correct: false, hint: 'Traffic light aur rainbow colors yaad karo!' },
+          ],
+          onCorrect: () => {
+            stars += 5;
+            questStage = 5;
+            spawnConfetti(bridgeBase.position);
+            showBubble('Rainbow Bridge ban gaya! Ab bridge paar karke Golden Chest kholo!');
+            emitToFlutter({ event: 'puzzle_completed', puzzle_id: 'rainbow_bridge', reward_stars: 5 });
+            updateQuestUI();
+            saveProgressToFlutter();
+          },
+        });
+      } else if (questStage === 5) {
+        openMiniPuzzle({
+          title: '🔐 Golden Chest Secret Lock!',
+          question: 'Chest kholne ke liye Jungle Magic Code select karo:',
+          options: [
+            { label: '⭐ Star • 🌿 Leaf • ☀️ Sun', correct: true },
+            { label: '🚗 Car • 📱 Phone • 📺 TV', correct: false, hint: 'Jungle mein nature wali cheezein hoti hain!' },
+          ],
+          onCorrect: () => {
+            stars += 5;
+            questStage = 6;
+            babyElephant.visible = true;
+            spawnConfetti(chest.position);
+            showBubble('Golden Chest khul gayi! Dekho cave ke paas Baby Elephant mil gaya — usse hug karo!');
+            emitToFlutter({ event: 'puzzle_completed', puzzle_id: 'cave_chest', reward_stars: 5 });
+            updateQuestUI();
+            saveProgressToFlutter();
+          },
+        });
+      } else if (questStage === 6) {
+        stars += 10;
+        questStage = 7;
+        playSuccessChime();
+        spawnConfetti(babyElephant.position);
+        showBubble('🎉 Hooray! Tumne Baby Elephant ko bacha liya! +10 Bonus Stars!', 6000);
+        emitToFlutter({ event: 'adventure_completed', badge: 'Jungle Hero', reward_stars: 10 });
         updateQuestUI();
-        setTimeout(() => { document.getElementById('complete-banner').style.display = 'flex'; }, 900);
+        saveProgressToFlutter();
       }
     }
 
     btnInteract.addEventListener('click', triggerCurrentQuestInteraction);
     document.getElementById('btn-hint').addEventListener('click', () => {
-      playTone(540, 0.12);
       emitToFlutter({ event: 'child_stuck', stage: questStage });
-      if (questStage === 1) showBubble('Yellow glowing footprints ke paas jao aur Inspect dabao!');
-      else if (questStage === 2) showBubble('Right path par Monkey khada hai — uske paas jao!');
-      else if (questStage === 3) showBubble('Wooden bridge cross karke Cave ke paas Golden Chest kholo!');
+      const hints = {
+        1: 'Yellow glowing footprints ke paas jao aur Inspect dabao!',
+        2: 'LEFT path par Magic Mango Tree hai — wahan jao!',
+        3: 'RIGHT path par Coco Monkey khada hai — usse baat karo!',
+        4: 'River ke paas Rainbow Bridge sign par click karo!',
+        5: 'Bridge cross karke Cave ke paas Golden Chest kholo!',
+        6: 'Cave ke right side mein Baby Elephant khada hai — uske paas jao!',
+        7: 'Tum Champion ho! Butterflies pakdo ya Restart karo!',
+      };
+      showBubble(hints[questStage] || hints[1]);
     });
-    document.getElementById('btn-replay').addEventListener('click', () => {
-      document.getElementById('complete-banner').style.display = 'none';
-      player.position.set(0, 0, 4);
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      player.position.set(0, 0, 2);
       questStage = 1;
-      glowRing.visible = true;
+      stars = 0;
+      butterfliesCaught = 0;
+      babyElephant.visible = false;
+      bridgePlanks.forEach((p) => { p.material.opacity = 0.25; });
+      butterflies.forEach((bf) => { bf.userData.caught = false; bf.visible = true; });
       updateQuestUI();
-      showBubble('Chalo ek aur baar Jungle Mystery explore karein!');
+      saveProgressToFlutter();
+      showBubble('Naya Jungle Adventure shuru! Chalo footprints dhundhein!');
     });
 
-    // ── Input: Keyboard WASD + Virtual Joystick + Camera Orbit ───────────────
+    // ── Joystick & Keyboard Controls ─────────────────────────────────────────
     const keys = {};
     window.addEventListener('keydown', (e) => { keys[e.key.toLowerCase()] = true; });
     window.addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
 
-    let joyX = 0, joyY = 0;
-    const jZone = document.getElementById('joystick-zone');
-    const jKnob = document.getElementById('joystick-knob');
-    let joyActive = false;
-    function updateJoystick(clientX, clientY) {
-      const rect = jZone.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-      let dx = clientX - cx, dy = clientY - cy;
-      const maxR = 42;
+    let joyX = 0, joyY = 0, joyActive = false;
+    const joyBase = document.getElementById('joystick-base');
+    const joyKnob = document.getElementById('joystick-knob');
+    function updateJoystick(cx, cy) {
+      const rect = joyBase.getBoundingClientRect();
+      const centerX = rect.left + rect.width / 2;
+      const centerY = rect.top + rect.height / 2;
+      let dx = cx - centerX, dy = cy - centerY;
+      const maxR = 34;
       const dist = Math.hypot(dx, dy);
       if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
-      jKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+      joyKnob.style.left = (31 + dx) + 'px';
+      joyKnob.style.top = (31 + dy) + 'px';
       joyX = dx / maxR; joyY = dy / maxR;
     }
-    jZone.addEventListener('pointerdown', (e) => { joyActive = true; jZone.setPointerCapture(e.pointerId); updateJoystick(e.clientX, e.clientY); });
-    jZone.addEventListener('pointermove', (e) => { if (joyActive) updateJoystick(e.clientX, e.clientY); });
-    const resetJoy = () => { joyActive = false; joyX = 0; joyY = 0; jKnob.style.transform = 'translate(0px, 0px)'; };
-    jZone.addEventListener('pointerup', resetJoy);
-    jZone.addEventListener('pointercancel', resetJoy);
+    joyBase.addEventListener('pointerdown', (e) => { joyActive = true; joyBase.setPointerCapture(e.pointerId); updateJoystick(e.clientX, e.clientY); });
+    joyBase.addEventListener('pointermove', (e) => { if (joyActive) updateJoystick(e.clientX, e.clientY); });
+    const resetJoy = () => { joyActive = false; joyX = 0; joyY = 0; joyKnob.style.left = '31px'; joyKnob.style.top = '31px'; };
+    joyBase.addEventListener('pointerup', resetJoy);
+    joyBase.addEventListener('pointercancel', resetJoy);
 
-    let camYaw = 0, camPitch = 0.42, camDist = 9.5;
-    let orbiting = false, lastPX = 0, lastPY = 0;
-    renderer.domElement.addEventListener('pointerdown', (e) => { orbiting = true; lastPX = e.clientX; lastPY = e.clientY; });
-    window.addEventListener('pointermove', (e) => {
-      if (!orbiting) return;
-      camYaw -= (e.clientX - lastPX) * 0.007;
-      camPitch = Math.max(0.18, Math.min(1.05, camPitch + (e.clientY - lastPY) * 0.005));
-      lastPX = e.clientX; lastPY = e.clientY;
-    });
-    window.addEventListener('pointerup', () => { orbiting = false; });
-    renderer.domElement.addEventListener('wheel', (e) => {
-      camDist = Math.max(5.5, Math.min(16, camDist + e.deltaY * 0.005));
-    }, { passive: true });
-
-    // ── Receive AI / Flutter Commands ────────────────────────────────────────
+    // ── Flutter -> 3D Actions ────────────────────────────────────────────────
     window.handleFlutterAction = function (action) {
       if (!action || typeof action !== 'object') return;
-      const t = action.type || '';
-      if (t === 'show_hint' && action.text) {
-        showBubble(action.text, 5000);
-      } else if (t === 'puruva_action') {
-        if (action.animation === 'puruva_celebrate') {
-          puruvaCelebrateUntil = performance.now() + 2500;
-          spawnConfetti(puruva.position);
-          playFanfare();
+      const t = action.type || action.action || '';
+      if (t === 'restore_progress') {
+        const s = Number(action.quest_stage || 1);
+        if (s >= 1 && s <= 7) questStage = s;
+        stars = Number(action.stars_earned || 0);
+        butterfliesCaught = Number(action.butterflies_caught || 0);
+        if (typeof action.player_x === 'number' && typeof action.player_z === 'number') {
+          player.position.set(action.player_x, 0, action.player_z);
         }
-        if (action.speech) showBubble(action.speech, 4500);
+        updateQuestUI();
+        if (questStage > 1 && questStage <= 6) {
+          showBubble('Welcome back Champ! Quest ' + questStage + '/6 se continue karte hain!', 4200);
+        }
+        return;
+      }
+      if (t === 'show_hint' || t === 'puruva_speak') {
+        showBubble(action.text || 'Chalo aage dekhte hain!', 5000);
+      } else if (t === 'puruva_celebrate') {
+        playSuccessChime();
+        spawnConfetti(player.position);
+        showBubble(action.text || 'Shabash Champion! 🎉', 4500);
       } else if (t === 'puruva_sequence' && Array.isArray(action.actions)) {
         action.actions.forEach((a) => window.handleFlutterAction(a));
       }
     };
     window.addEventListener('message', (e) => {
-      if (e.data && e.data.source === 'flutter_to_3d' && e.data.action) {
+      if (e.data && e.data.source === 'flutter_to_3d') {
         window.handleFlutterAction(e.data.action);
       }
     });
 
-    // ── Animation Loop ───────────────────────────────────────────────────────
-    const clock = new THREE.Clock();
-    function animate() {
-      requestAnimationFrame(animate);
-      const dt = Math.min(clock.getDelta(), 0.05);
-      const now = performance.now();
+    // ── Main Loop ────────────────────────────────────────────────────────────
+    let lastTime = performance.now();
+    let nearestButterfly = null;
 
-      // Player movement relative to camera yaw
+    btnButterfly.addEventListener('click', () => {
+      if (!nearestButterfly || nearestButterfly.userData.caught) return;
+      nearestButterfly.userData.caught = true;
+      nearestButterfly.visible = false;
+      stars += 1;
+      butterfliesCaught += 1;
+      playSuccessChime();
+      spawnConfetti(nearestButterfly.position);
+      showBubble('Wah! Glowing Butterfly pakad li! +1 Bonus Star! 🦋⭐');
+      emitToFlutter({ event: 'object_interacted', object_id: 'butterfly', reward_stars: 1 });
+      updateQuestUI();
+      saveProgressToFlutter();
+    });
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
       let mx = joyX, mz = joyY;
-      if (keys['a'] || keys['arrowleft']) mx -= 1;
-      if (keys['d'] || keys['arrowright']) mx += 1;
       if (keys['w'] || keys['arrowup']) mz -= 1;
       if (keys['s'] || keys['arrowdown']) mz += 1;
-      const mag = Math.hypot(mx, mz);
-      if (mag > 0.05) {
-        const nx = mx / Math.max(1, mag), nz = mz / Math.max(1, mag);
-        const speed = 7.2 * dt;
-        const sinY = Math.sin(camYaw), cosY = Math.cos(camYaw);
-        const wx = nx * cosY + nz * sinY;
-        const wz = -nx * sinY + nz * cosY;
-        player.position.x = Math.max(-36, Math.min(36, player.position.x + wx * speed));
-        player.position.z = Math.max(-36, Math.min(36, player.position.z + wz * speed));
-        player.rotation.y = Math.atan2(wx, wz);
-        const swing = Math.sin(now * 0.012) * 0.55;
-        player.userData.legL.rotation.x = swing;
-        player.userData.legR.rotation.x = -swing;
-        player.userData.armL.rotation.x = -swing * 0.8;
-        player.userData.armR.rotation.x = swing * 0.8;
+      if (keys['a'] || keys['arrowleft']) mx -= 1;
+      if (keys['d'] || keys['arrowright']) mx += 1;
+
+      const len = Math.hypot(mx, mz);
+      if (len > 0.05 && !modalOpen) {
+        mx /= Math.max(len, 1); mz /= Math.max(len, 1);
+        const nextX = Math.max(-28, Math.min(28, player.position.x + mx * 6.5 * dt));
+        const nextZ = Math.max(-30, Math.min(18, player.position.z + mz * 6.5 * dt));
+        // Prevent crossing river before Quest 5 unless on bridge (x in 5.8..10.2)
+        const tryingRiver = nextZ < -15.8 && nextZ > -20.2 && (nextX < 5.6 || nextX > 10.4);
+        const bridgeLocked = questStage < 5 && nextZ < -16.2;
+        if (!tryingRiver && !bridgeLocked) {
+          player.position.x = nextX;
+          player.position.z = nextZ;
+        }
+        player.rotation.y = Math.atan2(mx, mz);
+        player.position.y = Math.abs(Math.sin(now * 0.014)) * 0.14;
       } else {
-        player.userData.legL.rotation.x *= 0.85;
-        player.userData.legR.rotation.x *= 0.85;
-        player.userData.armL.rotation.x *= 0.85;
-        player.userData.armR.rotation.x *= 0.85;
+        player.position.y = 0;
       }
 
-      // Puruva Buddy follows smoothly
-      const targetPX = player.position.x - Math.sin(player.rotation.y + 0.7) * 1.9;
-      const targetPZ = player.position.z - Math.cos(player.rotation.y + 0.7) * 1.9;
-      puruva.position.x += (targetPX - puruva.position.x) * 4 * dt;
-      puruva.position.z += (targetPZ - puruva.position.z) * 4 * dt;
-      puruva.lookAt(player.position.x, 0, player.position.z);
-      if (now < puruvaCelebrateUntil) {
-        puruva.position.y = Math.abs(Math.sin(now * 0.012)) * 0.75;
-        puruva.userData.armL.rotation.z = 1.2;
-        puruva.userData.armR.rotation.z = -1.2;
-      } else {
-        puruva.position.y = Math.sin(now * 0.004) * 0.06;
-        puruva.userData.armL.rotation.z = 0;
-        puruva.userData.armR.rotation.z = 0;
-      }
+      puruvaBuddy.position.lerp(
+        new THREE.Vector3(player.position.x + 1.15, 1.85 + Math.sin(now * 0.004) * 0.18, player.position.z + 0.6),
+        0.08
+      );
+      pHalo.rotation.z += dt * 1.8;
 
-      // Ambient animations
-      clouds.forEach((c, i) => { c.position.x += (0.4 + i * 0.05) * dt; if (c.position.x > 40) c.position.x = -40; });
+      swayTrees.forEach((t, i) => { t.rotation.z = Math.sin(now * 0.0015 + i) * 0.025; });
+      clouds.forEach((c) => { c.position.x += dt * 0.4; if (c.position.x > 28) c.position.x = -28; });
       monkey.position.y = Math.abs(Math.sin(now * 0.005)) * 0.35;
-      deer.position.y = Math.abs(Math.sin(now * 0.003 + 1)) * 0.15;
       glowRing.scale.setScalar(1 + Math.sin(now * 0.006) * 0.12);
-      confetti.forEach((c) => {
-        c.position.x += c.userData.vx; c.position.y += c.userData.vy; c.position.z += c.userData.vz;
-        c.userData.vy -= 0.007; c.rotation.x += 0.1; c.rotation.y += 0.1;
-      });
 
-      // Proximity check for active quest
+      // Animate butterflies & proximity
+      nearestButterfly = null;
+      let minBfDist = 99;
+      butterflies.forEach((bf) => {
+        if (bf.userData.caught) return;
+        bf.position.y = bf.userData.basePos.y + Math.sin(now * 0.004 + bf.userData.phase) * 0.45;
+        bf.position.x = bf.userData.basePos.x + Math.cos(now * 0.002 + bf.userData.phase) * 0.9;
+        bf.rotation.y += dt * 3;
+        const d = Math.hypot(player.position.x - bf.position.x, player.position.z - bf.position.z);
+        if (d < 3.0 && d < minBfDist) { minBfDist = d; nearestButterfly = bf; }
+      });
+      btnButterfly.style.display = nearestButterfly ? 'inline-block' : 'none';
+
+      // Quest Proximity Check
       let activeTarget = null;
       if (questStage === 1) activeTarget = footprints.position;
-      else if (questStage === 2) activeTarget = monkey.position;
-      else if (questStage === 3) activeTarget = chest.position;
-      if (activeTarget && player.position.distanceTo(activeTarget) < 3.4) {
-        btnInteract.style.display = 'block';
-        btnInteract.textContent = questStage === 3 ? '🎁 Open Chest!' : (questStage === 2 ? '🐒 Talk to Monkey' : '🔍 Inspect Clues');
+      else if (questStage === 2) activeTarget = mangoTree.position;
+      else if (questStage === 3) activeTarget = monkey.position;
+      else if (questStage === 4) activeTarget = bridgeSign.position;
+      else if (questStage === 5) activeTarget = chest.position;
+      else if (questStage === 6) activeTarget = babyElephant.position;
+
+      if (activeTarget && Math.hypot(player.position.x - activeTarget.x, player.position.z - activeTarget.z) < 3.4) {
+        const labels = {
+          1: '🔍 Inspect Footprints',
+          2: '🥭 Count Mangoes!',
+          3: '🐒 Talk to Coco',
+          4: '🌈 Fix Bridge!',
+          5: '🎁 Unlock Chest!',
+          6: '🐘 Rescue Baby Elephant!',
+        };
+        btnInteract.textContent = labels[questStage] || '🔍 Interact';
+        btnInteract.style.display = 'inline-block';
       } else {
         btnInteract.style.display = 'none';
       }
 
-      // Smooth 3rd-person camera
-      const cx = player.position.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist;
-      const cy = Math.max(1.5, player.position.y + 1.8 + Math.sin(camPitch) * camDist);
-      const cz = player.position.z + Math.cos(camYaw) * Math.cos(camPitch) * camDist;
-      camera.position.lerp(new THREE.Vector3(cx, cy, cz), 0.14);
-      camera.lookAt(player.position.x, 1.4, player.position.z);
+      for (let i = confettiParticles.length - 1; i >= 0; i--) {
+        const p = confettiParticles[i];
+        p.position.x += p.userData.vx; p.position.y += p.userData.vy; p.position.z += p.userData.vz;
+        p.userData.vy -= 0.006; p.rotation.x += 0.1; p.rotation.y += 0.12;
+        if (p.position.y < 0) { scene.remove(p); confettiParticles.splice(i, 1); }
+      }
 
+      const camTarget = new THREE.Vector3(player.position.x, player.position.y + 4.4, player.position.z + 7.2);
+      camera.position.lerp(camTarget, 0.1);
+      camera.lookAt(player.position.x, player.position.y + 1.1, player.position.z - 2);
       renderer.render(scene, camera);
     }
 
@@ -588,9 +862,10 @@
       renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
-    emitToFlutter({ event: 'adventure_ready' });
-    showBubble('Namaste Champ! Footprints dhundhne chalein?', 4500);
-    animate();
+    updateQuestUI();
+    requestAnimationFrame(animate);
+    emitToFlutter({ event: 'adventure_ready', world: 'jungle_mystery_01' });
+    showBubble('Namaste Champ! Chalo glowing footprints dhundhne chalein!', 4500);
   </script>
 </body>
 </html>
