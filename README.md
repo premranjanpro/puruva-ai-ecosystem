@@ -216,6 +216,49 @@ Child (Flutter App: Voice / Tap)
 | **`puruva_ai_voice_agent`** (`ai-agent/` worker) | LiveKit worker | Python real-time voice agent (`agent.py`). Joins LiveKit calls, listens via Deepgram STT, runs tools/study cards, and speaks back with EdgeTTS. |
 | **`flutter_puruva_kids/`** | Web (`8085`) / APK | Main Kids App (Flutter). Has the Voice Dashboard, Puruva AI Chat, 16-Game Arcade, Mystery Box, Phonics Auto-Mic, and 3D Worlds. |
 
+---
+
+### How Kids Speak, Chat & Get Replies (Simple Flow Graphs)
+
+![How Puruva Kids Works — Voice, Chat & Study Flow](screenshots/kids_voice_chat_flow.svg)
+
+#### Graph 1: When a Kid Speaks on Voice Call
+```mermaid
+flowchart LR
+    A["🎤 Kid Speaks on Mic"] --> B["📡 puruva_livekit (WebRTC)"]
+    B --> C["🎧 puruva_ai_voice_agent (Deepgram STT)"]
+    C --> D["🧠 LangGraph + RAG / Study Tool"]
+    D --> E["🔊 EdgeTTS Speaks Reply"]
+    D --> F["📱 Shows Quiz / Story Sheet on Screen"]
+```
+
+#### Graph 2: When a Kid Types or Taps in Puruva Chat
+```mermaid
+flowchart LR
+    A["💬 Kid Types or Taps Chip"] --> B["⚙️ puruva_api (.NET 9)"]
+    B --> C["🤖 puruva_ai_brain (LangGraph + LLM)"]
+    C --> D["🔄 Sync Reply Text + Study Card"]
+    D --> E["🔊 EdgeTTS Speaks & Shows Card + Stars"]
+```
+
+#### Graph 3: How Quiz, Story, Phonics & Games Open
+```mermaid
+flowchart TD
+    A["Kid Chooses Activity"] -->|"Quiz / Story / Puzzle"| B["Loads Study Card Directly in Chat"]
+    A -->|"Phonics / Reading Word"| C["Shows SVG Flashcard + Auto-Mic Listening"]
+    A -->|"Game Khelein / Play 16 Games"| D["Opens Kids Game Arcade (16 Games)"]
+    B --> E["Wrong Answer -> Encouraging Tip / Right Answer -> +Stars ⭐"]
+```
+
+#### Graph 4: How Login, Cache, Database & Admin Work Together
+```mermaid
+flowchart LR
+    A["🧑‍💼 puruva_admin (React)"] -->|"Manage Cards & Sessions"| B["⚙️ puruva_api"]
+    C["📱 flutter_puruva_kids"] -->|"JWT + Refresh Token"| B
+    B <-->|"Fast Session & LLM Cache"| D["⚡ puruva_redis"]
+    B <-->|"Cards, Stars, Chat & Vectors"| E["🗄️ puruva_postgres (pgvector)"]
+```
+
 ### 1. Start Backend Stack
 ```powershell
 docker compose up -d --build

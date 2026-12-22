@@ -1,0 +1,155 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 780" width="1200" height="780" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e1b4b"/>
+    </linearGradient>
+    <marker id="arrowBlue" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L9,3 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="arrowPurple" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L9,3 z" fill="#c084fc"/>
+    </marker>
+    <marker id="arrowGreen" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L9,3 z" fill="#34d399"/>
+    </marker>
+  </defs>
+
+  <rect width="1200" height="780" fill="url(#bgGrad)" rx="20"/>
+
+  <!-- Title -->
+  <text x="600" y="48" text-anchor="middle" fill="#ffffff" font-size="26" font-weight="bold">How Puruva Kids Works — Voice, Chat &amp; Study Flow</text>
+  <text x="600" y="76" text-anchor="middle" fill="#94a3b8" font-size="15">Simple step-by-step view of how a kid speaks or taps and gets a reply + study card</text>
+
+  <!-- FLOW 1: VOICE CALL -->
+  <rect x="30" y="102" width="1140" height="200" rx="16" fill="#0f2942" stroke="#38bdf8" stroke-width="1.5"/>
+  <text x="55" y="132" fill="#38bdf8" font-size="17" font-weight="bold">1. Voice Call Flow (When Kid Speaks on Mic)</text>
+
+  <!-- Box 1.1 -->
+  <rect x="55" y="152" width="175" height="122" rx="12" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
+  <text x="142" y="185" text-anchor="middle" fill="#ffffff" font-size="24">🎤</text>
+  <text x="142" y="212" text-anchor="middle" fill="#f8fafc" font-size="15" font-weight="bold">Kid Speaks</text>
+  <text x="142" y="234" text-anchor="middle" fill="#cbd5e1" font-size="12">"Kahani sunao"</text>
+  <text x="142" y="252" text-anchor="middle" fill="#94a3b8" font-size="11">Flutter App Mic</text>
+
+  <line x1="230" y1="213" x2="270" y2="213" stroke="#38bdf8" stroke-width="2.5" marker-end="url(#arrowBlue)"/>
+
+  <!-- Box 1.2 -->
+  <rect x="275" y="152" width="180" height="122" rx="12" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
+  <text x="365" y="185" text-anchor="middle" fill="#ffffff" font-size="24">📡</text>
+  <text x="365" y="212" text-anchor="middle" fill="#f8fafc" font-size="15" font-weight="bold">LiveKit Server</text>
+  <text x="365" y="234" text-anchor="middle" fill="#cbd5e1" font-size="12">puruva_livekit</text>
+  <text x="365" y="252" text-anchor="middle" fill="#94a3b8" font-size="11">Real-time WebRTC</text>
+
+  <line x1="455" y1="213" x2="495" y2="213" stroke="#38bdf8" stroke-width="2.5" marker-end="url(#arrowBlue)"/>
+
+  <!-- Box 1.3 -->
+  <rect x="500" y="152" width="210" height="122" rx="12" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
+  <text x="605" y="185" text-anchor="middle" fill="#ffffff" font-size="24">🎧</text>
+  <text x="605" y="212" text-anchor="middle" fill="#f8fafc" font-size="15" font-weight="bold">AI Voice Agent</text>
+  <text x="605" y="234" text-anchor="middle" fill="#cbd5e1" font-size="12">Deepgram STT -&gt; Intent</text>
+  <text x="605" y="252" text-anchor="middle" fill="#94a3b8" font-size="11">puruva_ai_voice_agent</text>
+
+  <line x1="710" y1="213" x2="750" y2="213" stroke="#38bdf8" stroke-width="2.5" marker-end="url(#arrowBlue)"/>
+
+  <!-- Box 1.4 -->
+  <rect x="755" y="152" width="185" height="122" rx="12" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
+  <text x="847" y="185" text-anchor="middle" fill="#ffffff" font-size="24">🧠</text>
+  <text x="847" y="212" text-anchor="middle" fill="#f8fafc" font-size="15" font-weight="bold">AI + Study Tool</text>
+  <text x="847" y="234" text-anchor="middle" fill="#cbd5e1" font-size="12">LangGraph + EdgeTTS</text>
+  <text x="847" y="252" text-anchor="middle" fill="#94a3b8" font-size="11">Picks Story / Quiz</text>
+
+  <line x1="940" y1="213" x2="980" y2="213" stroke="#38bdf8" stroke-width="2.5" marker-end="url(#arrowBlue)"/>
+
+  <!-- Box 1.5 -->
+  <rect x="985" y="152" width="165" height="122" rx="12" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
+  <text x="1067" y="185" text-anchor="middle" fill="#ffffff" font-size="24">🔊</text>
+  <text x="1067" y="212" text-anchor="middle" fill="#f8fafc" font-size="15" font-weight="bold">Kid Hears &amp; Sees</text>
+  <text x="1067" y="234" text-anchor="middle" fill="#cbd5e1" font-size="12">Voice + Bottom Sheet</text>
+  <text x="1067" y="252" text-anchor="middle" fill="#94a3b8" font-size="11">Lip-sync + Stars</text>
+
+  <!-- FLOW 2: CHAT & STUDY CARD -->
+  <rect x="30" y="324" width="1140" height="200" rx="16" fill="#231942" stroke="#c084fc" stroke-width="1.5"/>
+  <text x="55" y="354" fill="#c084fc" font-size="17" font-weight="bold">2. Text Chat &amp; Tap Flow (When Kid Types or Taps Quiz / Story / Game)</text>
+
+  <!-- Box 2.1 -->
+  <rect x="55" y="374" width="175" height="122" rx="12" fill="#1e293b" stroke="#c084fc" stroke-width="1.5"/>
+  <text x="142" y="407" text-anchor="middle" fill="#ffffff" font-size="24">💬</text>
+  <text x="142" y="434" text-anchor="middle" fill="#f8fafc" font-size="15" font-weight="bold">Kid Types / Taps</text>
+  <text x="142" y="456" text-anchor="middle" fill="#cbd5e1" font-size="12">"abcd sikhao" or Quiz</text>
+  <text x="142" y="474" text-anchor="middle" fill="#94a3b8" font-size="11">Puruva Chat Screen</text>
+
+  <line x1="230" y1="435" x2="270" y2="435" stroke="#c084fc" stroke-width="2.5" marker-end="url(#arrowPurple)"/>
+
+  <!-- Box 2.2 -->
+  <rect x="275" y="374" width="180" height="122" rx="12" fill="#1e293b" stroke="#c084fc" stroke-width="1.5"/>
+  <text x="365" y="407" text-anchor="middle" fill="#ffffff" font-size="24">⚙️</text>
+  <text x="365" y="434" text-anchor="middle" fill="#f8fafc" font-size="15" font-weight="bold">.NET Backend API</text>
+  <text x="365" y="456" text-anchor="middle" fill="#cbd5e1" font-size="12">puruva_api (5063)</text>
+  <text x="365" y="474" text-anchor="middle" fill="#94a3b8" font-size="11">Auth + History + Hydrator</text>
+
+  <line x1="455" y1="435" x2="495" y2="435" stroke="#c084fc" stroke-width="2.5" marker-end="url(#arrowPurple)"/>
+
+  <!-- Box 2.3 -->
+  <rect x="500" y="374" width="210" height="122" rx="12" fill="#1e293b" stroke="#c084fc" stroke-width="1.5"/>
+  <text x="605" y="407" text-anchor="middle" fill="#ffffff" font-size="24">🤖</text>
+  <text x="605" y="434" text-anchor="middle" fill="#f8fafc" font-size="15" font-weight="bold">Python AI Brain</text>
+  <text x="605" y="456" text-anchor="middle" fill="#cbd5e1" font-size="12">puruva_ai_brain (8090)</text>
+  <text x="605" y="474" text-anchor="middle" fill="#94a3b8" font-size="11">LangGraph + RAG + LLM</text>
+
+  <line x1="710" y1="435" x2="750" y2="435" stroke="#c084fc" stroke-width="2.5" marker-end="url(#arrowPurple)"/>
+
+  <!-- Box 2.4 -->
+  <rect x="755" y="374" width="185" height="122" rx="12" fill="#1e293b" stroke="#c084fc" stroke-width="1.5"/>
+  <text x="847" y="407" text-anchor="middle" fill="#ffffff" font-size="24">🔄</text>
+  <text x="847" y="434" text-anchor="middle" fill="#f8fafc" font-size="15" font-weight="bold">Reply + Card Sync</text>
+  <text x="847" y="456" text-anchor="middle" fill="#cbd5e1" font-size="12">Matches Voice &amp; Card</text>
+  <text x="847" y="474" text-anchor="middle" fill="#94a3b8" font-size="11">EdgeTTS Audio + SVG</text>
+
+  <line x1="940" y1="435" x2="980" y2="435" stroke="#c084fc" stroke-width="2.5" marker-end="url(#arrowPurple)"/>
+
+  <!-- Box 2.5 -->
+  <rect x="985" y="374" width="165" height="122" rx="12" fill="#1e293b" stroke="#c084fc" stroke-width="1.5"/>
+  <text x="1067" y="407" text-anchor="middle" fill="#ffffff" font-size="24">⭐</text>
+  <text x="1067" y="434" text-anchor="middle" fill="#f8fafc" font-size="15" font-weight="bold">UI Shows &amp; Speaks</text>
+  <text x="1067" y="456" text-anchor="middle" fill="#cbd5e1" font-size="12">Card + Auto-Mic + Stars</text>
+  <text x="1067" y="474" text-anchor="middle" fill="#94a3b8" font-size="11">Or 16-Game Arcade</text>
+
+  <!-- FLOW 3: DATA, CACHE & ADMIN -->
+  <rect x="30" y="546" width="1140" height="200" rx="16" fill="#0d2e26" stroke="#34d399" stroke-width="1.5"/>
+  <text x="55" y="576" fill="#34d399" font-size="17" font-weight="bold">3. Storage, Speed Cache &amp; Admin Control Flow</text>
+
+  <!-- Box 3.1 -->
+  <rect x="55" y="596" width="245" height="122" rx="12" fill="#1e293b" stroke="#34d399" stroke-width="1.5"/>
+  <text x="177" y="629" text-anchor="middle" fill="#ffffff" font-size="24">🧑‍💼</text>
+  <text x="177" y="656" text-anchor="middle" fill="#f8fafc" font-size="15" font-weight="bold">React Admin Panel</text>
+  <text x="177" y="678" text-anchor="middle" fill="#cbd5e1" font-size="12">puruva_admin (3000)</text>
+  <text x="177" y="696" text-anchor="middle" fill="#94a3b8" font-size="11">Add Cards, Preview, Logs</text>
+
+  <line x1="300" y1="657" x2="355" y2="657" stroke="#34d399" stroke-width="2.5" marker-end="url(#arrowGreen)"/>
+
+  <!-- Box 3.2 -->
+  <rect x="360" y="596" width="245" height="122" rx="12" fill="#1e293b" stroke="#34d399" stroke-width="1.5"/>
+  <text x="482" y="629" text-anchor="middle" fill="#ffffff" font-size="24">🛡️</text>
+  <text x="482" y="656" text-anchor="middle" fill="#f8fafc" font-size="15" font-weight="bold">.NET API Gateway</text>
+  <text x="482" y="678" text-anchor="middle" fill="#cbd5e1" font-size="12">puruva_api (5063)</text>
+  <text x="482" y="696" text-anchor="middle" fill="#94a3b8" font-size="11">JWT + Refresh Token + SignalR</text>
+
+  <line x1="605" y1="657" x2="660" y2="657" stroke="#34d399" stroke-width="2.5" marker-end="url(#arrowGreen)"/>
+
+  <!-- Box 3.3 -->
+  <rect x="665" y="596" width="235" height="122" rx="12" fill="#1e293b" stroke="#34d399" stroke-width="1.5"/>
+  <text x="782" y="629" text-anchor="middle" fill="#ffffff" font-size="24">⚡</text>
+  <text x="782" y="656" text-anchor="middle" fill="#f8fafc" font-size="15" font-weight="bold">Redis Cache</text>
+  <text x="782" y="678" text-anchor="middle" fill="#cbd5e1" font-size="12">puruva_redis (6379)</text>
+  <text x="782" y="696" text-anchor="middle" fill="#94a3b8" font-size="11">Sessions, Logout, Fast Cache</text>
+
+  <line x1="900" y1="657" x2="945" y2="657" stroke="#34d399" stroke-width="2.5" marker-end="url(#arrowGreen)"/>
+
+  <!-- Box 3.4 -->
+  <rect x="950" y="596" width="200" height="122" rx="12" fill="#1e293b" stroke="#34d399" stroke-width="1.5"/>
+  <text x="1050" y="629" text-anchor="middle" fill="#ffffff" font-size="24">🗄️</text>
+  <text x="1050" y="656" text-anchor="middle" fill="#f8fafc" font-size="15" font-weight="bold">PostgreSQL + pgvector</text>
+  <text x="1050" y="678" text-anchor="middle" fill="#cbd5e1" font-size="12">puruva_postgres (5432)</text>
+  <text x="1050" y="696" text-anchor="middle" fill="#94a3b8" font-size="11">Users, Cards, Stars, RAG</text>
+</svg>
