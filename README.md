@@ -28,9 +28,9 @@
   - **Stage 2 — Hybrid Reranking:** `retrieve_with_rerank(..., stage1_k=10, final_k=3, min_score=0.15)` in `ai-agent/rag/retriever.py` calls `HybridReranker.rerank(query, candidates, top_k=3)` in `ai-agent/rag/reranker.py` to score and select the top 3 final context items.
   - **Final LLM Context Example:**
     ```text
-    - [study | rerank=0.89] Lion (शेर) is the King of the Jungle. It lives in forests and grasslands.
-    - [quiz | rerank=0.84] Question: Jungle ka Raja kaun hai? | Answer: Lion (Sher)
-    - [story | rerank=0.79] Sher aur Chuha: Ek baar ek chhote chuhe ne sher ki madad ki...
+    - [study | rerank=0.89] Lion is the King of the Jungle. It lives in forests and grasslands.
+    - [quiz | rerank=0.84] Question: Who is the King of the Jungle? | Answer: Lion
+    - [story | rerank=0.79] The Lion and the Mouse: Once a little mouse helped a mighty lion...
     ```
   - **Citation / Grounding:** Each retrieved chunk is injected into the LLM prompt with its `source_type` (`study`, `quiz`, `story`, etc.) and `rerank` score so the AI answer stays grounded in the database source documents.
   - **RAG Evaluation:** Search and answer quality are measured and tracked through `/api/admin/evaluations` and RAG telemetry (`RAG Used` badge, rerank scores, stage-1/stage-2 hit counts).
@@ -49,7 +49,7 @@
 ## Mobile App Showcase (Flutter + Godot 4.3)
 
 ### 1. Live Voice Companion & Quick Prompts
-Kids can talk naturally in Hindi, Hinglish, or English, or tap quick-start cards like *3D World*, *Mystery Box*, *10-Scene Story*, and *Aaj Kya Seekhein?* prompts.
+Kids can talk naturally in Hindi, Hinglish, or English, or tap quick-start cards like *3D World*, *Mystery Box*, *10-Scene Story*, and daily learning prompts.
 
 ![Puruva Kids Home & Listening](screenshots/app/WhatsApp%20Image%202026-12-16%20at%2022.50.07%20(1).jpeg)
 
@@ -85,7 +85,7 @@ Parents can customize the child's name, age, city, preferred language (**Hinglis
 | ![Parent & Kid Profile](screenshots/app/WhatsApp%20Image%202026-12-16%20at%2022.50.05%20(2).jpeg) | ![Buddy & Parental Controls](screenshots/app/WhatsApp%20Image%202026-12-16%20at%2022.50.05%20(1).jpeg) |
 
 ### 7. Interactive Puruva AI Chat & Dynamic Choice Card
-Inside chat, kids get story cards with a **Start Story** button, timestamps on messages, quick chips (*Quiz*, *Story*, *Puzzle*, *Mystery*), and a dynamic **Aaj kya karein?** choice card where they can either tap an option or speak using the mic.
+Inside chat, kids get story cards with a **Start Story** button, timestamps on messages, quick chips (*Quiz*, *Story*, *Puzzle*, *Mystery*), and a dynamic **What should we do today?** choice card where they can either tap an option or speak using the mic.
 
 ![Puruva AI Chat & Dynamic Choice Card](screenshots/puruva_chat_dynamic_choice.png)
 
@@ -235,7 +235,7 @@ flowchart TD
     ORCH --> TOOLS{"9. Study Tool Selector (MCP Tools, excluding seen IDs)"}
     TOOLS -->|"Quiz / Puzzle / Story"| HYD["KidsStudyHydrator + Card-Voice Sync"]
     TOOLS -->|"Alphabet / Phonics / Math"| HYD
-    TOOLS -->|"Game Khelein"| ARCADE["Kids Game Arcade (16 Games)"]
+    TOOLS -->|"Play Games"| ARCADE["Kids Game Arcade (16 Games)"]
     TOOLS -->|"3D World"| GODOT["Godot 3D World Command"]
     ORCH --> LLM["Multi-LLM Engine (Groq Llama-3.3-70B -> gpt-oss-120b/20b fallback)"]
     LLM --> GUARD["Anti-Hallucination & Evaluation (grounding_guard.py + evaluator.py)"]
@@ -308,9 +308,9 @@ When a child speaks or types, the message goes through these simple steps:
    - Study packs (alphabets, varnamala, maths, tables, puzzles, quizzes, habits, clock, calendar, etc.)
    - Games (`game_master` with replies for good moves, interesting moments, and gentle encouragement on loss)
    - Stories (`story_narrator`), Drawing (`drawing_coach`), Mystery Box (`mystery_box`), or casual talk (`school_chat` / `park_chat`).
-   - Saying `"band karo"`, `"stop"`, `"naya topic"`, or `"kuch aur"` cleanly exits the active study topic and clears Redis state so the child is never stuck.
+   - Saying `"stop"`, `"exit"`, `"change topic"`, or `"something else"` cleanly exits the active study topic and clears Redis state so the child is never stuck.
 4. **MCP Tools & Teacher LLM** (`mcp_tool_executor` -> `teacher_persona_llm`): Runs the matching MCP tool and builds a warm teacher reply in the child's saved language (`Hinglish`, `Hindi`, or `English`). Short replies like `"yes"` or `"ok"` never switch a Hinglish profile into pure English.
-5. **Grounding & Dynamic Choice Guard** (`grounding_guard`): Cleans unsafe links/code, checks RAG overlap, and whenever Puruva asks a choice question (like *"Kahani sunein ya quiz khelein?"*), automatically attaches a `dynamic_choice` bottom sheet payload.
+5. **Grounding & Dynamic Choice Guard** (`grounding_guard`): Cleans unsafe links/code, checks RAG overlap, and whenever Puruva asks a choice question (like *"Should we listen to a story or play a quiz?"*), automatically attaches a `dynamic_choice` bottom sheet payload.
 
 ### 2. Universal AI Dynamic Bottom Sheet (`interactive_sheet`)
 - **In Voice Calls:** Sent over LiveKit DataChannel and opened inside `DynamicInteractiveBottomSheet` (`dynamic_choice` emoji cards + 35+ study/game/story/drawing views). The child can tap a card or speak the answer.
